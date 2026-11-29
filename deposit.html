@@ -431,7 +431,9 @@ document.addEventListener('click', function(e){
         <p>Enter your full name exactly as it appears on your bank account. This name will update your MJ HUB profile and will be sent to our account provider.</p>
         <label for="vaLegalFullName">Full name</label>
         <input id="vaLegalFullName" type="text" maxlength="80" autocomplete="name" placeholder="e.g. John Michael Doe">
-        <p class="va-name-note"><i class="fa-solid fa-shield-halved"></i> Use your real first and last name. Do not enter a nickname or business name.</p>
+        <label for="vaPhoneNumber" style="display:block;margin-top:14px;">Nigerian phone number</label>
+        <input id="vaPhoneNumber" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" placeholder="08012345678">
+        <p class="va-name-note"><i class="fa-solid fa-shield-halved"></i> Enter a valid 11-digit Nigerian number. We will save it to your profile and use it to create your permanent account.</p>
         <div class="va-name-actions">
           <button type="button" class="va-name-cancel" onclick="closeVaLegalNameModal()">Cancel</button>
           <button type="button" class="va-name-confirm" id="vaLegalNameContinue" onclick="confirmVaLegalName()">Continue</button>
@@ -1002,7 +1004,18 @@ function confirmVaLegalName() {
     input?.focus();
     return;
   }
+  const phoneInput = document.getElementById('vaPhoneNumber');
+  const phoneDigits = String(phoneInput?.value || '').replace(/\D/g, '');
+  const phone = phoneDigits.length === 13 && phoneDigits.startsWith('234')
+    ? '0' + phoneDigits.slice(3)
+    : (phoneDigits.length === 10 ? '0' + phoneDigits : phoneDigits);
+  if (!/^0[789]\d{9}$/.test(phone)) {
+    toast('Enter a valid 11-digit Nigerian phone number.');
+    phoneInput?.focus();
+    return;
+  }
   window.__vaLegalFullName = name;
+  window.__vaPhoneNumber = phone;
   closeVaLegalNameModal();
   generateVirtualAccount();
 }
@@ -1028,7 +1041,7 @@ async function generateVirtualAccount() {
     const res = await fetch('/api/deposit?action=virtual_account', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
-      body: JSON.stringify({ create: true, bank: bank, full_name: window.__vaLegalFullName })
+      body: JSON.stringify({ create: true, bank: bank, full_name: window.__vaLegalFullName, phone: window.__vaPhoneNumber })
     });
     let data = {};
     try { data = await res.json(); } catch (_) {}
@@ -1092,11 +1105,13 @@ async function ensureAuth() {
 async function loadProfile() {
   if (!currentUserId) return;
   const { data: prof } = await sb.from('profiles')
-    .select('balance, balance_usd, customer_id, full_name')
+    .select('balance, balance_usd, customer_id, full_name, phone')
     .eq('id', currentUserId)
     .maybeSingle();
   const profileName = String(prof?.full_name || '').trim();
   if (profileName) currentUserFullName = profileName;
+  const savedPhoneInput = document.getElementById('vaPhoneNumber');
+  if (savedPhoneInput && prof?.phone) savedPhoneInput.value = String(prof.phone);
   const registeredNameEl = document.getElementById('depositRegisteredFullName');
   if (registeredNameEl) registeredNameEl.textContent = currentUserFullName || 'Name not available';
   window.__balNgn = Number(prof?.balance) || 0;
