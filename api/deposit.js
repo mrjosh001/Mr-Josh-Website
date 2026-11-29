@@ -1585,7 +1585,7 @@ async function handleVirtualAccount(req, res, publicKey, businessId) {
   const suppliedPhone = normalizeNigerianPhone(body.phone);
   const savedPhone = normalizeNigerianPhone(profile?.phone || user.phone);
   const phone = suppliedPhone || savedPhone;
-  if (!/^0[789][01]\d{8}$/.test(phone)) {
+  if (!/^0[789]\d{9}$/.test(phone)) {
     return res.status(400).json({
       success: false,
       code: 'INVALID_NIGERIAN_PHONE',
