@@ -247,6 +247,7 @@ export default async function handler(req, res) {
         .eq('status', 'completed')
         .is('renewed_from_order_id', null)
         .not('activated_at', 'is', null)
+        .gte('activated_at', new Date(now.getTime() - 370 * 86400000).toISOString())
         .order('activated_at', { ascending: true })
         .range(offset, offset + pageSize - 1);
       if (error) throw error;
