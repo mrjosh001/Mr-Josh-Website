@@ -490,8 +490,8 @@ function displayProductName(p){
     // Supplier plan names belong in the plan selector, not the product title.
     return raw.replace(/\bBulkMail\b/ig,'').replace(/^Residential Proxy\s*[·|:-]\s*/i,'').split(/\s*[·|]\s*/)[0].replace(/\s+/g,' ').trim() || 'Residential Proxy';
   }
-  if(isBulkmailTikTokProduct(p) || isSujanProduct(p)) return hideCloneWord(raw) || 'Product';
-  return raw;
+  // Supplier wording is internal metadata; never expose the word "clone" in the customer catalog.
+  return hideCloneWord(raw) || 'Product';
 }
 function escapeHtml(str){if(!str)return'';return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 function showToast(msg,type){const t=document.createElement('div');t.className='toast'+(type==='error'?' error':'');t.innerHTML='<span>'+(type==='error'?'❌':'✅')+'</span><span>'+escapeHtml(msg)+'</span>';toastContainer.appendChild(t);setTimeout(()=>t.remove(),3000)}
@@ -682,7 +682,8 @@ function getDisplayDescription(p){
   }
   value=value.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  return isBulkmailTikTokProduct(p) ? value.split('\n').map(hideCloneWord).join('\n') : value;
+  // Apply the same customer-facing cleanup to descriptions from every supplier.
+  return value.split('\n').map(hideCloneWord).join('\n');
 }
 function formatDescriptionHtml(p){
   const text = getDisplayDescription(p);
