@@ -3459,7 +3459,7 @@ async function loadProducts() {
  const pageSize = 500;
  const columns = [
    'id, product_key, name, category, price, supplier_price, stock_quantity, is_available, admin_hidden, is_shared, shared_inventory_ids, source, description, display_description, updated_at',
-   'id, product_key, name, category, price, stock_quantity, is_available, admin_hidden, is_shared, shared_inventory_ids, source, description',
+   'id, product_key, name, category, price, stock_quantity, is_available, admin_hidden, is_shared, shared_inventory_ids, source, description, updated_at',
    '*'
  ];
  let selectedColumns = columns[0];
@@ -5199,12 +5199,27 @@ function formatProductSupplier(p) {
   return '₦' + supplier.toLocaleString();
 }
 
+function compareAdminProducts(a, b) {
+ const isCustomerVisible = p => p.is_available !== false && p.admin_hidden !== true;
+ const visibilityOrder = Number(isCustomerVisible(b)) - Number(isCustomerVisible(a));
+ if (visibilityOrder) return visibilityOrder;
+
+ // Newest updates always lead within the visible/hidden group.
+ const updatedAt = p => {
+   const timestamp = Date.parse(p.updated_at || '');
+   return Number.isFinite(timestamp) ? timestamp : 0;
+ };
+ const recencyOrder = updatedAt(b) - updatedAt(a);
+ if (recencyOrder) return recencyOrder;
+
+ // Preserve the existing proxy-category grouping as a tie-breaker only.
+ const categoryRank = value => /9\s*proxy/i.test(String(value || '')) ? 0 : /^residential\s+proxy$/i.test(String(value || '')) ? 1 : 2;
+ return categoryRank(a.category) - categoryRank(b.category) ||
+   String(a.name || '').localeCompare(String(b.name || ''));
+}
+
 function renderProducts(list) {
- const items = (list || allProducts).slice().sort((a,b) => {
-   const rank = v => /9\s*proxy/i.test(String(v || '')) ? 0 : /^residential\s+proxy$/i.test(String(v || '')) ? 1 : 2;
-   const ap = rank(a.category), bp = rank(b.category);
-   return ap - bp || String(a.name || '').localeCompare(String(b.name || ''));
- });
+ const items = (list || allProducts).slice().sort(compareAdminProducts);
  const tbody = document.getElementById('productsTableBody');
 
  if (!items.length) {
@@ -5315,19 +5330,8 @@ function filterProducts() {
  (p.description || '').toLowerCase().includes(q)
  );
  }
- // Keep customer-visible products at the top and hidden/disabled products below.
- // Preserve the existing lowest-price-first ordering within each visibility group.
- filtered = [...filtered].sort((a, b) => {
- const availableA = a.is_available !== false && a.admin_hidden !== true;
- const availableB = b.is_available !== false && b.admin_hidden !== true;
- if (availableA !== availableB) return availableA ? -1 : 1;
- const priceA = Number(a.price);
- const priceB = Number(b.price);
- const validA = Number.isFinite(priceA) ? priceA : Number.POSITIVE_INFINITY;
- const validB = Number.isFinite(priceB) ? priceB : Number.POSITIVE_INFINITY;
- if (validA !== validB) return validA - validB;
- return (a.name || '').localeCompare(b.name || '');
- });
+ // renderProducts applies the single canonical ordering after every filter:
+ // customer-visible first, then newest updated_at within each status group.
  renderProducts(filtered);
 }
 
