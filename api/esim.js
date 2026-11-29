@@ -2,6 +2,7 @@ import { WALLET_USD_RATE } from '../lib/wallet-rate.js';
 import { createClient } from '@supabase/supabase-js';
 import { sendPushToUser } from '../lib/push.js';
 import { sendEmailWithFallback } from '../lib/email-provider.js';
+import { runEsimRenewalReminders } from '../lib/esim-renewal-reminders.js';
 
 const ESIM_URL = process.env.ESIM_SUPABASE_URL;
 const ESIM_SERVICE_KEY = process.env.ESIM_SUPABASE_SERVICE_ROLE_KEY;
@@ -532,7 +533,7 @@ async function handleNotificationDeliver(body, adminUser, res) {
     await supabase.from('esim_orders').update({ email_error: String(error?.message || error).slice(0, 1000) }).eq('id', order.id);
     return res.status(502).json({ success: false, message: 'The notification email could not be sent: ' + (error?.message || 'unknown error') + '. Nothing was marked as delivered.' });
   }
-  const { error: updateError } = await supabase.from('esim_orders').update({ status: 'completed', email_error: null, phone_number: phone || order.phone_number || null }).eq('id', order.id);
+  const { error: updateError } = await supabase.from('esim_orders').update({ status: 'completed', email_error: null, phone_number: phone || order.phone_number || null, activated_at: order.activated_at || new Date().toISOString() }).eq('id', order.id);
   if (updateError) return res.status(200).json({ success: true, emailed: true, warning: 'Email sent, but the order status could not be updated: ' + updateError.message });
   if (order.user_id) await notifyUserPush(order.user_id, 'Your eSIM is ready', 'Check your email for the carrier notification installation guide.', '/dashboard.html', 'esim');
   return res.status(200).json({ success: true, emailed: true, message: 'Welcome + carrier notification setup emails sent to ' + customerEmail });
@@ -665,7 +666,7 @@ async function handleDeliver(body, adminUser, res) {
 
   // Only the existing status column is touched, so no database migration is needed.
   const { error: updateError } = await supabase.from('esim_orders')
-    .update({ status: 'completed', email_error: null, phone_number: phone || order.phone_number || null })
+    .update({ status: 'completed', email_error: null, phone_number: phone || order.phone_number || null, activated_at: order.activated_at || new Date().toISOString() })
     .eq('id', order.id);
   if (updateError) {
     return res.status(200).json({
@@ -694,9 +695,31 @@ async function handleDeliver(body, adminUser, res) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Vary', 'Authorization');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   if (req.method === 'OPTIONS') return res.status(204).end();
+
+  // Vercel Cron shares this existing API function so the Hobby plan's
+  // 12-serverless-function deployment limit is not exceeded.
+  if (String(req.query?.action || '') === 'renewal_reminders') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET, OPTIONS');
+      return res.status(405).json({ success: false, message: 'Method not allowed' });
+    }
+    const cronSecret = String(process.env.CRON_SECRET || '').trim();
+    if (!cronSecret) return res.status(503).json({ success: false, message: 'Scheduled reminder job is not configured.' });
+    if (String(req.headers.authorization || '') !== 'Bearer ' + cronSecret) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    try {
+      const summary = await runEsimRenewalReminders();
+      return res.status(200).json({ success: true, ...summary });
+    } catch (error) {
+      console.error('[esim renewal reminder] job failed:', error?.message || error);
+      return res.status(500).json({ success: false, message: 'The eSIM renewal reminder job failed.' });
+    }
+  }
+
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST, OPTIONS');
     return res.status(405).json({ success: false, message: 'Method not allowed' });
@@ -726,7 +749,7 @@ export default async function handler(req, res) {
     if (String(body.action || '') === 'my_orders') {
       const { data, error } = await supabase
         .from('esim_orders')
-        .select('id,order_ref,plan_id,plan_name,carrier,amount_ngn,imei,wallet_ngn_debited,wallet_usd_debited,wallet_debit_id,status,created_at,customer_email,phone_number,renewed_from_order_id')
+        .select('id,order_ref,plan_id,plan_name,carrier,amount_ngn,imei,wallet_ngn_debited,wallet_usd_debited,wallet_debit_id,status,created_at,activated_at,customer_email,phone_number,renewed_from_order_id')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -1076,6 +1099,35 @@ export default async function handler(req, res) {
           return res.status(200).json({ success: true, already_completed: true, message: 'This refill was already marked as completed.', refill_completed_at: latest.refill_completed_at || null });
         }
         return res.status(409).json({ success: false, message: 'The renewal changed before confirmation. Refresh the order list and try again.' });
+      }
+      // Extend the original plan's expiry anchor only after the refill is confirmed.
+      // This keeps reminder dates aligned with the renewed service period.
+      try {
+        const { data: original } = await supabase.from('esim_orders')
+          .select('id,plan_id,activated_at')
+          .eq('id', renewal.renewed_from_order_id)
+          .eq('user_id', renewal.user_id)
+          .maybeSingle();
+        const durationDays = PLAN_DAYS[String(original?.plan_id || '')];
+        if (original?.activated_at && durationDays) {
+          const previousExpiry = new Date(new Date(original.activated_at).getTime() + durationDays * 86400000);
+          const newAnchor = previousExpiry > new Date(completedAt) ? previousExpiry : new Date(completedAt);
+          const { error: anchorError } = await supabase.from('esim_orders').update({
+            activated_at: newAnchor.toISOString(),
+            reminder_5d_sent_at: null,
+            reminder_1d_sent_at: null,
+            reminder_expiry_sent_at: null,
+            reminder_5d_claimed_at: null,
+            reminder_1d_claimed_at: null,
+            reminder_expiry_claimed_at: null,
+            reminder_error: null
+          }).eq('id', original.id);
+          if (anchorError) console.warn('[esim renewal] Could not extend reminder expiry anchor:', anchorError.message);
+        } else {
+          console.warn('[esim renewal] Original eSIM has no activation timestamp; reminder expiry was not recalculated.');
+        }
+      } catch (anchorError) {
+        console.warn('[esim renewal] Reminder expiry update failed:', anchorError?.message || anchorError);
       }
       if (renewal.user_id) await notifyUserPush(renewal.user_id, 'Your eSIM refill is completed', 'Your existing eSIM plan refill has been confirmed.', '/esim-orders.html', 'esim');
       return res.status(200).json({ success: true, message: 'Refill marked as completed.', refill_completed_at: updated.refill_completed_at, refill_completed_by: updated.refill_completed_by });
