@@ -634,10 +634,15 @@ function parseFromAddress(raw, fallbackEmail) {
   return { name: 'MJ Hub', email: fallbackEmail || 'noreply@mjhub.store' };
 }
 
-/** Send via Resend, then Mailtrap on quota. Never both for the same recipient. */
+/**
+ * Inactive-user check-in emails: Mailtrap primary, Resend fallback.
+ * Only explicit provider rejection/availability errors trigger failover.
+ * Network exceptions are not retried through another provider because the
+ * first provider may have accepted the message before the connection failed.
+ */
 async function sendCareEmail({ to, subject, html }) {
-  const resendKey = process.env.RESEND_API_KEY;
-  const mailtrapKey = process.env.MAILTRAP_API_TOKEN || process.env.MAILTRAP_API_KEY;
+  const resendKey = String(process.env.RESEND_API_KEY || '').trim();
+  const mailtrapKey = String(process.env.MAILTRAP_API_TOKEN || process.env.MAILTRAP_API_KEY || '').trim();
   const fromResend =
     process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ Hub <onboarding@resend.dev>';
   const fromMailtrap =
@@ -646,53 +651,70 @@ async function sendCareEmail({ to, subject, html }) {
     process.env.RESEND_FROM ||
     'MJ Hub <noreply@mjhub.store>';
 
-  if (!resendKey && !mailtrapKey) return { ok: false, skipped: true, error: 'no email keys' };
+  if (!mailtrapKey && !resendKey) return { ok: false, skipped: true, error: 'no email keys' };
 
-  if (resendKey) {
+  // Mailtrap is the preferred provider for this inactive-user check-in flow.
+  if (mailtrapKey) {
+    const from = parseFromAddress(fromMailtrap, 'noreply@mjhub.store');
+    let response;
+    let result = {};
     try {
-      const res = await fetch('https://api.resend.com/emails', {
+      response = await fetch('https://send.api.mailtrap.io/api/send', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${resendKey}`,
+          Authorization: 'Bearer ' + mailtrapKey,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ from: fromResend, to: [to], subject, html })
+        body: JSON.stringify({
+          from: { email: from.email, name: from.name },
+          to: [{ email: to }],
+          subject,
+          html
+        })
       });
-      const json = await res.json().catch(() => ({}));
-      if (res.ok) return { ok: true, provider: 'resend', id: json.id };
-      console.warn('[care-email] Resend rejected the message; trying Mailtrap backup', res.status, to);
-    } catch (e) {
-      console.error('[care-email] Resend exception', e.message);
-      if (!mailtrapKey) return { ok: false, provider: 'resend', error: e.message };
+      result = await response.json().catch(() => ({}));
+    } catch (error) {
+      // Delivery outcome is unknown after a network failure. Do not risk a
+      // duplicate by automatically sending the same message through Resend.
+      console.error('[care-email] Mailtrap network exception; not retrying to avoid duplicate delivery', error?.message || error, to);
+      return { ok: false, provider: 'mailtrap', error: error?.message || String(error), ambiguous: true };
     }
+
+    if (response.ok && result.success !== false) {
+      return { ok: true, provider: 'mailtrap', id: result.message_ids?.[0] || null };
+    }
+
+    const canFailover = resendKey && (
+      response.status >= 500 ||
+      isProviderQuotaError(response.status, result)
+    );
+    if (!canFailover) {
+      console.error('[care-email] Mailtrap rejected the check-in email; no eligible fallback', response.status, result);
+      return { ok: false, provider: 'mailtrap', error: result };
+    }
+    console.warn('[care-email] Mailtrap unavailable/quota reached; trying Resend backup', response.status, to);
   }
 
-  if (!mailtrapKey) return { ok: false, provider: 'resend', error: 'quota and no Mailtrap' };
+  if (!resendKey) {
+    return { ok: false, provider: 'mailtrap', error: 'Mailtrap failed and Resend backup is not configured' };
+  }
 
-  const from = parseFromAddress(fromMailtrap, 'noreply@mjhub.store');
   try {
-    const res = await fetch('https://send.api.mailtrap.io/api/send', {
+    const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${mailtrapKey}`,
+        Authorization: 'Bearer ' + resendKey,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        from: { email: from.email, name: from.name },
-        to: [{ email: to }],
-        subject,
-        html
-      })
+      body: JSON.stringify({ from: fromResend, to: [to], subject, html })
     });
-    const json = await res.json().catch(() => ({}));
-    if (res.ok && (json.success === true || json.message_ids || res.status === 200)) {
-      return { ok: true, provider: 'mailtrap' };
-    }
-    console.error('[care-email] Mailtrap error', res.status, json);
-    return { ok: false, provider: 'mailtrap', error: json };
-  } catch (e) {
-    console.error('[care-email] Mailtrap exception', e.message);
-    return { ok: false, provider: 'mailtrap', error: e.message };
+    const result = await response.json().catch(() => ({}));
+    if (response.ok) return { ok: true, provider: 'resend', id: result.id || null };
+    console.error('[care-email] Resend fallback rejected the check-in email', response.status, result);
+    return { ok: false, provider: 'resend', error: result };
+  } catch (error) {
+    console.error('[care-email] Resend fallback network exception', error?.message || error, to);
+    return { ok: false, provider: 'resend', error: error?.message || String(error), ambiguous: true };
   }
 }
 
