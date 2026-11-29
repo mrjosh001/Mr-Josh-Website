@@ -1576,23 +1576,34 @@ async function handleVirtualAccount(req, res, publicKey, businessId) {
     return res.status(400).json({ success: false, message: 'Enter your full legal name as it appears on your bank account (at least first and last name).' });
   }
 
-  const phoneCandidates = [profile?.phone, profile?.phone_number, user.phone]
-    .map(value => String(value || '').replace(/\D/g, ''))
-    .map(value => value.length === 13 && value.startsWith('234') ? '0' + value.slice(3) : value);
-  const phone = phoneCandidates.find(value => value.length === 11) || '';
-  if (phone.length !== 11) {
-    return res.status(400).json({ success: false, message: 'Your saved phone number must be a valid 11-digit Nigerian number. Update your phone number in your profile, then try again.' });
+  const normalizeNigerianPhone = (value) => {
+    const digits = String(value || '').replace(/\D/g, '');
+    if (digits.length === 13 && digits.startsWith('234')) return '0' + digits.slice(3);
+    if (digits.length === 10) return '0' + digits;
+    return digits;
+  };
+  const suppliedPhone = normalizeNigerianPhone(body.phone);
+  const savedPhone = normalizeNigerianPhone(profile?.phone || user.phone);
+  const phone = suppliedPhone || savedPhone;
+  if (!/^0[789][01]\d{8}$/.test(phone)) {
+    return res.status(400).json({
+      success: false,
+      code: 'INVALID_NIGERIAN_PHONE',
+      message: 'Enter a valid 11-digit Nigerian phone number to create your permanent account.'
+    });
   }
 
+  // Save the legal name and phone together before requesting the account.
+  // The provider receives the same phone number stored on the customer's profile.
   const { data: savedProfile, error: nameUpdateError } = await supabase
     .from('profiles')
-    .update({ full_name: legalFullName, updated_at: new Date().toISOString() })
+    .update({ full_name: legalFullName, phone, updated_at: new Date().toISOString() })
     .eq('id', user.id)
-    .select('id, full_name')
+    .select('id, full_name, phone')
     .maybeSingle();
-  if (nameUpdateError || !savedProfile?.full_name) {
-    console.error('[virtual-account] legal-name profile update failed', nameUpdateError?.message || 'profile row missing');
-    return res.status(500).json({ success: false, message: 'We could not save your legal name. No account was created. Please try again.' });
+  if (nameUpdateError || !savedProfile?.full_name || !savedProfile?.phone) {
+    console.error('[virtual-account] legal-name/phone profile update failed', nameUpdateError?.message || 'profile row missing');
+    return res.status(500).json({ success: false, message: 'We could not save your details. No account was created. Please try again.' });
   }
 
   const profileFullName = savedProfile.full_name;
