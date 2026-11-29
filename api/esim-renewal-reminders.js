@@ -12,7 +12,7 @@ const supabase = SUPABASE_URL && SERVICE_KEY
 
 const PLAN_DAYS = { '1m': 30, '3m': 90, '6m': 180, '12m': 365 };
 const STAGES = {
-  5: { key: '5d', column: 'reminder_5d_sent_at', claim: 'reminder_5d_claimed_at', label: '5 days', subject: 'Your MJ HUB Wireless eSIM expires in 5 days' },
+  5: { key: '5d', column: 'reminder_5d_sent_at', claim: 'reminder_5d_claimed_at', label: 'days' },
   1: { key: '1d', column: 'reminder_1d_sent_at', claim: 'reminder_1d_claimed_at', label: '1 day', subject: 'Your MJ HUB Wireless eSIM expires tomorrow' },
   0: { key: 'expiry', column: 'reminder_expiry_sent_at', claim: 'reminder_expiry_claimed_at', label: 'today', subject: 'Your MJ HUB Wireless eSIM expires today' }
 };
@@ -73,7 +73,7 @@ function buildReminderEmail({ fullName, order, stage, expiry, daysRemaining }) {
     ? 'Your eSIM plan is scheduled to expire today.'
     : daysRemaining === 1
       ? 'Your eSIM plan is scheduled to expire tomorrow.'
-      : 'Your eSIM plan is scheduled to expire in 5 days.';
+      : 'Your eSIM plan is scheduled to expire in ' + daysRemaining + ' days.';
   const detailRows = [
     carrier ? '<tr><td class="muted" style="padding:7px 0;color:#64748b">Network</td><td style="padding:7px 0;text-align:right;font-weight:700">' + escapeHtml(carrier) + '</td></tr>' : '',
     plan ? '<tr><td class="muted" style="padding:7px 0;color:#64748b">Plan</td><td style="padding:7px 0;text-align:right;font-weight:700">' + escapeHtml(plan) + '</td></tr>' : '',
@@ -82,7 +82,7 @@ function buildReminderEmail({ fullName, order, stage, expiry, daysRemaining }) {
   ].filter(Boolean).join('');
   const appUrl = String(process.env.APP_URL || 'https://mjhub.store').replace(/\/$/, '');
   const renewUrl = appUrl + '/esim-orders.html';
-  const countdown = daysRemaining === 0 ? 'EXPIRES TODAY' : daysRemaining === 1 ? '1 DAY LEFT' : '5 DAYS LEFT';
+  const countdown = daysRemaining === 0 ? 'EXPIRES TODAY' : daysRemaining === 1 ? '1 DAY LEFT' : daysRemaining + ' DAYS LEFT';
   const text = [
     'MJ HUB Wireless',
     headline,
@@ -159,7 +159,7 @@ function getSender() {
 }
 
 async function claimReminder(orderId, stage, now) {
-  const leaseCutoff = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
+  const leaseCutoff = new Date(now.getTime() - 26 * 60 * 60 * 1000).toISOString();
   const { data, error } = await supabase.from('esim_orders')
     .update({ [stage.claim]: now.toISOString() })
     .eq('id', orderId)
@@ -177,8 +177,13 @@ async function processReminder(order, profile, now) {
   const expiry = new Date(new Date(order.activated_at).getTime() + days * 86400000);
   if (!Number.isFinite(expiry.getTime())) return { skipped: true, reason: 'invalid_expiry' };
   const daysRemaining = Math.round((dateKeyNumber(localDateKey(expiry)) - dateKeyNumber(localDateKey(now))) / 86400000);
-  if (![5, 1, 0].includes(daysRemaining)) return { skipped: true, reason: 'not_due' };
-  const stage = STAGES[daysRemaining];
+  if (daysRemaining < 0 || daysRemaining > 5) return { skipped: true, reason: 'not_due' };
+  const stage = daysRemaining === 0 ? STAGES[0] : daysRemaining === 1 ? STAGES[1] : STAGES[5];
+  stage.subject = daysRemaining === 0
+    ? 'Your MJ HUB Wireless eSIM expires today'
+    : daysRemaining === 1
+      ? 'Your MJ HUB Wireless eSIM expires tomorrow'
+      : 'Your MJ HUB Wireless eSIM expires in ' + daysRemaining + ' days';
   const email = String(order.customer_email || '').trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { skipped: true, reason: 'missing_customer_email' };
   if (!(await claimReminder(order.id, stage, now))) return { skipped: true, reason: 'already_claimed_or_sent' };
