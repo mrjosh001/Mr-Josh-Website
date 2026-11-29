@@ -266,6 +266,8 @@ async function vendorProductsList(staff) {
   let q = supabase
     .from('products')
     .select('id, product_key, name, description, display_description, price, supplier_price, stock_quantity, is_available, category, source, owner_id, updated_at')
+    // Keep customer-visible products at the top; hidden/unavailable rows remain below.
+    .order('is_available', { ascending: false })
     .order('updated_at', { ascending: false })
     .limit(500);
   if (!staff.isAdmin) q = q.eq('owner_id', ownerId);
