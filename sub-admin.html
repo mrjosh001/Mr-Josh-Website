@@ -366,17 +366,21 @@ async function refresh() {
     : '<p class="sub">No sales yet.</p>';
 
   const pr = await api({ resource: 'vendor', action: 'products' });
-  const list = pr.data || [];
+  const list = (pr.data || []).slice().sort((a, b) => {
+    const available = p => p.admin_hidden === true ? 0 : (p.is_available === true ? 1 : 0);
+    return available(b) - available(a) || String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+  });
   if (!list.length) {
     document.getElementById('plist').innerHTML = '<p class="sub">No products yet. Create one in the form below.</p>';
     return;
   }
   document.getElementById('plist').innerHTML =
-    '<div class="table-wrap"><table><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Actions</th></tr></thead><tbody>' +
+    '<div class="table-wrap"><table><thead><tr><th>Product</th><th>Status</th><th>Price</th><th>Stock</th><th>Actions</th></tr></thead><tbody>' +
     list.map(p => {
       const payload = encodeURIComponent(JSON.stringify(p));
       return '<tr>' +
         '<td><strong>'+esc(p.name)+'</strong><div style="color:var(--muted);font-size:11px;margin-top:2px">'+esc(p.category||'')+'</div></td>' +
+        '<td><span class="badge">'+(p.admin_hidden === true ? 'HIDDEN' : (p.is_available === true ? 'ACTIVE' : 'UNAVAILABLE'))+'</span></td>' +
         '<td>'+money(p.price)+'</td>' +
         '<td><span class="badge">'+(p.stock_quantity!=null?p.stock_quantity:'—')+' left</span></td>' +
         '<td class="actions">' +
