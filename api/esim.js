@@ -2,6 +2,7 @@ import { WALLET_USD_RATE } from '../lib/wallet-rate.js';
 import { createClient } from '@supabase/supabase-js';
 import { sendPushToUser } from '../lib/push.js';
 import { sendEmailWithFallback } from '../lib/email-provider.js';
+import { runEsimRenewalReminders } from '../lib/esim-renewal-reminders.js';
 
 const ESIM_URL = process.env.ESIM_SUPABASE_URL;
 const ESIM_SERVICE_KEY = process.env.ESIM_SUPABASE_SERVICE_ROLE_KEY;
@@ -697,6 +698,28 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   if (req.method === 'OPTIONS') return res.status(204).end();
+
+  // Vercel Cron shares this existing API function so the Hobby plan's
+  // 12-serverless-function deployment limit is not exceeded.
+  if (String(req.query?.action || '') === 'renewal_reminders') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET, OPTIONS');
+      return res.status(405).json({ success: false, message: 'Method not allowed' });
+    }
+    const cronSecret = String(process.env.CRON_SECRET || '').trim();
+    if (!cronSecret) return res.status(503).json({ success: false, message: 'Scheduled reminder job is not configured.' });
+    if (String(req.headers.authorization || '') !== 'Bearer ' + cronSecret) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    try {
+      const summary = await runEsimRenewalReminders();
+      return res.status(200).json({ success: true, ...summary });
+    } catch (error) {
+      console.error('[esim renewal reminder] job failed:', error?.message || error);
+      return res.status(500).json({ success: false, message: 'The eSIM renewal reminder job failed.' });
+    }
+  }
+
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST, OPTIONS');
     return res.status(405).json({ success: false, message: 'Method not allowed' });
