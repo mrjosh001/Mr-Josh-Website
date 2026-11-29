@@ -1009,7 +1009,7 @@ function confirmVaLegalName() {
   const phone = phoneDigits.length === 13 && phoneDigits.startsWith('234')
     ? '0' + phoneDigits.slice(3)
     : (phoneDigits.length === 10 ? '0' + phoneDigits : phoneDigits);
-  if (!/^0[789][01]\d{8}$/.test(phone)) {
+  if (!/^0[789]\d{9}$/.test(phone)) {
     toast('Enter a valid 11-digit Nigerian phone number.');
     phoneInput?.focus();
     return;
