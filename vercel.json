@@ -179,6 +179,10 @@
     {
       "path": "/api/order?action=support_retention",
       "schedule": "45 4 * * *"
+    },
+    {
+      "path": "/api/esim-renewal-reminders",
+      "schedule": "0 7 * * *"
     }
   ],
   "functions": {
