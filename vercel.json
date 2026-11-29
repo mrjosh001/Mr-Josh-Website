@@ -206,6 +206,9 @@
     },
     "api/sujan.js": {
       "maxDuration": 300
+    },
+    "api/esim-renewal-reminders.js": {
+      "maxDuration": 300
     }
   },
   "headers": [
