@@ -685,7 +685,7 @@ async function sendCareEmail({ to, subject, html }) {
     }
 
     const canFailover = resendKey && (
-      response.status >= 500 ||
+      response.status === 401 || response.status === 408 || response.status >= 500 ||
       isProviderQuotaError(response.status, result)
     );
     if (!canFailover) {
