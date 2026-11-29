@@ -602,7 +602,7 @@ function categorize(name) {
 
 
 // ---------------------------------------------------------------------------
-// Customer care emails (Resend → Mailtrap)
+// Customer care emails (Mailtrap → Resend)
 // Track A: never bought  |  Track B: last order older than 14 days
 // Cadence: at most 1 email every 7 days per user. Batch capped per cron run.
 // profiles: nudge_week, last_nudge_at, email_unsubscribed
@@ -947,7 +947,7 @@ async function runInactiveNudges(supabase) {
   const hasResend = !!process.env.RESEND_API_KEY;
   const hasMailtrap = !!(process.env.MAILTRAP_API_TOKEN || process.env.MAILTRAP_API_KEY);
   if (!hasResend && !hasMailtrap) {
-    return { sent: 0, skipped: true, reason: 'no RESEND_API_KEY or MAILTRAP_API_TOKEN' };
+    return { sent: 0, skipped: true, reason: 'no MAILTRAP_API_TOKEN or RESEND_API_KEY' };
   }
 
   const appUrl = (process.env.APP_URL || process.env.SITE_URL || 'https://app.mjhub.store').replace(
