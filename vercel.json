@@ -181,7 +181,7 @@
       "schedule": "45 4 * * *"
     },
     {
-      "path": "/api/esim-renewal-reminders",
+      "path": "/api/esim?action=renewal_reminders",
       "schedule": "0 7 * * *"
     }
   ],
@@ -205,9 +205,6 @@
       "maxDuration": 300
     },
     "api/sujan.js": {
-      "maxDuration": 300
-    },
-    "api/esim-renewal-reminders.js": {
       "maxDuration": 300
     }
   },
