@@ -229,7 +229,7 @@ button{font-family:inherit}
 .card{border-radius:22px;padding:18px 16px}
 .method-label{font-size:14px;font-weight:800;letter-spacing:-.01em}
 
-.carriers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.carriers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 16px}
 .carrier{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:96px;padding:12px 8px;border-radius:16px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;transition:box-shadow .15s,border-color .15s,transform .12s}
 .carrier:hover{transform:translateY(-1px)}
 .carrier[aria-pressed="true"]{box-shadow:0 0 0 1px var(--primary),0 8px 22px rgba(59,110,245,.12);border-color:color-mix(in srgb,var(--primary) 55%,var(--border))}
@@ -434,6 +434,10 @@ button{font-family:inherit}
           <span class="cfallback" style="display:none;background:#f15a22">Lyca</span>
           <span class="cname">Lyca Mobile</span>
         </button>
+        <button class="carrier" type="button" data-carrier="boot_tmo" aria-pressed="false">
+          <span class="cfallback" style="background:#465b9b">Boot</span>
+          <span class="cname">Boot by T-Mobile</span>
+        </button>
       </div>
       <p class="field-hint" style="margin:-6px 0 14px">Same plans and checkout for every network. Pick the carrier you want on your eSIM.</p>
 
@@ -445,7 +449,7 @@ button{font-family:inherit}
       <button type="button" class="btn" id="nextBtn" disabled>Next <i class="fa-solid fa-arrow-right"></i></button>
       </div><!-- /plansBlock -->
     </div>
-    <div class="provider-foot"><i class="fa-solid fa-shield-halved"></i> Networks: T-Mobile · AT&amp;T · Lyca Mobile</div>
+    <div class="provider-foot"><i class="fa-solid fa-shield-halved"></i> Networks: T-Mobile · AT&amp;T · Lyca Mobile · Boot by T-Mobile</div>
   </section>
 
   <!-- PAGE 2: details + pay -->
@@ -533,7 +537,7 @@ button{font-family:inherit}
   var plans = Array.prototype.slice.call(document.querySelectorAll('.plan'));
   var selected = null;
   var selectedCarrier = null;
-  var CARRIER_LABELS = { tmobile: 'T-Mobile', att: 'AT&T', lyca: 'Lyca Mobile' };
+  var CARRIER_LABELS = { tmobile: 'T-Mobile', att: 'AT&T', lyca: 'Lyca Mobile', boot_tmo: 'Boot by T-Mobile' };
   var step = 1;
   var PAYMENT_CONNECTED = true;
   var accountEmailReady = false;
@@ -616,8 +620,8 @@ button{font-family:inherit}
     if (gridOnly) gridOnly.style.display = show ? '' : 'none';
   }
 
-  var MONTHS = { '1m': 1, '3m': 3, '6m': 6, '12m': 12 };
-  var PLAN_DATA = { '1m': '1GB', '3m': '2.5GB', '6m': '6GB', '12m': '10GB' };
+  var MONTHS = { '1m': 1, '3m': 3, '6m': 6, '12m': 12, 'boot_tmo_1m': 1 };
+  var PLAN_DATA = { '1m': '1GB', '3m': '2.5GB', '6m': '6GB', '12m': '10GB', 'boot_tmo_1m': '1GB' };
   function dataForPlan(plan){
     var id = String(plan && plan.id || '');
     if (PLAN_DATA[id]) return PLAN_DATA[id];
@@ -642,6 +646,9 @@ button{font-family:inherit}
       { id: '3m', name: '3 months', amount_ngn: 50000, days: 90 },
       { id: '6m', name: '6 months', amount_ngn: 70000, days: 180 },
       { id: '12m', name: '1 year', amount_ngn: 92000, days: 365 }
+    ],
+    boot_tmo: [
+      { id: 'boot_tmo_1m', name: '1 month', amount_ngn: 25000, days: 30 }
     ]
   };
 

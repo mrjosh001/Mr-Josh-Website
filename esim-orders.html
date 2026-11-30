@@ -225,6 +225,7 @@ function carrierLabel(order) {
   if (normalized === 'tmobile' || normalized === 'tmo') return 'T-Mobile';
   if (normalized === 'att' || normalized === 'atandt') return 'AT&T';
   if (normalized === 'lyca' || normalized === 'lycamobile') return 'Lyca Mobile';
+  if (normalized === 'boottmo') return 'Boot by T-Mobile';
   const fromPlan = String(order?.plan_name || '').split(/[·|]/)[0].trim();
   if (/^t\s?-?\s?mobile$/i.test(fromPlan)) return 'T-Mobile';
   if (/^at\s?&\s?t$/i.test(fromPlan)) return 'AT&T';
