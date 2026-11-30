@@ -3321,18 +3321,34 @@ html[data-theme="light"] .logo-word, :root[data-theme="light"] .logo-word{color:
 
 <main class="main-content">
 
-<div id="mj500Banner" class="mj500-banner" hidden role="status" aria-live="polite">
-  <div class="mj500-inner">
-    <div class="mj500-badge" aria-hidden="true">500</div>
-    <div class="mj500-copy">
-      <strong>Celebrating 500 active users</strong>
-      <span>Thank you for growing with MJ HUB. Use code <b id="mj500Code">MJ500</b> for <b>10% off all log purchases</b>. Offer ends in 4 days.</span>
+<div id="mj500Modal" class="mj500-overlay" aria-hidden="true">
+  <section class="mj500-modal-card" role="dialog" aria-modal="true" aria-labelledby="mj500Title" aria-describedby="mj500Description">
+    <button type="button" class="mj500-close" id="mj500Close" aria-label="Close celebration">×</button>
+    <div class="mj500-hero">
+      <div class="mj500-confetti" aria-hidden="true">✦　✧　✦</div>
+      <div class="mj500-badge">500</div>
+      <div class="mj500-eyebrow">A BIG MJ HUB MILESTONE</div>
+      <h2 id="mj500Title">WE JUST HIT 500! 🎉</h2>
+      <p>500 active users. One growing community.</p>
     </div>
-    <div class="mj500-actions">
-      <button type="button" class="mj500-copy-btn" id="mj500CopyBtn">Copy code</button>
-      <button type="button" class="mj500-close" id="mj500Close" aria-label="Dismiss announcement">×</button>
+    <div class="mj500-body">
+      <p id="mj500Description" class="mj500-thanks">Thank you for being part of the MJ HUB journey. This milestone is worth celebrating with you.</p>
+      <div class="mj500-offer">
+        <span class="mj500-offer-kicker">YOUR CELEBRATION REWARD</span>
+        <strong class="mj500-discount">10% OFF</strong>
+        <span class="mj500-scope">LOG PURCHASES ONLY</span>
+        <span class="mj500-expiry">⏳ Offer ends in 4 days</span>
+      </div>
+      <div class="mj500-code-label">YOUR COUPON CODE</div>
+      <div class="mj500-code-row">
+        <strong id="mj500Code">MJ500</strong>
+        <button type="button" class="mj500-copy-btn" id="mj500CopyBtn">Copy code</button>
+      </div>
+      <p class="mj500-terms">Enter this code at checkout when purchasing logs. It does not apply to other MJ HUB services.</p>
+      <button type="button" class="mj500-continue" id="mj500Continue">Let’s celebrate</button>
+      <div class="mj500-footer">Thank you for growing with MJ HUB ❤️</div>
     </div>
-  </div>
+  </section>
 </div>
 
 
@@ -4480,6 +4496,8 @@ function initWelcomeModal() {
     function close() {
         overlay.classList.remove('active');
         document.body.style.overflow = '';
+        // Show the 500-user celebration after the welcome modal, on every fresh login.
+        if (typeof window.showMJ500Modal === 'function') window.showMJ500Modal();
     }
     dismissBtn.addEventListener('click', close);
     if (closeBtn) closeBtn.addEventListener('click', close);
@@ -9208,43 +9226,71 @@ window.toggleHomeBalanceHide = function () {
 @media(max-width:480px){#currencyConverterModal .converter-pro-card{padding:15px!important;max-height:86dvh}}
 
 
-/* MJ HUB 500-active-users campaign banner */
-.mj500-banner{
-  margin:12px 16px 14px;
-  border-radius:18px;
-  background:linear-gradient(135deg,#1d4ed8 0%,#3b82f6 55%,#60a5fa 100%);
-  color:#fff;
-  box-shadow:0 12px 28px rgba(37,99,235,.28);
-  overflow:hidden;
+/* MJ HUB 500-user full-screen celebration modal */
+.mj500-overlay{
+  position:fixed;inset:0;z-index:2200;display:none;align-items:center;justify-content:center;
+  padding:18px;background:rgba(2,4,10,.78);backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);
 }
-.mj500-inner{display:flex;align-items:flex-start;gap:12px;padding:14px 14px 14px 16px}
-.mj500-badge{
-  flex:0 0 44px;height:44px;border-radius:14px;display:grid;place-items:center;
-  background:rgba(255,255,255,.2);font-weight:800;font-size:13px
+.mj500-overlay.active{display:flex}
+.mj500-modal-card{
+  position:relative;width:min(100%,410px);max-height:min(92dvh,760px);overflow:auto;
+  background:var(--card);color:var(--text);border:1px solid var(--border-strong);
+  border-radius:28px;box-shadow:0 30px 80px rgba(0,0,0,.52);
+  animation:mj500ModalPop .34s cubic-bezier(.34,1.56,.64,1);
 }
-.mj500-copy{flex:1;min-width:0}
-.mj500-copy strong{display:block;font-size:15px;font-weight:800;margin-bottom:4px}
-.mj500-copy span{display:block;font-size:12.5px;line-height:1.45;opacity:.97}
-.mj500-copy b{font-weight:800}
-.mj500-actions{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
-.mj500-copy-btn{
-  border:0;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:800;
-  cursor:pointer;font-family:inherit;background:#fff;color:#1d4ed8;white-space:nowrap
-}
-.mj500-copy-btn:focus-visible,.mj500-close:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@keyframes mj500ModalPop{from{opacity:0;transform:scale(.93) translateY(14px)}to{opacity:1;transform:scale(1) translateY(0)}}
 .mj500-close{
-  border:0;background:rgba(255,255,255,.18);color:#fff;width:28px;height:28px;
-  border-radius:10px;cursor:pointer;font-size:18px;line-height:1
+  position:absolute;top:13px;right:13px;z-index:3;width:32px;height:32px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.16);
+  color:#fff;font-size:19px;line-height:1;cursor:pointer
 }
-@media(max-width:420px){
-  .mj500-banner{margin-left:12px;margin-right:12px}
-  .mj500-inner{flex-wrap:wrap}
-  .mj500-actions{flex-direction:row;width:100%;justify-content:space-between;align-items:center}
+.mj500-hero{
+  position:relative;overflow:hidden;text-align:center;padding:36px 22px 28px;color:#fff;
+  background:radial-gradient(120% 120% at 10% -20%,rgba(96,165,250,.65),transparent 58%),
+  radial-gradient(120% 120% at 100% 0%,rgba(129,140,248,.55),transparent 55%),
+  linear-gradient(155deg,#1e40af,#2563eb 58%,#60a5fa)
 }
-@media(prefers-reduced-motion:no-preference){
-  .mj500-banner{animation:mj500Enter .28s ease-out both}
-  @keyframes mj500Enter{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+.mj500-confetti{font-size:22px;letter-spacing:9px;opacity:.9;margin-bottom:12px}
+.mj500-badge{
+  width:76px;height:76px;margin:0 auto 14px;border-radius:24px;display:grid;place-items:center;
+  background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);
+  box-shadow:0 12px 28px rgba(0,0,0,.18);font-size:27px;font-weight:950
 }
+.mj500-eyebrow{font-size:10px;letter-spacing:2px;font-weight:900;opacity:.9;margin-bottom:8px}
+.mj500-hero h2{margin:0 0 7px;font-size:27px;line-height:1.1;font-weight:950;letter-spacing:-.8px}
+.mj500-hero p{margin:0;font-size:12.5px;font-weight:650;color:rgba(255,255,255,.9)}
+.mj500-body{padding:22px 22px 24px}
+.mj500-thanks{text-align:center;margin:0 auto 18px;max-width:320px;color:var(--muted);font-size:13px;line-height:1.55}
+.mj500-offer{
+  display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;
+  padding:17px 12px 15px;border-radius:19px;
+  background:linear-gradient(135deg,rgba(37,99,235,.13),rgba(96,165,250,.10));
+  border:1px solid rgba(59,130,246,.32)
+}
+.mj500-offer-kicker{font-size:9px;letter-spacing:1.5px;font-weight:900;color:var(--muted)}
+.mj500-discount{font-size:38px;line-height:1.05;font-weight:950;color:var(--primary)}
+.mj500-scope{font-size:11px;letter-spacing:1.3px;font-weight:950;color:var(--text)}
+.mj500-expiry{font-size:11px;font-weight:800;color:var(--muted);margin-top:3px}
+.mj500-code-label{text-align:center;font-size:10px;letter-spacing:1.2px;font-weight:900;color:var(--muted);margin:18px 0 8px}
+.mj500-code-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 11px 10px 15px;
+  border:1px dashed var(--primary);border-radius:14px;background:var(--card-hover)
+}
+.mj500-code-row strong{font-size:20px;letter-spacing:2px;font-weight:950;color:var(--text)}
+.mj500-copy-btn{
+  flex:0 0 auto;border:0;border-radius:10px;padding:10px 13px;font-size:11px;font-weight:900;
+  cursor:pointer;font-family:inherit;background:var(--primary);color:#fff
+}
+.mj500-terms{text-align:center;font-size:10.5px;line-height:1.5;color:var(--muted);margin:10px 2px 16px}
+.mj500-continue{
+  width:100%;border:0;border-radius:14px;padding:14px;font-size:13px;font-weight:900;
+  font-family:inherit;cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--primary),var(--primary-strong,#2563eb));
+  box-shadow:0 9px 22px var(--primary-glow)
+}
+.mj500-footer{text-align:center;margin-top:14px;font-size:11px;font-weight:800;color:var(--muted)}
+.mj500-copy-btn:focus-visible,.mj500-close:focus-visible,.mj500-continue:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+@media(max-width:420px){.mj500-overlay{padding:12px}.mj500-modal-card{max-height:94dvh;border-radius:24px}.mj500-hero{padding:30px 18px 24px}.mj500-body{padding:18px 17px 20px}.mj500-hero h2{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.mj500-modal-card{animation:none}}
 
 </style>
 
@@ -9269,64 +9315,40 @@ window.submitRequiredUsername=async function(){const i=document.getElementById('
 </script>
 
 <script>
-/* MJ HUB 500-user campaign: one dashboard banner, remembered per signed-in user. */
+/* MJ HUB 500-user celebration: opened once after the welcome modal on every fresh login. */
 (function () {
   'use strict';
-  var KEY_PREFIX = 'mjhub_banner_mj500:';
-  var DURATION_MS = 4 * 24 * 60 * 60 * 1000;
   var CODE = 'MJ500';
-  var el = document.getElementById('mj500Banner');
-  if (!el) return;
-
-  var activeKey = null;
-  var state = null;
-
-  function readState(key) {
-    try { return JSON.parse(localStorage.getItem(key) || 'null'); }
-    catch (e) { return null; }
-  }
-  function writeState(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); }
-    catch (e) {}
-  }
-  function showForUser(userId) {
-    if (!userId) return;
-    var key = KEY_PREFIX + String(userId);
-    if (activeKey === key && state) {
-      el.hidden = !!state.dismissed || (Date.now() - Number(state.firstSeen)) > DURATION_MS;
-      return;
-    }
-    activeKey = key;
-    state = readState(key);
-    if (!state || !Number.isFinite(Number(state.firstSeen))) {
-      state = { firstSeen: Date.now(), dismissed: false };
-      writeState(key, state);
-    }
-    if (state.dismissed || Date.now() - Number(state.firstSeen) > DURATION_MS) {
-      el.hidden = true;
-      return;
-    }
-    el.hidden = false;
-  }
-  function hideForSignedOutUser() {
-    el.hidden = true;
-    activeKey = null;
-    state = null;
-  }
-
-  var codeEl = document.getElementById('mj500Code');
-  if (codeEl) codeEl.textContent = CODE;
-
+  var overlay = document.getElementById('mj500Modal');
+  if (!overlay) return;
   var closeBtn = document.getElementById('mj500Close');
-  if (closeBtn) closeBtn.addEventListener('click', function () {
-    if (activeKey && state) {
-      state.dismissed = true;
-      writeState(activeKey, state);
-    }
-    el.hidden = true;
-  });
-
+  var continueBtn = document.getElementById('mj500Continue');
   var copyBtn = document.getElementById('mj500CopyBtn');
+  var previousOverflow = '';
+
+  function closeModal() {
+    overlay.classList.remove('active');
+    overlay.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = previousOverflow;
+  }
+  function openModal() {
+    previousOverflow = document.body.style.overflow || '';
+    overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    if (closeBtn) closeBtn.focus();
+  }
+  window.showMJ500Modal = openModal;
+  window.hideMJ500Modal = closeModal;
+
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  if (continueBtn) continueBtn.addEventListener('click', closeModal);
+  overlay.addEventListener('click', function (event) {
+    if (event.target === overlay) closeModal();
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && overlay.classList.contains('active')) closeModal();
+  });
   if (copyBtn) copyBtn.addEventListener('click', function () {
     function copied() {
       copyBtn.textContent = 'Copied!';
@@ -9340,25 +9362,6 @@ window.submitRequiredUsername=async function(){const i=document.getElementById('
       window.prompt('Copy this code:', CODE);
     }
   });
-
-  function boot() {
-    var client = window.supabaseClient;
-    if (!client || !client.auth) return;
-    client.auth.getSession().then(function (result) {
-      var session = result && result.data && result.data.session;
-      if (session && session.user) showForUser(session.user.id);
-    }).catch(function () {});
-    client.auth.onAuthStateChange(function (event, session) {
-      if (session && session.user) showForUser(session.user.id);
-      else if (event === 'SIGNED_OUT') hideForSignedOutUser();
-    });
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot, { once: true });
-  } else {
-    boot();
-  }
 })();
 </script>
 
