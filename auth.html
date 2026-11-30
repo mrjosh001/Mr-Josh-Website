@@ -1071,7 +1071,7 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
                             retry.className='mj-captcha-retry';
                             retry.textContent='Retry verification';
                             retry.setAttribute('aria-label','Restart Cloudflare security verification');
-                            retry.style.cssText='display:block;margin:9px auto 0;padding:8px 14px;border:1px solid currentColor;border-radius:9px;background:transparent;color:inherit;font:600 12px inherit;cursor:pointer;';
+                            retry.style.cssText='display:block;margin:9px auto 0;padding:8px 14px;border:1px solid currentColor;border-radius:9px;background:transparent;color:inherit;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;';
                             retry.addEventListener('click',function(){
                                 consecutiveErrors[kind]=0;
                                 tokens[kind]='';
