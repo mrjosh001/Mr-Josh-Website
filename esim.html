@@ -336,6 +336,13 @@ button{font-family:inherit}
 </style>
 <link rel="stylesheet" href="/css/mj-motion.css">
 <script src="/js/mj-page-loader.js"></script>
+
+<style id="boot-lyca-branding">
+/* Boot by T-Mobile customer-facing palette: orange and white. */
+.carrier[data-carrier="boot_tmo"] .boot-mark{background:#f15a24!important;color:#fff!important;border:1px solid rgba(255,255,255,.2);box-shadow:0 3px 10px rgba(241,90,36,.2)}
+.carrier[data-carrier="boot_tmo"][aria-pressed="true"]{border-color:#f15a24;background:rgba(241,90,36,.08);box-shadow:0 0 0 1px #f15a24,0 8px 22px rgba(241,90,36,.12)}
+.carrier[data-carrier="boot_tmo"] .cname{color:var(--text)}
+</style>
 </head>
 <body>
 <!-- T-Mobile network badge, reused in the hero, footer and order summary -->
@@ -430,12 +437,12 @@ button{font-family:inherit}
           <span class="cname">AT&amp;T</span>
         </button>
         <button class="carrier" type="button" data-carrier="lyca" aria-pressed="false">
-          <img src="https://logo.clearbit.com/lycamobile.com" alt="Lyca Mobile" width="40" height="40" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/2/24/Lycamobile.svg" alt="Lyca Mobile" width="40" height="40" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
           <span class="cfallback" style="display:none;background:#f15a22">Lyca</span>
           <span class="cname">Lyca Mobile</span>
         </button>
         <button class="carrier" type="button" data-carrier="boot_tmo" aria-pressed="false">
-          <span class="cfallback" style="background:#465b9b">Boot</span>
+          <span class="cfallback boot-mark" style="background:#f15a24;color:#fff;font-weight:900;letter-spacing:-.06em">Boot</span>
           <span class="cname">Boot by T-Mobile</span>
         </button>
       </div>
@@ -621,7 +628,7 @@ button{font-family:inherit}
   }
 
   var MONTHS = { '1m': 1, '3m': 3, '6m': 6, '12m': 12, 'boot_tmo_1m': 1 };
-  var PLAN_DATA = { '1m': '1GB', '3m': '2.5GB', '6m': '6GB', '12m': '10GB', 'boot_tmo_1m': '1GB' };
+  var PLAN_DATA = { '1m': '1GB', '3m': '2.5GB', '6m': '6GB', '12m': '10GB', 'boot_tmo_1m': '30GB premium 5G/4G LTE' };
   function dataForPlan(plan){
     var id = String(plan && plan.id || '');
     if (PLAN_DATA[id]) return PLAN_DATA[id];
@@ -648,7 +655,7 @@ button{font-family:inherit}
       { id: '12m', name: '1 year', amount_ngn: 92000, days: 365 }
     ],
     boot_tmo: [
-      { id: 'boot_tmo_1m', name: '1 month', amount_ngn: 25000, days: 30 }
+      { id: 'boot_tmo_1m', name: 'Monthly Unlimited', amount_ngn: 25000, days: 30, data_label: '30GB premium 5G/4G LTE' }
     ]
   };
 
@@ -669,7 +676,7 @@ button{font-family:inherit}
         '<span class="radio"><i class="fa-solid fa-check"></i></span>' +
         '<span class="duration">' + esc(String(p.name)) + '</span>' +
         '<span class="price">' + money(amount) + '</span>' +
-        '<span class="period">' + esc(String(p.days || (months * 30))) + ' days · ' + esc(dataForPlan(p)) + ' data</span>' +
+        '<span class="period">' + esc(String(p.days || (months * 30))) + ' days · ' + esc(dataForPlan(p)) + (p.id === 'boot_tmo_1m' ? '' : ' data') + '</span>' +
         '<span class="monthly">' + (Number.isInteger(monthly) ? '' : '≈ ') + money(Math.round(monthly)) + ' per month</span>' +
         (saving > 0 ? '<span class="saving">Save about ' + saving + '%</span>' : '') +
       '</button>';
@@ -697,7 +704,7 @@ button{font-family:inherit}
       if (cEl) cEl.textContent = (typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'Network';
       selected = null;
       var hint = $('plansHint');
-      if (hint) hint.textContent = 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
+      if (hint) hint.textContent = selectedCarrier === 'boot_tmo' ? 'Unlimited talk, text and data · 30GB premium 5G/4G LTE data, then unlimited data at reduced speeds · No contract required · ₦25,000/month forever.' : 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
       showPlansBlock(true);
       // Show prices immediately (no endless loading), then refresh from API if available
       renderPlans(FALLBACK_PLANS[selectedCarrier] || FALLBACK_PLANS.tmobile);
@@ -731,7 +738,7 @@ button{font-family:inherit}
   $('nextBtn').addEventListener('click', function(){
     if (!selected) return toast('Choose a plan to continue');
     var price = money(selected.dataset.price);
-    $('dPlan').textContent = selected.dataset.label + ' · ' + (selected.dataset.data || PLAN_DATA[selected.dataset.id] || '1GB') + ' data · ' + price;
+    $('dPlan').textContent = selected.dataset.label + ' · ' + (selected.dataset.data || PLAN_DATA[selected.dataset.id] || '1GB') + (selected.dataset.id === 'boot_tmo_1m' ? '' : ' data') + ' · ' + price;
     go(2);
   });
   $('changePlan').addEventListener('click', function(){ go(1); });

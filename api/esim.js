@@ -88,10 +88,12 @@ async function getPlans(carrierId) {
   if (cid === 'boot_tmo') {
     return [{
       id: 'boot_tmo_1m',
-      name: '1 month',
+      name: 'Monthly Unlimited',
       amount: 25000,
       supplier_cost: null,
       days: 30,
+      data_label: '30GB premium 5G/4G LTE',
+      plan_description: 'Unlimited talk, text and data. Includes 30GB of premium 5G/4G LTE data; after 30GB, data continues at reduced speeds. No contract required.',
       sort: 1,
       active: true
     }];
