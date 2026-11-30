@@ -22,7 +22,8 @@ const MAX_QR_BYTES = 3 * 1024 * 1024; // 3 MB
 const ALLOWED_CARRIERS = {
   tmobile: { id: 'tmobile', label: 'T-Mobile' },
   att: { id: 'att', label: 'AT&T' },
-  lyca: { id: 'lyca', label: 'Lyca Mobile' }
+  lyca: { id: 'lyca', label: 'Lyca Mobile' },
+  boot_tmo: { id: 'boot_tmo', label: 'Boot by T-Mobile' }
 };
 
 function normalizeCarrier(value) {
@@ -30,6 +31,7 @@ function normalizeCarrier(value) {
   if (key === 'tmobile' || key === 'tmo') return ALLOWED_CARRIERS.tmobile;
   if (key === 'att' || key === 'atandt') return ALLOWED_CARRIERS.att;
   if (key === 'lyca' || key === 'lycamobile') return ALLOWED_CARRIERS.lyca;
+  if (key === 'boottmo' || key === 'boot') return ALLOWED_CARRIERS.boot_tmo;
   return null;
 }
 
@@ -55,7 +57,7 @@ const CARRIER_SUPPLIER_COST = {
   lyca:    { '1m': 17000, '3m': 36000, '6m': 60000, '12m': 80000 }
 };
 
-const PLAN_DAYS = { '1m': 30, '3m': 90, '6m': 180, '12m': 365 };
+const PLAN_DAYS = { '1m': 30, '3m': 90, '6m': 180, '12m': 365, 'boot_tmo_1m': 30 };
 
 const supabase = ESIM_URL && ESIM_SERVICE_KEY
   ? createClient(ESIM_URL, ESIM_SERVICE_KEY, {
@@ -80,6 +82,21 @@ async function notifyUserPush(userId, title, body, url, type) {
  * then per-carrier selling prices when carrierId is provided.
  */
 async function getPlans(carrierId) {
+  const cid = String(carrierId || '').toLowerCase();
+  // This carrier has one dedicated monthly SKU. Do not inherit the other
+  // networks' longer plans or their supplier cost assumptions.
+  if (cid === 'boot_tmo') {
+    return [{
+      id: 'boot_tmo_1m',
+      name: '1 month',
+      amount: 25000,
+      supplier_cost: null,
+      days: 30,
+      sort: 1,
+      active: true
+    }];
+  }
+
   const defaults = DEFAULT_PLANS.map((p) => ({ ...p }));
   try {
     if (supabase) {
@@ -101,7 +118,6 @@ async function getPlans(carrierId) {
     console.error('[esim plans] falling back to defaults:', e?.message || e);
   }
 
-  const cid = String(carrierId || '').toLowerCase();
   const priceMap = CARRIER_PLAN_PRICES[cid];
   const costMap = CARRIER_SUPPLIER_COST[cid];
   if (priceMap || costMap) {
@@ -158,7 +174,7 @@ async function sendOrderEmails(order) {
   const email = escapeHtml(order.customer_email);
   const imei = escapeHtml(order.imei);
   const amount = formatNgn(order.amount_ngn);
-  const carrierRaw = order.carrier_label || order.carrier || (String(order.plan_name || '').split('·')[0] || '').trim() || '—';
+  const carrierRaw = order.carrier_label || ALLOWED_CARRIERS[String(order.carrier || '').toLowerCase()]?.label || (String(order.plan_name || '').split('·')[0] || '').trim() || '—';
   const carrier = escapeHtml(carrierRaw);
   const createdAt = new Date(order.created_at || Date.now()).toLocaleString('en-NG', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos'
