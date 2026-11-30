@@ -9213,5 +9213,66 @@ window.showUsernameSetupModal=function(){const m=document.getElementById('userna
 window.hideUsernameSetupModal=function(){const m=document.getElementById('usernameSetupModal');if(m){m.style.display='none';m.classList.remove('active');m.setAttribute('aria-hidden','true');}};
 window.submitRequiredUsername=async function(){const i=document.getElementById('requiredUsernameInput'),h=document.getElementById('requiredUsernameHint'),b=document.getElementById('requiredUsernameSave'),u=String(i?.value||'').trim().toLowerCase();if(!/^[a-z0-9_]{3,20}$/.test(u)){if(h)h.textContent='Use 3–20 characters: letters, numbers, and underscores only.';return;}if(!supabaseClient||!currentUserId){if(h)h.textContent='Your session expired. Sign in again.';return;}if(b){b.disabled=true;b.textContent='Checking & saving…';}if(h)h.textContent='Saving your username…';try{const {data:{session}}=await supabaseClient.auth.getSession();if(!session?.access_token)throw new Error('Session expired. Sign in again.');const r=await fetch('/api/order?action=update_profile',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'update_profile',full_name:userData.name||'User',username:u,phone:userData.phone||'',address:userData.address||'',bio:userData.bio||''})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.success)throw new Error(j.message||'Could not save username. Try another.');const {error}=await supabaseClient.auth.updateUser({data:{username:u}});if(error)console.warn('username metadata sync failed',error.message);userData.username=j.profile?.username||u;const p=document.getElementById('profileUsernameInput');if(p)p.value=userData.username;safeSet('heroWelcomeTitle',userData.username);window.hideUsernameSetupModal();if(typeof showToast==='function')showToast('Username saved successfully.','success');}catch(e){if(h)h.textContent=e.message||'Could not save username. Try another.';}finally{if(b){b.disabled=false;b.textContent='Save username & continue';}}};
 </script>
+
+<!-- MJ500 login promotion: shown on each authenticated dashboard/logs page visit while coupon is active. -->
+<script id="mj500-login-promo">
+(function () {
+  if (window.__mj500PromoBooted) return;
+  window.__mj500PromoBooted = true;
+  var SUPABASE_URL = 'https://atczodlljmlayvldxfmv.supabase.co';
+  var SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmVzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXZsZHh2bXYiLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
+  function addStyles() {
+    if (document.getElementById('mj500-promo-styles')) return;
+    var style = document.createElement('style');
+    style.id = 'mj500-promo-styles';
+    style.textContent = '#mj500PromoOverlay{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(0,0,0,.78);backdrop-filter:blur(8px)}#mj500PromoOverlay[hidden]{display:none}#mj500PromoCard{position:relative;width:min(100%,430px);overflow:hidden;border:1px solid rgba(255,255,255,.14);border-radius:26px;background:linear-gradient(155deg,#211b36 0%,#111018 58%,#09090d 100%);color:#fff;box-shadow:0 28px 90px rgba(0,0,0,.55);font-family:inherit;text-align:center;padding:34px 26px 26px}#mj500PromoClose{position:absolute;right:15px;top:13px;width:36px;height:36px;border:1px solid rgba(255,255,255,.16);border-radius:50%;background:rgba(255,255,255,.08);color:#fff;font-size:21px;cursor:pointer}#mj500PromoEyebrow{display:inline-block;padding:7px 12px;border:1px solid rgba(192,153,255,.35);border-radius:99px;color:#d8c2ff;font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase}#mj500PromoPercent{margin:20px 0 2px;font-size:clamp(58px,16vw,82px);line-height:1;font-weight:900;letter-spacing:-4px;background:linear-gradient(100deg,#fff 15%,#d6b9ff 58%,#a98aff);-webkit-background-clip:text;background-clip:text;color:transparent}#mj500PromoTitle{margin:8px 0 10px;font-size:23px;font-weight:850}#mj500PromoCopy{margin:0 auto 22px;max-width:300px;color:#c5c0d0;font-size:14px;line-height:1.6}#mj500PromoCode{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 22px;padding:13px 15px;max-width:260px;border:1px dashed rgba(205,178,255,.65);border-radius:13px;background:rgba(160,119,255,.12);font-size:22px;font-weight:900;letter-spacing:3px}#mj500PromoDismiss{width:100%;border:0;border-radius:13px;padding:15px 18px;background:linear-gradient(100deg,#a981ff,#7652d9);color:#fff;font-size:15px;font-weight:800;cursor:pointer}#mj500PromoNote{margin:13px 0 0;color:#9690a3;font-size:11px}@media(prefers-reduced-motion:no-preference){#mj500PromoCard{animation:mj500PromoIn .24s ease-out}@keyframes mj500PromoIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}}';
+    document.head.appendChild(style);
+  }
+  function showPromo() {
+    if (document.getElementById('mj500PromoOverlay')) return;
+    addStyles();
+    var overlay = document.createElement('div');
+    overlay.id = 'mj500PromoOverlay';
+    overlay.setAttribute('role', 'presentation');
+    overlay.innerHTML = '<section id="mj500PromoCard" role="dialog" aria-modal="true" aria-labelledby="mj500PromoTitle"><button id="mj500PromoClose" type="button" aria-label="Close">×</button><div id="mj500PromoEyebrow">Exclusive MJ HUB offer</div><div id="mj500PromoPercent">10% OFF</div><h2 id="mj500PromoTitle">Save on your next MJ Logs order</h2><p id="mj500PromoCopy">Use this coupon at checkout and get 10% off eligible MJ Logs purchases.</p><div id="mj500PromoCode">MJ500</div><button id="mj500PromoDismiss" type="button">Continue</button><p id="mj500PromoNote">Enter the code at checkout to claim your discount.</p></section>';
+    document.body.appendChild(overlay);
+    function close() { overlay.remove(); }
+    overlay.querySelector('#mj500PromoClose').addEventListener('click', close);
+    overlay.querySelector('#mj500PromoDismiss').addEventListener('click', close);
+    overlay.addEventListener('click', function (event) { if (event.target === overlay) close(); });
+    document.addEventListener('keydown', function onKey(event) {
+      if (event.key === 'Escape' && document.getElementById('mj500PromoOverlay')) {
+        close(); document.removeEventListener('keydown', onKey);
+      }
+    });
+  }
+  async function boot() {
+    try {
+      if (!window.supabase || !window.supabase.createClient) return;
+      var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: window.sessionStorage }
+      });
+      var sessionResult = await client.auth.getSession();
+      if (!sessionResult || !sessionResult.data || !sessionResult.data.session) return;
+      var result = await client.from('coupons')
+        .select('code,percent_off,starts_at,ends_at,active,deleted_at')
+        .eq('code', 'MJ500').eq('active', true).is('deleted_at', null).maybeSingle();
+      if (result.error || !result.data) return;
+      var now = Date.now();
+      var starts = result.data.starts_at ? Date.parse(result.data.starts_at) : 0;
+      var ends = result.data.ends_at ? Date.parse(result.data.ends_at) : 0;
+      if (starts && now < starts) return;
+      if (ends && now >= ends) return;
+      if (Number(result.data.percent_off) !== 10) return;
+      showPromo();
+    } catch (error) {
+      console.warn('MJ500 promotion check failed:', error && error.message ? error.message : error);
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+})();
+</script>
+
 </body>
 </html>
