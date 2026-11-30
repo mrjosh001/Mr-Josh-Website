@@ -1875,7 +1875,7 @@ loadProducts();
 (function () {
   function showForSignedInUser() {
     try {
-      if (!window.sbClient || !sbClient.auth || !window.showMJ500Modal) return;
+      if (typeof sbClient === 'undefined' || !sbClient || !sbClient.auth || !window.showMJ500Modal) return;
       sbClient.auth.getSession().then(function (result) {
         if (result && result.data && result.data.session && result.data.session.user) {
           window.setTimeout(window.showMJ500Modal, 450);
