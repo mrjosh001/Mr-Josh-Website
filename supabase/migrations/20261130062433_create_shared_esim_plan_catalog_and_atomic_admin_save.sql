@@ -21,6 +21,12 @@ values
  ('boot_tmo_1m', 'Monthly Unlimited', 30, 25000, true, 5)
 on conflict (plan_id) do nothing;
 
+-- Keep legacy carrier rows aligned for compatibility; the catalogue remains authoritative.
+update public.esim_carrier_plans p
+set amount_ngn = c.amount_ngn, plan_name = c.plan_name, days = c.days, updated_at = now()
+from public.esim_plan_catalog c
+where c.plan_id = p.plan_id;
+
 create or replace function public.admin_save_esim_plan_settings(p_catalog jsonb, p_carriers jsonb)
 returns void
 language plpgsql
