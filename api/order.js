@@ -330,6 +330,26 @@ async function handleUpdateProfile(req, res, user) {
   }
 }
 
+function normalizeCustomerOrderCredentialDisplay(rows) {
+  if (!Array.isArray(rows)) return [];
+  const repairedOrderIds = new Set([
+    'MJ-1796061938994-qcekv7a',
+    'MJ-LD-a3176ad2-1796058857535'
+  ]);
+  return rows.map((row) => {
+    if (!row || !repairedOrderIds.has(String(row.order_id || ''))) return row;
+    const raw = String(row.login_credentials_raw || '').trim();
+    if (!raw) return row;
+    try {
+      const formatted = formatCredentials(raw, row.description || row.product_name || '');
+      return formatted ? { ...row, login_credentials: formatted } : row;
+    } catch (error) {
+      console.error('[order my_orders] targeted credential display repair failed', row.order_id, error?.message || error);
+      return row;
+    }
+  });
+}
+
 async function handleMyOrders(req, res, userId) {
   try {
     // Incremental mode: ?since=ISO&action=my_orders → only new rows (+ open SMS for status)
@@ -397,7 +417,7 @@ async function handleMyOrders(req, res, userId) {
       if (smsNewRes.error) console.warn('[order my_orders incremental] sms new', smsNewRes.error.message);
       if (smsOpenRes.error) console.warn('[order my_orders incremental] sms open', smsOpenRes.error.message);
 
-      const logs = logsRes.error ? [] : logsRes.data || [];
+      const logs = normalizeCustomerOrderCredentialDisplay(logsRes.error ? [] : logsRes.data || []);
       const smsMap = new Map();
       for (const row of [...(smsOpenRes.data || []), ...(smsNewRes.data || [])]) {
         if (!row) continue;
@@ -433,7 +453,7 @@ async function handleMyOrders(req, res, userId) {
         .limit(150)
     ]);
 
-    const logs = logsRes.error ? [] : logsRes.data || [];
+    const logs = normalizeCustomerOrderCredentialDisplay(logsRes.error ? [] : logsRes.data || []);
     const sms = smsRes.error ? [] : smsRes.data || [];
     if (logsRes.error) console.warn('[order my_orders] logs', logsRes.error.message);
     if (smsRes.error) console.warn('[order my_orders] sms', smsRes.error.message);
