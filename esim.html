@@ -635,34 +635,15 @@ button{font-family:inherit}
     var months = Number(plan && plan.months) || Number(plan && plan.days) / 30 || 1;
     return months >= 12 ? '10GB' : months >= 6 ? '6GB' : months >= 3 ? '2.5GB' : '1GB';
   }
-  var FALLBACK_PLANS = {
-    tmobile: [
-      { id: '1m', name: '1 month', amount_ngn: 26000, days: 30 },
-      { id: '3m', name: '3 months', amount_ngn: 47000, days: 90 },
-      { id: '6m', name: '6 months', amount_ngn: 68000, days: 180 },
-      { id: '12m', name: '1 year', amount_ngn: 90000, days: 365 }
-    ],
-    lyca: [
-      { id: '1m', name: '1 month', amount_ngn: 24000, days: 30 },
-      { id: '3m', name: '3 months', amount_ngn: 43000, days: 90 },
-      { id: '6m', name: '6 months', amount_ngn: 68000, days: 180 },
-      { id: '12m', name: '1 year', amount_ngn: 90000, days: 365 }
-    ],
-    att: [
-      { id: '1m', name: '1 month', amount_ngn: 28000, days: 30 },
-      { id: '3m', name: '3 months', amount_ngn: 50000, days: 90 },
-      { id: '6m', name: '6 months', amount_ngn: 70000, days: 180 },
-      { id: '12m', name: '1 year', amount_ngn: 92000, days: 365 }
-    ],
-    boot_tmo: [
-      { id: 'boot_tmo_1m', name: 'Monthly Unlimited', amount_ngn: 25000, days: 30, data_label: '30GB premium 5G/4G LTE' }
-    ]
-  };
 
   function renderPlans(list){
     var grid = $('plansGrid');
-    if (!grid || !list || !list.length) return;
+    if (!grid) return;
     showPlansBlock(true);
+    if (!Array.isArray(list) || !list.length) {
+      grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">No plans are currently available for this network.</div>';
+      return;
+    }
     var prevId = selected ? selected.dataset.id : null;
     var base = list.filter(function(p){ return p.id === '1m'; })[0] || list[0];
     var baseMonthly = Number(base.amount_ngn) / (MONTHS[base.id] || Math.max(1, Math.round((base.days || 30) / 30)));
@@ -704,32 +685,67 @@ button{font-family:inherit}
       if (cEl) cEl.textContent = (typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'Network';
       selected = null;
       var hint = $('plansHint');
-      if (hint) hint.textContent = selectedCarrier === 'boot_tmo' ? 'Unlimited talk, text and data · 30GB premium 5G/4G LTE data, then unlimited data at reduced speeds · No contract required · ₦25,000/month forever.' : 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
+      if (hint) hint.textContent = selectedCarrier === 'boot_tmo' ? 'Unlimited talk, text and data · 30GB premium 5G/4G LTE data, then unlimited data at reduced speeds · No contract required.' : 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
       showPlansBlock(true);
-      // Show prices immediately (no endless loading), then refresh from API if available
-      renderPlans(FALLBACK_PLANS[selectedCarrier] || FALLBACK_PLANS.tmobile);
+      var grid = $('plansGrid');
+      if (grid) grid.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">Loading current prices…</div>';
       loadPlans();
     });
   });
 
   async function loadPlans(){
     if (!selectedCarrier) return;
+    var grid = $('plansGrid');
     try {
-      if (!sb) return;
+      if (!sb) throw new Error('Sign in to load eSIM plans.');
       var r = await sb.auth.getSession();
       var s = r && r.data && r.data.session;
-      if (!s || !s.access_token) return;
+      if (!s || !s.access_token) throw new Error('Your session has expired. Please sign in again.');
       var res = await fetch('/api/esim', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + s.access_token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'plans', carrier: selectedCarrier })
       });
       var j = await res.json().catch(function(){ return {}; });
-      if (res.ok && j && j.success && Array.isArray(j.plans) && j.plans.length) {
-        renderPlans(j.plans);
+      if (!res.ok || !j || !j.success) throw new Error(j.message || 'Could not load current eSIM prices.');
+      if (j.carrier_active === false || !Array.isArray(j.plans) || !j.plans.length) {
+        renderPlans([]);
+        return;
+      }
+      renderPlans(j.plans);
+    } catch (e) {
+      if (grid) grid.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">' + esc(e.message || 'Could not load eSIM plans. Please refresh and try again.') + '</div>';
+    }
+  }
+
+  async function loadCarrierAvailability(){
+    try {
+      if (!sb) return;
+      var auth = await sb.auth.getSession();
+      var session = auth && auth.data && auth.data.session;
+      if (!session || !session.access_token) return;
+      var response = await fetch('/api/esim', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'carriers' })
+      });
+      var result = await response.json().catch(function(){ return {}; });
+      if (!response.ok || !result.success || !Array.isArray(result.carriers)) return;
+      var active = {};
+      result.carriers.forEach(function(carrier){ active[carrier.id] = carrier.active === true; });
+      document.querySelectorAll('#carrierGrid .carrier').forEach(function(button){
+        var id = button.getAttribute('data-carrier');
+        button.hidden = active[id] !== true;
+        button.setAttribute('aria-hidden', active[id] === true ? 'false' : 'true');
+      });
+      if (selectedCarrier && active[selectedCarrier] !== true) {
+        selectedCarrier = null;
+        selected = null;
+        showPlansBlock(false);
+  loadCarrierAvailability();
       }
     } catch (e) {
-      // keep the prices already on screen
+      // Network visibility is also enforced server-side during plan load and checkout.
     }
   }
 
