@@ -136,6 +136,31 @@ async function getPlans(carrierId) {
   return defaults.map(p => ({ ...p, carrier_id: cid, carrier_active: true }));
 }
 
+function carrierLabelForOrder(order) {
+  const raw = String(order?.carrier_label || order?.carrier || '').trim();
+  const key = raw.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const known = {
+    tmobile: 'T-Mobile', tmo: 'T-Mobile',
+    att: 'AT&T', atandt: 'AT&T',
+    lyca: 'Lyca Mobile', lycamobile: 'Lyca Mobile',
+    boottmo: 'Boot by T-Mobile', boot: 'Boot by T-Mobile'
+  };
+  if (known[key]) return known[key];
+  const fromPlan = String(order?.plan_name || '').split(/[·|]/)[0].trim();
+  if (/^boot(?:\s+by\s+t-?mobile)?$/i.test(fromPlan)) return 'Boot by T-Mobile';
+  if (/^t\s?-?\s?mobile$/i.test(fromPlan)) return 'T-Mobile';
+  if (/^at\s?&\s?t$/i.test(fromPlan)) return 'AT&T';
+  if (/^lyca(\s+mobile)?$/i.test(fromPlan)) return 'Lyca Mobile';
+  return raw || fromPlan || '—';
+}
+
+function cleanPlanName(order) {
+  const name = String(order?.plan_name || order?.plan_id || 'eSIM plan').trim();
+  const carrier = carrierLabelForOrder(order);
+  const prefix = carrier + ' · ';
+  return name.startsWith(prefix) ? name.slice(prefix.length) : name;
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -181,7 +206,11 @@ async function sendOrderEmails(order) {
   const email = escapeHtml(order.customer_email);
   const imei = escapeHtml(order.imei);
   const amount = formatNgn(order.amount_ngn);
-  const carrierRaw = order.carrier_label || ALLOWED_CARRIERS[String(order.carrier || '').toLowerCase()]?.label || (String(order.plan_name || '').split('·')[0] || '').trim() || '—';
+  const carrierRaw = carrierLabelForOrder(order);
+  const cleanName = cleanPlanName(order);
+  const dataLabel = String(order.data_label || '').trim();
+  const planDescription = String(order.plan_description || '').trim();
+  const planDays = Number(order.plan_days || 0);
   const carrier = escapeHtml(carrierRaw);
   const createdAt = new Date(order.created_at || Date.now()).toLocaleString('en-NG', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos'
@@ -199,8 +228,11 @@ async function sendOrderEmails(order) {
   const invoiceHtml = buildInvoiceEmail({
     fullName,
     orderRef: order.order_ref,
-    planName: order.plan_name,
+    planName: cleanName,
     carrier: carrierRaw,
+    dataLabel,
+    planDescription,
+    planDays,
     email: order.customer_email,
     imei: order.imei,
     amountNgn: order.amount_ngn,
@@ -214,7 +246,10 @@ async function sendOrderEmails(order) {
       <p>Customer paid. Deliver when the line is ready.</p>
       <table style="border-collapse:collapse;width:100%">
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Order</td><td style="padding:9px;border-bottom:1px solid #e5e7eb"><strong>${orderRef}</strong></td></tr>
-        <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Plan</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${planName}</td></tr>
+        <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Plan</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${escapeHtml(cleanName)}</td></tr>
+        ${dataLabel ? `<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Included data</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${escapeHtml(dataLabel)}</td></tr>` : ''}
+        ${planDays ? `<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Validity</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${planDays} days</td></tr>` : ''}
+        ${planDescription ? `<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Plan details</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${escapeHtml(planDescription)}</td></tr>` : ''}
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Network</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${carrier}</td></tr>
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Amount</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${amount}</td></tr>
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Customer</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${email}</td></tr>
@@ -282,12 +317,15 @@ function brandFooter() {
 }
 
 /** EMAIL 1 — Invoice */
-function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei, amountNgn, createdAt, createdIso }) {
+function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei, amountNgn, createdAt, createdIso, dataLabel, planDescription, planDays }) {
   const name = escapeHtml(String(fullName || '').trim());
   const greeting = name ? 'Dear ' + name + ',' : 'Hello,';
   const ref = escapeHtml(orderRef || '');
   const plan = escapeHtml(planName || 'eSIM plan');
   const car = escapeHtml(carrier || '—');
+  const data = escapeHtml(dataLabel || '');
+  const description = escapeHtml(planDescription || '');
+  const validity = Number(planDays) > 0 ? escapeHtml(Number(planDays) + ' days') : '';
   const im = escapeHtml(imei || '—');
   const when = escapeHtml(createdAt || '');
   const amtNum = Number(amountNgn || 0);
@@ -350,9 +388,12 @@ function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei,
         <li style="margin-bottom:8px">Order Date: <strong style="color:#fff">${when}</strong></li>
         <li style="margin-bottom:8px">Network: <strong style="color:#fff">${car}</strong></li>
         <li style="margin-bottom:8px">Plan: <strong style="color:#fff">${plan}</strong></li>
+        ${validity ? `<li style="margin-bottom:8px">Validity: <strong style="color:#fff">${validity}</strong></li>` : ''}
+        ${data ? `<li style="margin-bottom:8px">Included data: <strong style="color:#fff">${data}</strong></li>` : ''}
         <li style="margin-bottom:8px">IMEI: <strong style="color:#fff">${im}</strong></li>
         <li style="margin-bottom:8px">Total Amount: <strong style="color:#60a5fa;font-size:18px">${amt}</strong></li>
       </ul>
+      ${description ? `<p style="margin:0 0 16px;color:#cbd5e1">Plan details: ${description}</p>` : ''}
       <p style="margin:0 0 16px">Your payment is confirmed. Your eSIM is being prepared. You will receive a welcome message and your QR code by email when the line is ready.</p>
       <p style="margin:0 0 16px">Order history: <a href="https://www.mjhub.store/esim-orders.html" style="color:#60a5fa">View eSIM orders</a></p>
       <p style="margin:0 0 20px">If you have any questions, reply to this email. We are here to help.</p>
@@ -365,12 +406,15 @@ function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei,
 }
 
 /** EMAIL 2 — Welcome */
-function buildWelcomeEmail({ fullName, orderRef, planName, carrier, deliveryMethod = 'qr_code' }) {
+function buildWelcomeEmail({ fullName, orderRef, planName, carrier, dataLabel, planDescription, planDays, deliveryMethod = 'qr_code' }) {
   const name = escapeHtml(String(fullName || '').trim());
   const greeting = name ? 'Dear ' + name + ',' : 'Hello,';
   const ref = escapeHtml(orderRef || '');
   const plan = escapeHtml(planName || '');
   const car = escapeHtml(carrier || '');
+  const data = escapeHtml(dataLabel || '');
+  const description = escapeHtml(planDescription || '');
+  const validity = Number(planDays) > 0 ? escapeHtml(Number(planDays) + ' days') : '';
   return `<!doctype html>
 <html>
 <head>
@@ -404,8 +448,11 @@ function buildWelcomeEmail({ fullName, orderRef, planName, carrier, deliveryMeth
       <ul style="margin:0 0 20px;padding-left:20px;color:#cbd5e1">
         <li style="margin-bottom:6px">Order ID: <strong style="color:#fff">#${ref}</strong></li>
         <li style="margin-bottom:6px">Plan: <strong style="color:#fff">${plan}</strong></li>
+        ${validity ? `<li style="margin-bottom:6px">Validity: <strong style="color:#fff">${validity}</strong></li>` : ''}
+        ${data ? `<li style="margin-bottom:6px">Included data: <strong style="color:#fff">${data}</strong></li>` : ''}
         ${car ? `<li style="margin-bottom:6px">Network: <strong style="color:#fff">${car}</strong></li>` : ''}
       </ul>
+      ${description ? `<p style="margin:0 0 16px;color:#cbd5e1">Plan details: ${description}</p>` : ''}
       <p style="margin:0 0 8px"><strong style="color:#fff">Manage your order</strong></p>
       <ol style="margin:0 0 20px;padding-left:20px;color:#cbd5e1">
         <li style="margin-bottom:8px">Sign in at <a href="https://www.mjhub.store" style="color:#60a5fa">www.mjhub.store</a></li>
@@ -424,13 +471,16 @@ function buildWelcomeEmail({ fullName, orderRef, planName, carrier, deliveryMeth
 /**
  * EMAIL 3 — QR + install guide (your real activation steps)
  */
-function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei }) {
+function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei, dataLabel, planDescription, planDays }) {
   const name = escapeHtml(String(fullName || '').trim());
   const greeting = name ? 'Dear ' + name + ',' : 'Hello,';
   const ref = escapeHtml(orderRef || '');
   const plan = escapeHtml(planName || '');
   const car = escapeHtml(carrier || '');
   const im = escapeHtml(imei || '');
+  const data = escapeHtml(dataLabel || '');
+  const description = escapeHtml(planDescription || '');
+  const validity = Number(planDays) > 0 ? escapeHtml(Number(planDays) + ' days') : '';
   const phoneBlock = phone
     ? `<p style="margin:0 0 18px;text-align:center;font-size:16px">Phone Number<br><strong style="color:#93c5fd;font-size:22px;letter-spacing:0.03em">${escapeHtml(phone)}</strong></p>`
     : '';
@@ -489,6 +539,8 @@ function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei
         <strong style="color:#fff">Note:</strong> If WiFi Calling will not turn on, switch the phone off, turn it back on, then try again.
       </p>
 
+      ${validity || data || description ? `<p style="margin:0 0 12px;font-size:13px;color:#cbd5e1">${car ? 'Network: ' + car + ' · ' : ''}${plan ? 'Plan: ' + plan + ' · ' : ''}${validity ? 'Validity: ' + validity + ' · ' : ''}${data ? 'Data: ' + data : ''}</p>` : ''}
+      ${description ? `<p style="margin:0 0 14px;font-size:13px;color:#cbd5e1">${description}</p>` : ''}
       <p style="margin:0 0 8px;font-size:14px;color:#94a3b8;font-family:Arial,sans-serif">Order #${ref}${plan ? ' · ' + plan : ''}${car ? ' · ' + car : ''}</p>
       <p style="margin:0 0 16px;font-size:14px;color:#94a3b8">A copy of the QR code is attached. Do not share it. Contact support if you face any issue.</p>
       <p style="margin:0">Best regards,<br>The MJ HUB Wireless Team</p>
@@ -504,11 +556,13 @@ function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei
  * Accepts only PNG, JPEG and WEBP data URLs and rejects malformed/oversized data.
  */
 /** EMAIL 4 — carrier notification installation guide; deliberately has no QR image or attachment. */
-function buildNotificationDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei }) {
+function buildNotificationDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei, dataLabel, planDescription, planDays }) {
   const name = escapeHtml(String(fullName || '').trim());
   const greeting = name ? 'Dear ' + name + ',' : 'Hello,';
   const phoneHtml = phone ? '<p style="margin:0 0 18px;text-align:center;font-size:16px">Phone Number<br><strong style="color:#93c5fd;font-size:22px">' + escapeHtml(phone) + '</strong></p>' : '';
   const imeiHtml = imei ? '<p style="margin:0 0 18px;padding:14px;background:#1c1917;border:1px solid #92400e;border-radius:8px;color:#fde68a;font-size:14px"><strong>Important:</strong> This eSIM will only activate on IMEI <strong>' + escapeHtml(imei) + '</strong>. Do not remove or delete it after installation.</p>' : '';
+  const detailsHtml = [carrier ? 'Network: ' + escapeHtml(carrier) : '', planName ? 'Plan: ' + escapeHtml(planName) : '', Number(planDays) > 0 ? 'Validity: ' + Number(planDays) + ' days' : '', dataLabel ? 'Data: ' + escapeHtml(dataLabel) : ''].filter(Boolean).join(' · ');
+  const descriptionHtml = planDescription ? '<p style="margin:0 0 14px;color:#cbd5e1;font-size:13px;line-height:1.5">' + escapeHtml(planDescription) + '</p>' : '';
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media(prefers-color-scheme:light){body{background:#f8fafc!important;color:#1e293b!important}div[style*="background:#0f172a"]{background:#fff!important}div[style*="background:#1e293b"]{background:#e2e8f0!important}[style*="color:#e2e8f0"],[style*="color:#cbd5e1"]{color:#334155!important}[style*="color:#fff"]{color:#0f172a!important}[style*="color:#93c5fd"]{color:#1d4ed8!important}}</style></head>
 <body style="margin:0;padding:0;background:#0f172a"><div style="max-width:600px;margin:0 auto;font-family:Georgia,'Times New Roman',serif;color:#e2e8f0">
 ${brandHeader('')}<div style="background:#1e293b;padding:28px 24px;text-align:center"><h1 style="margin:0;font-size:26px;font-weight:400;color:#93c5fd">eSIM Installation</h1></div>
@@ -523,6 +577,7 @@ ${brandHeader('')}<div style="background:#1e293b;padding:28px 24px;text-align:ce
 <li style="margin-bottom:10px">Add a <strong style="color:#fff">USA address</strong> when asked, then continue.</li>
 <li style="margin-bottom:0">Your eSIM is ready to use.</li></ol></div>
 <p style="margin:0 0 16px;padding:14px 16px;background:#0b1220;border:1px solid #334155;border-radius:8px;font-size:14px;color:#cbd5e1"><strong style="color:#fff">Note:</strong> If Wi-Fi Calling will not turn on, switch the phone off, turn it back on, then try again.</p>
+${detailsHtml ? '<p style="margin:0 0 12px;font-size:13px;color:#cbd5e1">' + detailsHtml + '</p>' : ''}${descriptionHtml}
 <p style="margin:0 0 8px;font-size:14px;color:#94a3b8">Order #${escapeHtml(orderRef || '')}${planName ? ' · ' + escapeHtml(planName) : ''}${carrier ? ' · ' + escapeHtml(carrier) : ''}</p>
 <p style="margin:0 0 16px;font-size:14px;color:#94a3b8">Your carrier notification is the installation method for this eSIM. No QR code is required. Do not delete the eSIM after installation. Contact support if you face any issue.</p><p style="margin:0">Best regards,<br>The MJ HUB Wireless Team</p></div>${brandFooter()}</div></body></html>`;
 }
@@ -544,10 +599,9 @@ async function handleNotificationDeliver(body, adminUser, res) {
     const { data: profile } = await supabase.from('profiles').select('full_name').eq('id', order.user_id).maybeSingle();
     fullName = String(profile?.full_name || '').trim();
   }
-  const labels = { tmobile: 'T-Mobile', att: 'AT&T', lyca: 'Lyca Mobile' };
-  const carrierLabel = order.carrier_label || labels[String(order.carrier || '').toLowerCase()] || order.carrier || '';
-  const welcomeHtml = buildWelcomeEmail({ fullName, orderRef: order.order_ref, planName: order.plan_name, carrier: carrierLabel, deliveryMethod: 'carrier_notification' });
-  const html = buildNotificationDeliveryEmail({ fullName, orderRef: order.order_ref, planName: order.plan_name, phone: phone || order.phone_number || '', carrier: carrierLabel, imei: order.imei });
+  const carrierLabel = carrierLabelForOrder(order);
+  const welcomeHtml = buildWelcomeEmail({ fullName, orderRef: order.order_ref, planName: cleanPlanName(order), carrier: carrierLabel, dataLabel: order.data_label, planDescription: order.plan_description, planDays: order.plan_days, deliveryMethod: 'carrier_notification' });
+  const html = buildNotificationDeliveryEmail({ fullName, orderRef: order.order_ref, planName: cleanPlanName(order), phone: phone || order.phone_number || '', carrier: carrierLabel, imei: order.imei, dataLabel: order.data_label, planDescription: order.plan_description, planDays: order.plan_days });
   try {
     await sendEmail({ to: customerEmail, subject: 'Welcome to MJ HUB Wireless', html: welcomeHtml, replyTo: ADMIN_EMAIL, fromName: 'MJ HUB Wireless' });
     await sendEmail({ to: customerEmail, subject: 'Set Up Your eSIM – Carrier Notification Ready', html, replyTo: ADMIN_EMAIL, fromName: 'MJ HUB Wireless' });
@@ -646,20 +700,26 @@ async function handleDeliver(body, adminUser, res) {
   }
 
   const base64 = qr.buffer.toString('base64');
-  const carrierLabel = order.carrier_label || order.carrier || '';
+  const carrierLabel = carrierLabelForOrder(order);
   const welcomeHtml = buildWelcomeEmail({
     fullName,
     orderRef: order.order_ref,
-    planName: order.plan_name,
-    carrier: carrierLabel
+    planName: cleanPlanName(order),
+    carrier: carrierLabel,
+    dataLabel: order.data_label,
+    planDescription: order.plan_description,
+    planDays: order.plan_days
   });
   const html = buildDeliveryEmail({
     fullName,
     orderRef: order.order_ref,
-    planName: order.plan_name,
+    planName: cleanPlanName(order),
     phone,
     carrier: carrierLabel,
-    imei: order.imei
+    imei: order.imei,
+    dataLabel: order.data_label,
+    planDescription: order.plan_description,
+    planDays: order.plan_days
   });
 
   try {
@@ -1258,8 +1318,12 @@ export default async function handler(req, res) {
       if (/INVALID_ORDER/i.test(message)) {
         return res.status(400).json({ success: false, message: 'The eSIM order details are invalid. Check them and try again.' });
       }
-      console.error('[esim checkout] wallet order RPC failed:', message);
-      return res.status(500).json({ success: false, message: 'We could not complete the wallet payment. No order was placed.' });
+      const diagnostic = String(message || 'Unknown wallet order error').replace(/[\r\n\t]+/g, ' ').slice(0, 220);
+      console.error('[esim checkout] wallet order RPC failed:', { code: rpcError.code || null, message: diagnostic, request_id: requestId });
+      const userMessage = rpcError.code === '23514'
+        ? 'The selected eSIM plan is not enabled for wallet checkout yet. No payment was taken. Please contact support with reference ' + requestId + '.'
+        : 'Wallet payment could not be completed: ' + diagnostic + '. No order was placed. Reference: ' + requestId + '.';
+      return res.status(500).json({ success: false, code: 'ESIM_WALLET_ORDER_FAILED', request_id: requestId, message: userMessage });
     }
 
     const orderData = Array.isArray(rpcData) ? rpcData[0] : rpcData;
@@ -1277,12 +1341,17 @@ export default async function handler(req, res) {
 
     // Persist carrier when column exists (non-fatal if migration not applied yet)
     try {
-      await supabase.from('esim_orders').update({
+      const snapshot = {
         carrier: carrierInfo.id,
-        plan_name: planLabel
-      }).eq('id', order.id);
-      order.carrier = carrierInfo.id;
-      order.plan_name = planLabel;
+        carrier_label: carrierInfo.label,
+        plan_name: plan.name,
+        data_label: plan.data_label || null,
+        plan_description: plan.plan_description || null,
+        plan_days: Number(plan.days || 0)
+      };
+      const { error: snapshotError } = await supabase.from('esim_orders').update(snapshot).eq('id', order.id);
+      if (snapshotError) throw snapshotError;
+      Object.assign(order, snapshot);
     } catch (e) {
       console.warn('[esim] carrier column optional:', e?.message || e);
     }

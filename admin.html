@@ -7144,6 +7144,21 @@ async function esimAdminCall(body) {
 function esimIsRenewal(o) { return Boolean(o && o.renewed_from_order_id); }
 function esimIsDelivered(o) { return /^completed$/i.test(String(o.status || '')); }
 function esimIsClosed(o) { return /^(failed|cancelled|canceled|expired|refunded)$/i.test(String(o.status || '')); }
+function esimCarrierLabel(o) {
+ const saved=String(o.carrier_label||'').trim();
+ if(saved)return saved;
+ const key=String(o.carrier||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+ const labels={tmobile:'T-Mobile',tmo:'T-Mobile',att:'AT&T',atandt:'AT&T',lyca:'Lyca Mobile',lycamobile:'Lyca Mobile',boottmo:'Boot by T-Mobile',boot:'Boot by T-Mobile'};
+ if(labels[key])return labels[key];
+ const fromPlan=String(o.plan_name||'').split(/[·|]/)[0].trim();
+ if(/^boot(?:\s+by\s+t-?mobile)?$/i.test(fromPlan))return 'Boot by T-Mobile';
+ return fromPlan||'Not recorded';
+}
+function esimCleanPlanName(o) {
+ const name=String(o.plan_name||o.plan_id||'eSIM plan').trim();
+ const carrier=esimCarrierLabel(o);
+ return name.startsWith(carrier+' · ')?name.slice((carrier+' · ').length):name;
+}
 function esimStatusBadge(o) {
  if (esimIsClosed(o)) return `<span class="badge badge-off">${escapeHtml(String(o.status))}</span>`;
  if (esimIsRenewal(o)) {
@@ -7335,7 +7350,7 @@ function renderEsimOrders() {
   const refs = (o) => esimIsRenewal(o)
    ? `<div style="font-size:11px;color:var(--muted);">Renewal</div><div style="font-size:12px;font-weight:700;">${escapeHtml(o.order_ref || '')}</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">Original</div><div style="font-size:12px;">${escapeHtml(o.renewed_from_order_ref || 'Reference unavailable')}</div>`
    : `<div style="font-size:12px;">${escapeHtml(o.order_ref || '')}</div>`;
-  const planCell = (o) => `${esimIsRenewal(o) ? '<div style="font-size:10px;color:var(--info);font-weight:800;letter-spacing:.04em;margin-bottom:3px;">RENEWAL</div>' : ''}<div>${escapeHtml(o.plan_name || o.plan_id || '')}</div>`;
+  const planCell = (o) => `${esimIsRenewal(o) ? '<div style="font-size:10px;color:var(--info);font-weight:800;letter-spacing:.04em;margin-bottom:3px;">RENEWAL</div>' : ''}<div style="font-size:11px;color:var(--primary);font-weight:800;">${escapeHtml(esimCarrierLabel(o))}</div><div>${escapeHtml(esimCleanPlanName(o))}</div>${o.data_label ? '<div style="font-size:11px;color:var(--muted);margin-top:3px;">'+escapeHtml(o.data_label)+'</div>' : ''}${o.plan_days ? '<div style="font-size:11px;color:var(--muted);">'+Number(o.plan_days)+' days</div>' : ''}${o.plan_description ? '<div style="font-size:11px;color:var(--muted);margin-top:4px;max-width:320px;">'+escapeHtml(o.plan_description)+'</div>' : ''}`;
   const deviceCell = (o) => `<div style="font-size:11px;color:var(--muted);">Phone number</div><div style="font-family:ui-monospace,monospace;font-size:12px;">${escapeHtml(o.phone_number || 'Not added yet')}</div>${!esimIsRenewal(o) && !esimIsClosed(o) ? `<button class="btn btn-ghost btn-sm" style="width:auto;margin-top:5px;" onclick="openEsimPhoneEditor('${escapeHtml(o.id)}')">${o.phone_number ? 'Edit number' : 'Add number'}</button>` : ''}<div style="font-size:11px;color:var(--muted);margin-top:5px;">IMEI</div><div style="font-family:ui-monospace,monospace;font-size:12px;">${escapeHtml(o.imei || '—')}</div>`;
   if (tbody) tbody.innerHTML = rows.map(o => `
    <tr><td>${o.created_at ? ngWhen(o.created_at) : ''}</td><td>${who(o)}</td><td>${planCell(o)}</td><td>${deviceCell(o)}</td><td class="price">₦${Number(o.amount_ngn || 0).toLocaleString()}</td><td>${refs(o)}</td><td>${esimStatusBadge(o)}</td><td>${esimActionBtn(o)}</td></tr>`).join('');
@@ -7343,7 +7358,11 @@ function renderEsimOrders() {
    <div class="mobile-card">
     ${esimIsRenewal(o) ? '<div style="font-size:11px;color:var(--info);font-weight:800;letter-spacing:.05em;margin-bottom:6px;">ESIM RENEWAL REQUEST</div>' : ''}
     <div style="font-weight:700;">${escapeHtml(o.full_name || 'No name on file')}</div><div class="meta">${escapeHtml(o.customer_email || '')}</div>
-    <div class="row-line"><span>Plan</span><span>${escapeHtml(o.plan_name || '')}</span></div>
+    <div class="row-line"><span>Network</span><span>${escapeHtml(esimCarrierLabel(o))}</span></div>
+    <div class="row-line"><span>Plan</span><span>${escapeHtml(esimCleanPlanName(o))}</span></div>
+    ${o.data_label ? '<div class="row-line"><span>Included data</span><span>'+escapeHtml(o.data_label)+'</span></div>' : ''}
+    ${o.plan_days ? '<div class="row-line"><span>Validity</span><span>'+Number(o.plan_days)+' days</span></div>' : ''}
+    ${o.plan_description ? '<div style="font-size:11px;color:var(--muted);line-height:1.45;margin:5px 0;">'+escapeHtml(o.plan_description)+'</div>' : ''}
     <div class="row-line"><span>Phone number</span><span style="font-family:ui-monospace,monospace;">${escapeHtml(o.phone_number || 'Not added yet')}</span></div>
     ${!esimIsRenewal(o) && !esimIsClosed(o) ? `<div style="margin:4px 0 8px;"><button class="btn btn-ghost btn-sm" style="width:auto;" onclick="openEsimPhoneEditor('${escapeHtml(o.id)}')">${o.phone_number ? 'Edit phone number' : 'Add phone number'}</button></div>` : ''}
     ${esimIsRenewal(o) ? `
