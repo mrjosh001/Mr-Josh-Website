@@ -36,27 +36,6 @@ function normalizeCarrier(value) {
 }
 
 /** Base plan durations (T-Mobile default selling prices, reduced by ₦2,000). */
-const DEFAULT_PLANS = [
-  { id: '1m',  name: '1 month',  amount: 29000, supplier_cost: 20000, days: 30,  sort: 1, active: true },
-  { id: '3m',  name: '3 months', amount: 50000, supplier_cost: 40000, days: 90,  sort: 2, active: true },
-  { id: '6m',  name: '6 months', amount: 71000, supplier_cost: 60000, days: 180, sort: 3, active: true },
-  { id: '12m', name: '1 year',   amount: 93000, supplier_cost: 80000, days: 365, sort: 4, active: true }
-];
-
-/** Per-carrier customer prices (₦), reduced by ₦2,000; supplier costs are unchanged. */
-const CARRIER_PLAN_PRICES = {
-  tmobile: { '1m': 29000, '3m': 50000, '6m': 71000, '12m': 93000 },
-  lyca:    { '1m': 27000, '3m': 46000, '6m': 71000, '12m': 93000 },
-  att:     { '1m': 31000, '3m': 53000, '6m': 73000, '12m': 95000 }
-};
-
-/** Per-carrier supplier cost (₦). Lyca 1m/3m differ; AT&T + rest of Lyca match T-Mobile. */
-const CARRIER_SUPPLIER_COST = {
-  tmobile: { '1m': 20000, '3m': 40000, '6m': 60000, '12m': 80000 },
-  att:     { '1m': 20000, '3m': 40000, '6m': 60000, '12m': 80000 },
-  lyca:    { '1m': 17000, '3m': 36000, '6m': 60000, '12m': 80000 }
-};
-
 const PLAN_DAYS = { '1m': 30, '3m': 90, '6m': 180, '12m': 365, 'boot_tmo_1m': 30 };
 
 const supabase = ESIM_URL && ESIM_SERVICE_KEY
@@ -83,57 +62,41 @@ async function notifyUserPush(userId, title, body, url, type) {
  */
 async function getPlans(carrierId) {
   const cid = String(carrierId || '').toLowerCase();
-  try {
-    if (supabase) {
-      let query = supabase.from('esim_carrier_plans').select('*');
-      if (cid) query = query.eq('carrier_id', cid);
-      const { data, error } = await query.order('sort_order', { ascending: true });
-      if (!error && Array.isArray(data) && data.length) {
-        return data.map((row) => ({
-          id: String(row.plan_id),
-          name: String(row.plan_name),
-          amount: Number(row.amount_ngn),
-          supplier_cost: row.supplier_cost_ngn == null ? null : Number(row.supplier_cost_ngn),
-          days: Number(row.days),
-          sort: Number(row.sort_order || 0),
-          active: row.is_active === true && row.carrier_active === true,
-          carrier_id: row.carrier_id,
-          carrier_label: row.carrier_label,
-          carrier_active: row.carrier_active === true,
-          data_label: row.data_label || undefined,
-          plan_description: row.plan_description || undefined
-        }));
-      }
-      if (error && !/does not exist|schema cache/i.test(String(error.message || ''))) {
-        console.error('[esim plans] database read failed:', error.message);
-        throw error;
-      }
-    }
-  } catch (e) {
-    console.error('[esim plans] database read failed:', e?.message || e);
-    throw e;
+  if (!supabase) throw new Error('eSIM pricing database is unavailable.');
+  let query = supabase.from('esim_carrier_plans').select('*');
+  if (cid) query = query.eq('carrier_id', cid);
+  const { data: carrierRows, error: carrierError } = await query.order('sort_order', { ascending: true });
+  if (carrierError) {
+    console.error('[esim plans] carrier settings read failed:', carrierError.message);
+    throw carrierError;
   }
-
-  // Compatibility fallback for deployments where the carrier-plan migration
-  // has not yet been applied. Never use this fallback after a successful DB read.
-  if (cid === 'boot_tmo') {
-    return [{
-      id: 'boot_tmo_1m', name: 'Monthly Unlimited', amount: 25000,
-      supplier_cost: null, days: 30, data_label: '30GB premium 5G/4G LTE',
-      plan_description: 'Unlimited talk, text and data. Includes 30GB of premium 5G/4G LTE data; after 30GB, data continues at reduced speeds. No contract required.',
-      sort: 1, active: true, carrier_id: cid, carrier_label: 'Boot by T-Mobile', carrier_active: true
-    }];
+  if (!Array.isArray(carrierRows) || !carrierRows.length) return [];
+  const ids = [...new Set(carrierRows.map(row => String(row.plan_id)))];
+  const { data: catalogRows, error: catalogError } = await supabase
+    .from('esim_plan_catalog').select('plan_id, plan_name, days, amount_ngn, is_active, sort_order').in('plan_id', ids);
+  if (catalogError) {
+    console.error('[esim plans] shared price catalog read failed:', catalogError.message);
+    throw catalogError;
   }
-  const defaults = DEFAULT_PLANS.map((p) => ({ ...p }));
-  const priceMap = CARRIER_PLAN_PRICES[cid];
-  const costMap = CARRIER_SUPPLIER_COST[cid];
-  if (priceMap || costMap) {
-    for (const p of defaults) {
-      if (priceMap && priceMap[p.id] != null) p.amount = Number(priceMap[p.id]);
-      if (costMap && costMap[p.id] != null) p.supplier_cost = Number(costMap[p.id]);
-    }
-  }
-  return defaults.map(p => ({ ...p, carrier_id: cid, carrier_active: true }));
+  const catalog = new Map((catalogRows || []).map(row => [String(row.plan_id), row]));
+  return carrierRows.map((row) => {
+    const shared = catalog.get(String(row.plan_id));
+    if (!shared) return null;
+    return {
+      id: String(row.plan_id),
+      name: String(shared.plan_name || row.plan_name),
+      amount: Number(shared.amount_ngn),
+      supplier_cost: row.supplier_cost_ngn == null ? null : Number(row.supplier_cost_ngn),
+      days: Number(shared.days),
+      sort: Number(shared.sort_order || row.sort_order || 0),
+      active: row.is_active === true && row.carrier_active === true && shared.is_active === true,
+      carrier_id: row.carrier_id,
+      carrier_label: row.carrier_label,
+      carrier_active: row.carrier_active === true,
+      data_label: row.data_label || undefined,
+      plan_description: row.plan_description || undefined
+    };
+  }).filter(Boolean).sort((a,b) => a.sort-b.sort);
 }
 
 function escapeHtml(value) {
@@ -851,13 +814,16 @@ export default async function handler(req, res) {
       });
     }
 
-    // Admin-only: read every carrier and plan row, including disabled entries.
+    // Admin-only: read the shared retail catalogue and per-network availability/costs.
     if (String(body.action || '') === 'admin_plans') {
       if (!(await isAdminUser(user))) return res.status(403).json({ success: false, message: 'Admin privileges required' });
-      const { data, error } = await supabase.from('esim_carrier_plans').select('*').order('carrier_label').order('sort_order');
-      if (error) {
-        console.error('[esim plans] admin read failed:', error.message);
-        return res.status(500).json({ success: false, message: 'eSIM plan settings table is unavailable. Apply the eSIM carrier plans migration first.' });
+      const [{ data: catalog, error: catalogError }, { data, error }] = await Promise.all([
+        supabase.from('esim_plan_catalog').select('*').order('sort_order'),
+        supabase.from('esim_carrier_plans').select('*').order('carrier_label').order('sort_order')
+      ]);
+      if (catalogError || error) {
+        console.error('[esim plans] admin read failed:', catalogError?.message || error?.message);
+        return res.status(500).json({ success: false, message: 'Could not load the eSIM pricing catalogue.' });
       }
       const carriers = new Map();
       for (const row of data || []) {
@@ -866,58 +832,84 @@ export default async function handler(req, res) {
         });
         carriers.get(row.carrier_id).plans.push({
           id: row.plan_id, name: row.plan_name, days: Number(row.days),
-          amount_ngn: Number(row.amount_ngn),
           supplier_cost_ngn: row.supplier_cost_ngn == null ? '' : Number(row.supplier_cost_ngn),
           is_active: row.is_active === true,
           data_label: row.data_label || '',
           plan_description: row.plan_description || ''
         });
       }
-      return res.status(200).json({ success: true, carriers: Array.from(carriers.values()) });
+      return res.status(200).json({
+        success: true,
+        catalog: (catalog || []).map(row => ({
+          id: row.plan_id, name: row.plan_name, days: Number(row.days),
+          amount_ngn: Number(row.amount_ngn), is_active: row.is_active === true,
+          sort_order: Number(row.sort_order || 0)
+        })),
+        carriers: Array.from(carriers.values())
+      });
     }
 
-    // Admin-only: save carrier switches, plan availability, retail and supplier prices.
+    // Admin-only: save shared retail prices once, plus independent network switches and supplier costs.
     if (String(body.action || '') === 'admin_save_plans') {
       if (!(await isAdminUser(user))) return res.status(403).json({ success: false, message: 'Admin privileges required' });
-      const incoming = Array.isArray(body.carriers) ? body.carriers : [];
+      const incomingCatalog = Array.isArray(body.catalog) ? body.catalog : [];
+      const incomingCarriers = Array.isArray(body.carriers) ? body.carriers : [];
       const allowed = new Set(Object.keys(ALLOWED_CARRIERS));
+      const catalogRows = [];
+      const catalogMap = new Map();
+      for (const item of incomingCatalog) {
+        const planId = String(item && item.id || '');
+        const amount = Math.round(Number(item && item.amount_ngn));
+        const days = Math.round(Number(item && item.days));
+        if (!planId || !Number.isFinite(amount) || amount < 1000 || amount > 5000000) {
+          return res.status(400).json({ success: false, message: 'Enter a valid shared selling price for ' + String(item && item.name || planId) + '.' });
+        }
+        if (!Number.isFinite(days) || days < 1 || days > 730) return res.status(400).json({ success: false, message: 'Invalid plan duration.' });
+        const row = {
+          plan_id: planId, plan_name: String(item.name || planId).slice(0, 100),
+          days, amount_ngn: amount, is_active: item.is_active !== false,
+          sort_order: Number(item.sort_order || catalogRows.length + 1)
+        };
+        catalogRows.push(row);
+        catalogMap.set(planId, row);
+      }
+      if (!catalogRows.length) return res.status(400).json({ success: false, message: 'No shared eSIM prices were supplied.' });
+
       const rows = [];
-      for (const carrier of incoming) {
+      for (const carrier of incomingCarriers) {
         const carrierId = String(carrier && carrier.id || '');
         const known = ALLOWED_CARRIERS[carrierId];
         if (!known || !allowed.has(carrierId) || !Array.isArray(carrier.plans)) continue;
-        if (!carrier.plans.length) return res.status(400).json({ success: false, message: 'Each network must retain at least one plan row.' });
+        if (!carrier.plans.length) return res.status(400).json({ success: false, message: 'Each network must retain its plan rows.' });
         for (const item of carrier.plans) {
           const planId = String(item && item.id || '');
-          const amount = Math.round(Number(item.amount_ngn));
-          const cost = item.supplier_cost_ngn === '' || item.supplier_cost_ngn == null ? null : Math.round(Number(item.supplier_cost_ngn));
-          const days = Math.round(Number(item.days));
-          if (!planId || !Number.isFinite(amount) || amount < 1000 || amount > 5000000) {
-            return res.status(400).json({ success: false, message: 'Enter a valid selling price for ' + known.label + ' / ' + String(item && item.name || planId) + '.' });
-          }
+          const shared = catalogMap.get(planId);
+          if (!shared) return res.status(400).json({ success: false, message: 'Missing shared price for ' + known.label + ' / ' + planId + '.' });
+          const rawCost = item.supplier_cost_ngn;
+          const cost = rawCost === '' || rawCost == null ? null : Math.round(Number(rawCost));
           if (cost !== null && (!Number.isFinite(cost) || cost < 0 || cost > 5000000)) {
-            return res.status(400).json({ success: false, message: 'Enter a valid supplier cost for ' + known.label + ' / ' + String(item && item.name || planId) + '.' });
+            return res.status(400).json({ success: false, message: 'Enter a valid supplier cost for ' + known.label + ' / ' + planId + '.' });
           }
-          if (!Number.isFinite(days) || days < 1 || days > 730) return res.status(400).json({ success: false, message: 'Invalid plan duration.' });
           rows.push({
             carrier_id: carrierId, carrier_label: known.label,
             carrier_active: carrier.active !== false,
-            plan_id: planId, plan_name: String(item.name || planId).slice(0, 100),
-            days, amount_ngn: amount, supplier_cost_ngn: cost,
+            plan_id: planId, plan_name: shared.plan_name,
+            days: shared.days, amount_ngn: shared.amount_ngn, supplier_cost_ngn: cost,
             is_active: item.is_active !== false, sort_order: Number(item.sort_order || rows.length + 1),
             data_label: String(item.data_label || '').slice(0, 120) || null,
-            plan_description: String(item.plan_description || '').slice(0, 1000) || null,
-            updated_at: new Date().toISOString()
+            plan_description: String(item.plan_description || '').slice(0, 1000) || null
           });
         }
       }
-      if (!rows.length) return res.status(400).json({ success: false, message: 'No network plans were supplied.' });
-      const { error: saveError } = await supabase.from('esim_carrier_plans').upsert(rows, { onConflict: 'carrier_id,plan_id' });
+      if (!rows.length) return res.status(400).json({ success: false, message: 'No network plan settings were supplied.' });
+      const { error: saveError } = await supabase.rpc('admin_save_esim_plan_settings', {
+        p_catalog: catalogRows, p_carriers: rows
+      });
       if (saveError) {
-        console.error('[esim plans] save failed:', saveError.message);
-        return res.status(500).json({ success: false, message: 'Could not save eSIM network settings.' });
+        console.error('[esim plans] atomic save failed:', saveError.message);
+        return res.status(500).json({ success: false, message: 'Could not save eSIM settings. No changes were applied.' });
       }
-      return res.status(200).json({ success: true, message: 'eSIM network and plan settings saved.' });
+      return res.status(200).json({ success: true, message: 'Shared prices and eSIM availability settings saved.' });
     }
 
     // ---- Admin: list eSIM orders (read-only) — used by the admin dashboard "eSIM Orders" page ----
