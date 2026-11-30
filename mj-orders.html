@@ -836,7 +836,7 @@ let _myOrdersCache = null;
 
 function ordersCacheKey() {
   const uid = session && session.user && session.user.id;
-  return uid ? ('mjhub_my_orders_v1_' + uid) : null;
+  return uid ? ('mjhub_my_orders_v2_' + uid) : null;
 }
 function readOrdersDiskCache() {
   try {
