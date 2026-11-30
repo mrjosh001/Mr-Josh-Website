@@ -994,7 +994,13 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
 <button class="nav-item" data-tab="sms-server4" onclick="switchTab('sms-server4')"><i class="fas fa-server"></i> SMS Server 4</button>
 <button class="nav-item" data-tab="sms-gotsms" onclick="switchTab('sms-gotsms')"><i class="fas fa-flag-usa"></i> USA Rental (GotSMS)</button>
 <button class="nav-item" data-tab="sms-orders" onclick="switchTab('sms-orders')"><i class="fas fa-comment-sms"></i> SMS Orders</button>
-<button class="nav-item" data-tab="esim-orders" onclick="switchTab('esim-orders')"><i class="fas fa-sim-card"></i> eSIM Orders <span id="esimNavBadge" style="display:none;margin-left:6px;background:#f59e0b;color:#111;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;min-width:18px;text-align:center;">0</span></button>
+</div>
+</div>
+<div class="nav-group" id="grpEsim">
+<button class="nav-item nav-group-toggle" type="button" onclick="toggleNavGroup('grpEsim')"><i class="fas fa-sim-card"></i> eSIM <i class="fas fa-chevron-down nav-caret"></i></button>
+<div class="nav-sub">
+<button class="nav-item" data-tab="esim-plans" onclick="switchTab('esim-plans')"><i class="fas fa-sliders-h"></i> eSIM Plans</button>
+<button class="nav-item" data-tab="esim-orders" onclick="switchTab('esim-orders')"><i class="fas fa-receipt"></i> eSIM Orders <span id="esimNavBadge" style="display:none;margin-left:6px;background:#f59e0b;color:#111;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;min-width:18px;text-align:center;">0</span></button>
 </div>
 </div>
 <div class="nav-group" id="grpBoost">
@@ -1766,7 +1772,21 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  </div>
  </div>
 
- <div id="tab-esim-orders" class="tab-content">
+ <div id="tab-esim-plans" class="tab-content">
+<div class="panel">
+ <div class="panel-header">
+  <div><div class="panel-title">eSIM Networks & Plans</div><div style="font-size:12px;color:var(--muted);margin-top:4px;">Control network availability, plan availability, customer prices and supplier costs.</div></div>
+  <button class="btn btn-ghost btn-sm" id="btnRefreshEsimPlans" onclick="loadEsimPlanSettings()"><i class="fas fa-sync"></i> Refresh</button>
+ </div>
+ <div id="esimPlanNotice" style="font-size:12px;color:var(--muted);margin:4px 0 12px;">Loading network settings…</div>
+ <div id="esimPlanEditor" style="display:grid;gap:14px;"></div>
+ <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+  <button class="btn btn-primary" id="btnSaveEsimPlans" onclick="saveEsimPlanSettings()"><i class="fas fa-save"></i> Save eSIM Settings</button>
+ </div>
+</div>
+</div>
+
+<div id="tab-esim-orders" class="tab-content">
  <div class="panel">
  <div class="panel-header">
  <div class="panel-title">eSIM Orders <span style="font-weight:500;color:var(--muted);font-size:12px;">Deliver the QR code by email</span></div>
@@ -2281,6 +2301,7 @@ const tabTitles = {
  'boosters': 'MJ Boosters (Owlet)',
  'booster-orders': 'Booster Orders',
  'telegram-orders': 'Telegram Orders',
+ 'esim-plans': 'eSIM Plans',
  'esim-orders': 'eSIM Orders',
  orders: 'LOGS Orders',
  'sub-admins': 'Sub-Admins',
@@ -7183,6 +7204,78 @@ function triggerEsimOrderSearch() {
  esimOrderPage = 1;
  return loadEsimOrders();
 }
+let _esimPlansLoaded = false;
+let _esimPlanSettingsCache = [];
+
+function renderEsimPlanSettings(carriers) {
+ const root = document.getElementById('esimPlanEditor');
+ if (!root) return;
+ _esimPlanSettingsCache = Array.isArray(carriers) ? carriers : [];
+ if (!_esimPlanSettingsCache.length) { root.innerHTML = '<div class="empty-state">No eSIM networks were returned.</div>'; return; }
+ root.innerHTML = _esimPlanSettingsCache.map(function(carrier) {
+  const plans = Array.isArray(carrier.plans) ? carrier.plans : [];
+  return `<section class="panel esim-network-card" data-carrier-id="${escapeHtml(carrier.id)}" style="margin:0;border:1px solid var(--border);">
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+    <div><div style="font-size:16px;font-weight:800;">${escapeHtml(carrier.label)}</div><div style="font-size:11px;color:var(--muted);">${plans.length} plan(s)</div></div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;"><input class="esim-network-active" type="checkbox" ${carrier.active ? 'checked' : ''}> Network available to customers</label>
+   </div>
+   <div style="overflow-x:auto;"><table style="min-width:660px;width:100%;">
+    <thead><tr><th>Plan</th><th>Retail price (₦)</th><th>Supplier cost (₦)</th><th>Data label</th><th>Available</th></tr></thead>
+    <tbody>${plans.map(function(plan) { return `<tr class="esim-plan-row" data-plan-id="${escapeHtml(plan.id)}">
+     <td><div style="font-weight:700;">${escapeHtml(plan.name)}</div><div style="font-size:10px;color:var(--muted);">${Number(plan.days)} days · ${escapeHtml(plan.id)}</div></td>
+     <td><input class="esim-plan-price" type="number" min="1000" max="5000000" step="100" value="${Number(plan.amount_ngn)}" style="width:130px;min-width:110px;"></td>
+     <td><input class="esim-plan-cost" type="number" min="0" max="5000000" step="100" value="${plan.supplier_cost_ngn === '' ? '' : Number(plan.supplier_cost_ngn)}" placeholder="Not set" style="width:130px;min-width:110px;"></td>
+     <td><input class="esim-plan-data" type="text" maxlength="120" value="${escapeHtml(plan.data_label || '')}" placeholder="e.g. 10GB" style="width:130px;min-width:110px;"></td>
+     <td><input class="esim-plan-active" type="checkbox" ${plan.is_active ? 'checked' : ''} aria-label="Enable ${escapeHtml(plan.name)}"></td>
+    </tr>`; }).join('')}</tbody>
+   </table></div>
+  </section>`;
+ }).join('');
+}
+
+async function loadEsimPlanSettings() {
+ const notice = document.getElementById('esimPlanNotice'), btn = document.getElementById('btnRefreshEsimPlans');
+ setBtnBusy(btn, true, 'Loading…');
+ if (notice) notice.textContent = 'Loading network settings…';
+ try {
+  const { res, data } = await esimAdminCall({ action: 'admin_plans' });
+  if (!res.ok || !data.success) throw new Error(data.message || 'Could not load eSIM settings.');
+  renderEsimPlanSettings(data.carriers || []);
+  _esimPlansLoaded = true;
+  if (notice) notice.textContent = 'Changes apply to new checkouts. Existing paid orders and their prices are not changed.';
+ } catch (error) {
+  if (notice) notice.textContent = error.message || 'Could not load eSIM settings.';
+  const root = document.getElementById('esimPlanEditor');
+  if (root) root.innerHTML = '<div class="empty-state">Unable to load eSIM network settings. Refresh and try again.</div>';
+ } finally { setBtnBusy(btn, false, '<i class="fas fa-sync"></i> Refresh'); }
+}
+
+async function saveEsimPlanSettings() {
+ const btn = document.getElementById('btnSaveEsimPlans'), notice = document.getElementById('esimPlanNotice');
+ const carriers = Array.from(document.querySelectorAll('#esimPlanEditor .esim-network-card')).map(function(card) {
+  return { id: card.dataset.carrierId, active: !!card.querySelector('.esim-network-active')?.checked,
+   plans: Array.from(card.querySelectorAll('.esim-plan-row')).map(function(row, index) {
+    const cached = (_esimPlanSettingsCache.find(c => c.id === card.dataset.carrierId)?.plans || []).find(p => p.id === row.dataset.planId) || {};
+    return { id: row.dataset.planId, name: cached.name || row.dataset.planId, days: cached.days,
+     amount_ngn: Number(row.querySelector('.esim-plan-price')?.value),
+     supplier_cost_ngn: row.querySelector('.esim-plan-cost')?.value ?? '',
+     data_label: row.querySelector('.esim-plan-data')?.value || '', plan_description: cached.plan_description || '',
+     is_active: !!row.querySelector('.esim-plan-active')?.checked, sort_order: index + 1 };
+   }) };
+ });
+ setBtnBusy(btn, true, 'Saving…');
+ try {
+  const { res, data } = await esimAdminCall({ action: 'admin_save_plans', carriers });
+  if (!res.ok || !data.success) throw new Error(data.message || 'Could not save eSIM settings.');
+  if (notice) notice.textContent = 'Saved. Network availability and plan settings are now updated for customers.';
+  if (typeof showAdminToast === 'function') showAdminToast('eSIM settings saved', 'success');
+  await loadEsimPlanSettings();
+ } catch (error) {
+  if (notice) notice.textContent = error.message || 'Could not save eSIM settings.';
+  if (typeof showAdminToast === 'function') showAdminToast(error.message || 'Could not save eSIM settings', 'error');
+ } finally { setBtnBusy(btn, false, '<i class="fas fa-save"></i> Save eSIM Settings'); }
+}
+
 async function loadEsimOrders() {
  const tbody = document.getElementById('esimOrdersBody');
  const cards = document.getElementById('esimOrdersCards');
@@ -7696,6 +7789,7 @@ function switchTab(name) {
  document.querySelector(`.nav-item[data-tab="${name}"]`).classList.add('active');
  document.querySelectorAll('.nav-group').forEach(g => g.classList.toggle('open', !!g.querySelector(`.nav-item[data-tab="${name}"]`) || (g.classList.contains('open') && g.dataset.pinned==='1')));
  document.getElementById('pageTitle').textContent = tabTitles[name] || name;
+ if (name === 'esim-plans') loadEsimPlanSettings();
  if (name === 'sub-admins') loadSubAdmins();
  if (name === 'coupons') loadCoupons();
  if (name === 'bulkmail-proxy') loadBulkmailProxyAdminCatalog().catch(showBulkmailProxyAdminError);
