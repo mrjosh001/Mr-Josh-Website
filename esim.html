@@ -31,6 +31,7 @@ a{color:inherit;text-decoration:none}
 button{font-family:inherit}
 .header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--header-bg);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
 .back,.theme-btn{width:40px;height:40px;border-radius:12px;border:1px solid var(--border);background:var(--card);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text);font-size:16px}
+.my-esim-btn{height:40px;min-width:40px;padding:0 12px;border-radius:12px;border:1px solid var(--border);background:var(--card);display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;color:var(--text);font-size:13px;font-weight:800;white-space:nowrap}
 .header h1{font-size:17px;font-weight:800;flex:1}
 .wrap{max-width:480px;margin:0 auto;padding:16px 16px 48px}
 
@@ -393,7 +394,7 @@ button{font-family:inherit}
 <header class="header">
   <a class="back" href="dashboard.html#home" id="headerBackBtn" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></a>
   <h1>eSIM</h1>
-  <a href="esim-orders.html" class="theme-btn" title="My eSIM orders" aria-label="My eSIM orders" style="display:grid;place-items:center;text-decoration:none"><i class="fa-solid fa-receipt"></i></a>
+  <a href="esim-orders.html" class="my-esim-btn" title="View your eSIMs" aria-label="My eSIM"><i class="fa-solid fa-sim-card" aria-hidden="true"></i><span>My eSIM</span></a>
   <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Toggle theme">🌙</button>
 </header>
 
