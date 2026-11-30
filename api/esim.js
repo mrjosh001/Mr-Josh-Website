@@ -472,13 +472,16 @@ function buildWelcomeEmail({ fullName, orderRef, planName, carrier, dataLabel, p
 /**
  * EMAIL 3 — QR + install guide (your real activation steps)
  */
-function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei }) {
+function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei, dataLabel, planDescription, planDays }) {
   const name = escapeHtml(String(fullName || '').trim());
   const greeting = name ? 'Dear ' + name + ',' : 'Hello,';
   const ref = escapeHtml(orderRef || '');
   const plan = escapeHtml(planName || '');
   const car = escapeHtml(carrier || '');
   const im = escapeHtml(imei || '');
+  const data = escapeHtml(dataLabel || '');
+  const description = escapeHtml(planDescription || '');
+  const validity = Number(planDays) > 0 ? escapeHtml(Number(planDays) + ' days') : '';
   const phoneBlock = phone
     ? `<p style="margin:0 0 18px;text-align:center;font-size:16px">Phone Number<br><strong style="color:#93c5fd;font-size:22px;letter-spacing:0.03em">${escapeHtml(phone)}</strong></p>`
     : '';
@@ -537,6 +540,8 @@ function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei
         <strong style="color:#fff">Note:</strong> If WiFi Calling will not turn on, switch the phone off, turn it back on, then try again.
       </p>
 
+      ${validity || data || description ? `<p style="margin:0 0 12px;font-size:13px;color:#cbd5e1">${car ? 'Network: ' + car + ' · ' : ''}${plan ? 'Plan: ' + plan + ' · ' : ''}${validity ? 'Validity: ' + validity + ' · ' : ''}${data ? 'Data: ' + data : ''}</p>` : ''}
+      ${description ? `<p style="margin:0 0 14px;font-size:13px;color:#cbd5e1">${description}</p>` : ''}
       <p style="margin:0 0 8px;font-size:14px;color:#94a3b8;font-family:Arial,sans-serif">Order #${ref}${plan ? ' · ' + plan : ''}${car ? ' · ' + car : ''}</p>
       <p style="margin:0 0 16px;font-size:14px;color:#94a3b8">A copy of the QR code is attached. Do not share it. Contact support if you face any issue.</p>
       <p style="margin:0">Best regards,<br>The MJ HUB Wireless Team</p>
@@ -552,11 +557,13 @@ function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei
  * Accepts only PNG, JPEG and WEBP data URLs and rejects malformed/oversized data.
  */
 /** EMAIL 4 — carrier notification installation guide; deliberately has no QR image or attachment. */
-function buildNotificationDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei }) {
+function buildNotificationDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei, dataLabel, planDescription, planDays }) {
   const name = escapeHtml(String(fullName || '').trim());
   const greeting = name ? 'Dear ' + name + ',' : 'Hello,';
   const phoneHtml = phone ? '<p style="margin:0 0 18px;text-align:center;font-size:16px">Phone Number<br><strong style="color:#93c5fd;font-size:22px">' + escapeHtml(phone) + '</strong></p>' : '';
   const imeiHtml = imei ? '<p style="margin:0 0 18px;padding:14px;background:#1c1917;border:1px solid #92400e;border-radius:8px;color:#fde68a;font-size:14px"><strong>Important:</strong> This eSIM will only activate on IMEI <strong>' + escapeHtml(imei) + '</strong>. Do not remove or delete it after installation.</p>' : '';
+  const detailsHtml = [carrier ? 'Network: ' + escapeHtml(carrier) : '', planName ? 'Plan: ' + escapeHtml(planName) : '', Number(planDays) > 0 ? 'Validity: ' + Number(planDays) + ' days' : '', dataLabel ? 'Data: ' + escapeHtml(dataLabel) : ''].filter(Boolean).join(' · ');
+  const descriptionHtml = planDescription ? '<p style="margin:0 0 14px;color:#cbd5e1;font-size:13px;line-height:1.5">' + escapeHtml(planDescription) + '</p>' : '';
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media(prefers-color-scheme:light){body{background:#f8fafc!important;color:#1e293b!important}div[style*="background:#0f172a"]{background:#fff!important}div[style*="background:#1e293b"]{background:#e2e8f0!important}[style*="color:#e2e8f0"],[style*="color:#cbd5e1"]{color:#334155!important}[style*="color:#fff"]{color:#0f172a!important}[style*="color:#93c5fd"]{color:#1d4ed8!important}}</style></head>
 <body style="margin:0;padding:0;background:#0f172a"><div style="max-width:600px;margin:0 auto;font-family:Georgia,'Times New Roman',serif;color:#e2e8f0">
 ${brandHeader('')}<div style="background:#1e293b;padding:28px 24px;text-align:center"><h1 style="margin:0;font-size:26px;font-weight:400;color:#93c5fd">eSIM Installation</h1></div>
@@ -594,7 +601,7 @@ async function handleNotificationDeliver(body, adminUser, res) {
   }
   const carrierLabel = carrierLabelForOrder(order);
   const welcomeHtml = buildWelcomeEmail({ fullName, orderRef: order.order_ref, planName: cleanPlanName(order), carrier: carrierLabel, dataLabel: order.data_label, planDescription: order.plan_description, planDays: order.plan_days, deliveryMethod: 'carrier_notification' });
-  const html = buildNotificationDeliveryEmail({ fullName, orderRef: order.order_ref, planName: cleanPlanName(order), phone: phone || order.phone_number || '', carrier: carrierLabel, imei: order.imei });
+  const html = buildNotificationDeliveryEmail({ fullName, orderRef: order.order_ref, planName: cleanPlanName(order), phone: phone || order.phone_number || '', carrier: carrierLabel, imei: order.imei, dataLabel: order.data_label, planDescription: order.plan_description, planDays: order.plan_days });
   try {
     await sendEmail({ to: customerEmail, subject: 'Welcome to MJ HUB Wireless', html: welcomeHtml, replyTo: ADMIN_EMAIL, fromName: 'MJ HUB Wireless' });
     await sendEmail({ to: customerEmail, subject: 'Set Up Your eSIM – Carrier Notification Ready', html, replyTo: ADMIN_EMAIL, fromName: 'MJ HUB Wireless' });
@@ -709,7 +716,10 @@ async function handleDeliver(body, adminUser, res) {
     planName: cleanPlanName(order),
     phone,
     carrier: carrierLabel,
-    imei: order.imei
+    imei: order.imei,
+    dataLabel: order.data_label,
+    planDescription: order.plan_description,
+    planDays: order.plan_days
   });
 
   try {
