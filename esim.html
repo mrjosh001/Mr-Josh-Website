@@ -511,6 +511,7 @@ button{font-family:inherit}
             <span class="ps-pill ps-pill-stock" id="confirmData">1GB data</span>
             <span class="ps-pill ps-pill-price" id="confirmPrice">₦0</span>
           </div>
+          <div id="confirmPlanDescription" style="font-size:11px;line-height:1.5;color:var(--muted);margin-top:8px;"></div>
         </div>
       </div>
       <div class="ps-delivery-note"><i class="fa-solid fa-envelope-circle-check"></i><div><strong>Automatic delivery</strong>After successful payment, your eSIM is processed automatically and sent to your registered email within 30 minutes.</div></div>
@@ -640,6 +641,7 @@ button{font-family:inherit}
   var PLAN_DATA = { '1m': '1GB', '3m': '2.5GB', '6m': '6GB', '12m': '10GB', 'boot_tmo_1m': '30GB premium 5G/4G LTE' };
   function dataForPlan(plan){
     var id = String(plan && plan.id || '');
+    if (plan && plan.data_label) return String(plan.data_label);
     if (PLAN_DATA[id]) return PLAN_DATA[id];
     var months = Number(plan && plan.months) || Number(plan && plan.days) / 30 || 1;
     return months >= 12 ? '10GB' : months >= 6 ? '6GB' : months >= 3 ? '2.5GB' : '1GB';
@@ -661,12 +663,13 @@ button{font-family:inherit}
       var months = MONTHS[p.id] || Math.max(1, Math.round((p.days || 30) / 30));
       var monthly = amount / months;
       var saving = (months > 1 && baseMonthly > monthly) ? Math.round((1 - monthly / baseMonthly) * 100) : 0;
-      return '<button class="plan" type="button" data-id="' + esc(String(p.id)) + '" data-label="' + esc(String(p.name)) + '" data-data="' + esc(dataForPlan(p)) + '" data-price="' + amount + '" aria-pressed="false">' +
+      return '<button class="plan" type="button" data-id="' + esc(String(p.id)) + '" data-label="' + esc(String(p.name)) + '" data-data="' + esc(dataForPlan(p)) + '" data-description="' + esc(String(p.plan_description || '')) + '" data-days="' + esc(String(p.days || months * 30)) + '" data-price="' + amount + '" aria-pressed="false">' +
         (p.id === '3m' ? '<span class="tag">Popular</span>' : '') +
         '<span class="radio"><i class="fa-solid fa-check"></i></span>' +
         '<span class="duration">' + esc(String(p.name)) + '</span>' +
         '<span class="price">' + money(amount) + '</span>' +
-        '<span class="period">' + esc(String(p.days || (months * 30))) + ' days · ' + esc(dataForPlan(p)) + (p.id === 'boot_tmo_1m' ? '' : ' data') + '</span>' +
+        '<span class="period">' + esc(String(p.days || (months * 30))) + ' days · ' + esc(dataForPlan(p)) + '</span>' +
+        (p.plan_description ? '<span class="monthly" style="line-height:1.4;white-space:normal;">' + esc(String(p.plan_description)) + '</span>' : '') +
         '<span class="monthly">' + (Number.isInteger(monthly) ? '' : '≈ ') + money(Math.round(monthly)) + ' per month</span>' +
         (saving > 0 ? '<span class="saving">Save about ' + saving + '%</span>' : '') +
       '</button>';
@@ -842,6 +845,7 @@ button{font-family:inherit}
     var price = money(selected.dataset.price);
     $('confirmPlan').textContent = selected.dataset.label;
     $('confirmData').textContent = (selected.dataset.data || PLAN_DATA[selected.dataset.id] || '1GB') + ' data';
+    $('confirmPlanDescription').textContent = [selected.dataset.days ? selected.dataset.days + ' days validity' : '', selected.dataset.description || ''].filter(Boolean).join(' · ');
     $('confirmPrice').textContent = price;
     $('confirmTotal').textContent = price;
     $('confirmImei').textContent = imei;
