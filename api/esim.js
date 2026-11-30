@@ -247,7 +247,6 @@ async function sendOrderEmails(order) {
       <table style="border-collapse:collapse;width:100%">
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Order</td><td style="padding:9px;border-bottom:1px solid #e5e7eb"><strong>${orderRef}</strong></td></tr>
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Plan</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${escapeHtml(cleanName)}</td></tr>
-        <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Network</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${escapeHtml(carrierRaw)}</td></tr>
         ${dataLabel ? `<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Included data</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${escapeHtml(dataLabel)}</td></tr>` : ''}
         ${planDays ? `<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Validity</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${planDays} days</td></tr>` : ''}
         ${planDescription ? `<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Plan details</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${escapeHtml(planDescription)}</td></tr>` : ''}
