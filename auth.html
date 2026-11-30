@@ -23,6 +23,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
     <title>MJ HUB - Sign In & Sign Up</title>
     <!-- Turnstile is loaded on idle, not on the critical page-render path. -->
+    <link rel="preconnect" href="https://challenges.cloudflare.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -964,8 +965,25 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
     var apiPromise = null, loadTimeout = null, failed = false, currentAttempt = 0;
 
     function containerFor(kind){return document.getElementById(kind==='signup'?'mjSignupCaptcha':(kind==='forgot'?'mjForgotCaptcha':'mjSigninCaptcha'));}
-    /* No extra "Verified" label: Turnstile's own widget is the verification UI. */
-    function state(kind,message,tone){ /* intentionally silent */ }
+    /* Keep CAPTCHA status visible and accessible without replacing Cloudflare's widget. */
+    function state(kind,message,tone){
+        var el=containerFor(kind);
+        if(!el)return;
+        var wrap=el.closest('.captcha-wrap');
+        if(!wrap)return;
+        var status=wrap.querySelector('.mj-captcha-status');
+        if(!status){
+            status=document.createElement('div');
+            status.className='mj-captcha-status';
+            status.setAttribute('role','status');
+            status.setAttribute('aria-live','polite');
+            status.style.cssText='font-size:12px;line-height:1.4;text-align:center;margin-top:6px;max-width:100%;color:var(--text-muted);';
+            wrap.appendChild(status);
+        }
+        status.textContent=message||'';
+        status.style.display=message?'block':'none';
+        status.style.color=tone==='error'?'var(--error-color)':(tone==='success'?'var(--success-color)':'var(--text-muted)');
+    }
     function destroy(){
         if(widgetId!==null&&window.turnstile){try{window.turnstile.remove(widgetId);}catch(e){}}
         if(widgetKind){
@@ -1032,9 +1050,8 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
                     var errorCode=String(code||'unknown');
                     console.warn('[MJ HUB] Turnstile client error code:',errorCode);
                     state(kind,'Cloudflare verification is retrying. Reference: '+errorCode,'error');
-                    // Return false so Turnstile retains its normal retry/logging behaviour.
-                    // Do not raise a toast for every transient retry.
-                    return false;
+                    // Do not return false: Cloudflare uses false to stop automatic retries.
+                    // Keep the widget mounted so its configured retry can recover.
                 }
             });
             if(widgetId===undefined||widgetId===null){widgetId=null;widgetKind='';state(kind,'Unable to start security verification. Please refresh and try again.');}
@@ -1074,16 +1091,11 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
         if(signup&&!signup.classList.contains('hidden'))window.mjEnsureCaptcha('signup');
         else if(signin&&!signin.classList.contains('hidden'))window.mjEnsureCaptcha('signin');
     };
-    // Keep third-party CAPTCHA work off the critical render path. Load after the
-    // page is interactive and the browser has idle time; form switches can still
-    // request it immediately through mjEnsureCaptcha().
-    function scheduleInitialCaptcha(){
-        var start=function(){window.mjInitActiveCaptcha();};
-        if('requestIdleCallback' in window)window.requestIdleCallback(start,{timeout:1800});
-        else window.setTimeout(start,350);
-    }
-    if(document.readyState==='complete'||document.readyState==='interactive')scheduleInitialCaptcha();
-    else document.addEventListener('DOMContentLoaded',scheduleInitialCaptcha,{once:true});
+    // Initialise as soon as the active form is ready rather than waiting for
+    // idle time, which delayed verification on mobile devices.
+    function scheduleInitialCaptcha(){ window.mjInitActiveCaptcha(); }
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',scheduleInitialCaptcha,{once:true});
+    else scheduleInitialCaptcha();
 })();</script>
 
     <script>
