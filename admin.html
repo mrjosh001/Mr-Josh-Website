@@ -7406,16 +7406,16 @@ function renderEsimPlanSettings(payload) {
 async function loadEsimPlanSettings() {
  const notice = document.getElementById('esimPlanNotice'), btn = document.getElementById('btnRefreshEsimPlans');
  setBtnBusy(btn, true, 'Loading…');
- if (notice) notice.textContent = 'Loading shared prices and network controls…';
+ if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = 'Loading shared prices and network controls…'; else notice.textContent = 'Loading shared prices and network controls…'; }
  try {
   const { res, data } = await esimAdminCall({ action: 'admin_plans' });
   if (!res.ok || !data.success) throw new Error(data.message || 'Could not load eSIM settings.');
   _esimPlanCatalogCache = Array.isArray(data.catalog) ? data.catalog : [];
   renderEsimPlanSettings(data);
   _esimPlansLoaded = true;
-  if (notice) notice.textContent = 'Prices are shared across networks. Availability switches are independent. Changes affect new checkouts only; existing paid orders remain unchanged.';
+  if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = 'Prices are shared across networks. Availability switches are independent. Changes affect new checkouts only; existing paid orders remain unchanged.'; else notice.textContent = 'Prices are shared across networks. Availability switches are independent. Changes affect new checkouts only; existing paid orders remain unchanged.'; }
  } catch (error) {
-  if (notice) notice.textContent = error.message || 'Could not load eSIM settings.';
+  if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = error.message || 'Could not load eSIM settings.'; else notice.textContent = error.message || 'Could not load eSIM settings.'; }
   const root = document.getElementById('esimPlanEditor');
   if (root) root.innerHTML = '<div class="empty-state">Unable to load eSIM settings. Refresh and try again.</div>';
  } finally { setBtnBusy(btn, false, '<i class="fas fa-sync"></i> Refresh'); }
@@ -7443,11 +7443,11 @@ async function saveEsimPlanSettings() {
  try {
   const { res, data } = await esimAdminCall({ action: 'admin_save_plans', catalog, carriers });
   if (!res.ok || !data.success) throw new Error(data.message || 'Could not save eSIM settings.');
-  if (notice) notice.textContent = 'Saved. Shared customer prices and network availability are updated.';
+  if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = 'Saved. Shared customer prices and network availability are updated.'; else notice.textContent = 'Saved. Shared customer prices and network availability are updated.'; }
   if (typeof showAdminToast === 'function') showAdminToast('eSIM pricing saved', 'success');
   await loadEsimPlanSettings();
  } catch (error) {
-  if (notice) notice.textContent = error.message || 'Could not save eSIM settings.';
+  if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = error.message || 'Could not save eSIM settings.'; else notice.textContent = error.message || 'Could not save eSIM settings.'; }
   if (typeof showAdminToast === 'function') showAdminToast(error.message || 'Could not save eSIM settings', 'error');
  } finally { setBtnBusy(btn, false, '<i class="fas fa-save"></i> Save eSIM Settings'); }
 }
