@@ -578,6 +578,7 @@ ${brandHeader('')}<div style="background:#1e293b;padding:28px 24px;text-align:ce
 <li style="margin-bottom:10px">Add a <strong style="color:#fff">USA address</strong> when asked, then continue.</li>
 <li style="margin-bottom:0">Your eSIM is ready to use.</li></ol></div>
 <p style="margin:0 0 16px;padding:14px 16px;background:#0b1220;border:1px solid #334155;border-radius:8px;font-size:14px;color:#cbd5e1"><strong style="color:#fff">Note:</strong> If Wi-Fi Calling will not turn on, switch the phone off, turn it back on, then try again.</p>
+${detailsHtml ? '<p style="margin:0 0 12px;font-size:13px;color:#cbd5e1">' + detailsHtml + '</p>' : ''}${descriptionHtml}
 <p style="margin:0 0 8px;font-size:14px;color:#94a3b8">Order #${escapeHtml(orderRef || '')}${planName ? ' · ' + escapeHtml(planName) : ''}${carrier ? ' · ' + escapeHtml(carrier) : ''}</p>
 <p style="margin:0 0 16px;font-size:14px;color:#94a3b8">Your carrier notification is the installation method for this eSIM. No QR code is required. Do not delete the eSIM after installation. Contact support if you face any issue.</p><p style="margin:0">Best regards,<br>The MJ HUB Wireless Team</p></div>${brandFooter()}</div></body></html>`;
 }
