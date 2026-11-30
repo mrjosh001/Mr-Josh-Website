@@ -963,6 +963,7 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
     var siteKey = '0x4AAAAAAF0CXjc8jL8djc4l';
     var widgetId = null, widgetKind = '', tokens = {signin:'',signup:'',forgot:''};
     var apiPromise = null, loadTimeout = null, failed = false, currentAttempt = 0;
+    var consecutiveErrors = {signin:0,signup:0,forgot:0};
 
     function containerFor(kind){return document.getElementById(kind==='signup'?'mjSignupCaptcha':(kind==='forgot'?'mjForgotCaptcha':'mjSigninCaptcha'));}
     /* Keep CAPTCHA status visible and accessible without replacing Cloudflare's widget. */
@@ -1037,6 +1038,7 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
                     if(widgetKind===kind){
                         tokens[kind]=token||'';
                         if(tokens[kind]){
+                            consecutiveErrors[kind]=0;
                             state(kind,'');
                         }else{
                             state(kind,'Verification did not return a token. Please try again.','error');
@@ -1047,9 +1049,49 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
                 'timeout-callback':function(){tokens[kind]='';state(kind,'Verification timed out. Please complete the check again.','error');},
                 'error-callback':function(code){
                     tokens[kind]='';
+                    consecutiveErrors[kind]++;
                     var errorCode=String(code||'unknown');
-                    console.warn('[MJ HUB] Turnstile client error code:',errorCode);
+                    var connection=navigator.connection||navigator.mozConnection||navigator.webkitConnection||null;
+                    console.warn('[MJ HUB] Turnstile diagnostic:',{
+                        code:errorCode,consecutiveFailures:consecutiveErrors[kind],
+                        page:location.pathname,online:navigator.onLine,
+                        visibility:document.visibilityState,
+                        connectionType:connection&&connection.effectiveType||'unknown',
+                        language:navigator.language||'unknown',userAgent:navigator.userAgent
+                    });
                     state(kind,'Cloudflare verification is retrying. Reference: '+errorCode,'error');
+                    // After repeated failures, let the user explicitly restart the widget.
+                    // Cloudflare automatic retry remains enabled until then.
+                    if(consecutiveErrors[kind]>=2){
+                        var wrap=containerFor(kind);
+                        var status=wrap&&wrap.closest('.captcha-wrap')&&wrap.closest('.captcha-wrap').querySelector('.mj-captcha-status');
+                        if(status&&!status.querySelector('.mj-captcha-retry')){
+                            var retry=document.createElement('button');
+                            retry.type='button';
+                            retry.className='mj-captcha-retry';
+                            retry.textContent='Retry verification';
+                            retry.setAttribute('aria-label','Restart Cloudflare security verification');
+                            retry.style.cssText='display:block;margin:9px auto 0;padding:8px 14px;border:1px solid currentColor;border-radius:9px;background:transparent;color:inherit;font:600 12px inherit;cursor:pointer;';
+                            retry.addEventListener('click',function(){
+                                consecutiveErrors[kind]=0;
+                                tokens[kind]='';
+                                state(kind,'Restarting security verification…');
+                                try{
+                                    if(window.turnstile&&widgetId!==null&&widgetKind===kind){
+                                        window.turnstile.reset(widgetId);
+                                    }else{
+                                        destroy();
+                                        window.mjEnsureCaptcha(kind);
+                                    }
+                                }catch(retryError){
+                                    console.warn('[MJ HUB] Turnstile manual retry failed:',retryError);
+                                    destroy();
+                                    window.mjEnsureCaptcha(kind);
+                                }
+                            });
+                            status.appendChild(retry);
+                        }
+                    }
                     // Do not return false: Cloudflare uses false to stop automatic retries.
                     // Keep the widget mounted so its configured retry can recover.
                 }
