@@ -1258,7 +1258,7 @@ export default async function handler(req, res) {
       if (/INVALID_ORDER/i.test(message)) {
         return res.status(400).json({ success: false, message: 'The eSIM order details are invalid. Check them and try again.' });
       }
-      const diagnostic = String(message || 'Unknown wallet order error').replace(/[\\r\\n\\t]+/g, ' ').slice(0, 220);
+      const diagnostic = String(message || 'Unknown wallet order error').replace(/[\r\n\t]+/g, ' ').slice(0, 220);
       console.error('[esim checkout] wallet order RPC failed:', { code: rpcError.code || null, message: diagnostic, request_id: requestId });
       const userMessage = rpcError.code === '23514'
         ? 'The selected eSIM plan is not enabled for wallet checkout yet. No payment was taken. Please contact support with reference ' + requestId + '.'
