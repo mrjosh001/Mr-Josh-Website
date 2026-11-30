@@ -516,7 +516,7 @@ button{font-family:inherit}
       <div class="ps-delivery-note"><i class="fa-solid fa-envelope-circle-check"></i><div><strong>Automatic delivery</strong>After successful payment, your eSIM is processed automatically and sent to your registered email within 30 minutes.</div></div>
       <div class="ps-block">
         <div class="ps-block-label">Network</div>
-        <div class="ps-block-text ps-network"><span class="tmo-badge"><svg class="tmo-logo" style="width:78px;height:19px" viewBox="0 0 132 32" role="img" aria-label="T-Mobile"><use href="#tmo-logo"/></svg></span></div>
+        <div class="ps-block-text ps-network"><span id="confirmNetworkName">Select a network</span></div>
       </div>
       <div class="ps-block">
         <div class="ps-block-label">Phone IMEI</div>
@@ -582,6 +582,14 @@ button{font-family:inherit}
     try { localStorage.setItem('mjhub-theme', next); } catch (e) {}
     syncThemeUi();
   };
+
+  function setReviewCarrier(carrierId){
+    var label = CARRIER_LABELS[carrierId] || carrierId || 'Network';
+    var pill = $('confirmCarrier');
+    var networkName = $('confirmNetworkName');
+    if (pill) pill.textContent = label;
+    if (networkName) networkName.textContent = label;
+  }
 
   function go(n){
     step = n;
@@ -682,8 +690,7 @@ button{font-family:inherit}
       document.querySelectorAll('#carrierGrid .carrier').forEach(function(b){
         b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
       });
-      var cEl = document.getElementById('confirmCarrier');
-      if (cEl) cEl.textContent = (typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'Network';
+      setReviewCarrier(selectedCarrier);
       selected = null;
       var hint = $('plansHint');
       if (hint) hint.textContent = selectedCarrier === 'boot_tmo' ? 'Unlimited talk, text and data · 30GB premium 5G/4G LTE data, then unlimited data at reduced speeds · No contract required.' : 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
@@ -818,8 +825,7 @@ button{font-family:inherit}
     var ok = true;
     if (!selectedCarrier) { toast('Choose a carrier network first'); go(1); return; }
     if (!selected) { toast('Choose a plan before reviewing your order'); go(1); return; }
-    var cEl = document.getElementById('confirmCarrier');
-    if (cEl) cEl.textContent = CARRIER_LABELS[selectedCarrier] || 'Network';
+    setReviewCarrier(selectedCarrier);
     if (imei.length !== 15) {
       showErr('imei', 'imeiErr', 'Enter all 15 digits of your IMEI. Dial *#06# to find it.');
       imeiField.focus();
