@@ -9248,16 +9248,19 @@ window.submitRequiredUsername=async function(){const i=document.getElementById('
   }
   async function boot() {
     try {
-      if (!window.supabase || !window.supabase.createClient) return;
-      var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: window.sessionStorage }
-      });
+      // Reuse the page's authenticated Supabase client. Creating a second client
+      // with different storage can make a valid login appear unauthenticated.
+      var client = (typeof supabaseClient !== 'undefined' ? supabaseClient : null);
+      if (!client || !client.auth) return;
       var sessionResult = await client.auth.getSession();
       if (!sessionResult || !sessionResult.data || !sessionResult.data.session) return;
       var result = await client.from('coupons')
         .select('code,percent_off,starts_at,ends_at,active,deleted_at')
         .eq('code', 'MJ500').eq('active', true).is('deleted_at', null).maybeSingle();
-      if (result.error || !result.data) return;
+      if (result.error || !result.data) {
+        console.warn('MJ500 promotion unavailable:', result.error && result.error.message);
+        return;
+      }
       var now = Date.now();
       var starts = result.data.starts_at ? Date.parse(result.data.starts_at) : 0;
       var ends = result.data.ends_at ? Date.parse(result.data.ends_at) : 0;
