@@ -1037,7 +1037,7 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
                     if(widgetKind===kind){
                         tokens[kind]=token||'';
                         if(tokens[kind]){
-                            state(kind,'Verified','success');
+                            state(kind,'');
                         }else{
                             state(kind,'Verification did not return a token. Please try again.','error');
                         }
