@@ -704,7 +704,7 @@ button{font-family:inherit}
       if (cEl) cEl.textContent = (typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'Network';
       selected = null;
       var hint = $('plansHint');
-      if (hint) hint.textContent = selectedCarrier === 'boot_tmo' ? 'Unlimited talk, text and data · 30GB premium 5G/4G LTE data, then unlimited data at reduced speeds · No contract required.' : 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
+      if (hint) hint.textContent = selectedCarrier === 'boot_tmo' ? 'Unlimited talk, text and data · 30GB premium 5G/4G LTE data, then unlimited data at reduced speeds · No contract required · ₦25,000/month forever.' : 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
       showPlansBlock(true);
       // Show prices immediately (no endless loading), then refresh from API if available
       renderPlans(FALLBACK_PLANS[selectedCarrier] || FALLBACK_PLANS.tmobile);
