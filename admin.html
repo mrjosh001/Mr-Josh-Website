@@ -7338,6 +7338,7 @@ async function loadEsimPlanSettings() {
  try {
   const { res, data } = await esimAdminCall({ action: 'admin_plans' });
   if (!res.ok || !data.success) throw new Error(data.message || 'Could not load eSIM settings.');
+  _esimPlanCatalogCache = Array.isArray(data.catalog) ? data.catalog : [];
   renderEsimPlanSettings(data);
   _esimPlansLoaded = true;
   if (notice) notice.textContent = 'Prices are shared across networks. Availability switches are independent. Changes affect new checkouts only; existing paid orders remain unchanged.';
