@@ -3321,6 +3321,21 @@ html[data-theme="light"] .logo-word, :root[data-theme="light"] .logo-word{color:
 
 <main class="main-content">
 
+<div id="mj500Banner" class="mj500-banner" hidden role="status" aria-live="polite">
+  <div class="mj500-inner">
+    <div class="mj500-badge" aria-hidden="true">500</div>
+    <div class="mj500-copy">
+      <strong>Celebrating 500 active users</strong>
+      <span>Thank you for growing with MJ HUB. Use code <b id="mj500Code">MJ500</b> for <b>10% off all log purchases</b>. Offer ends in 4 days.</span>
+    </div>
+    <div class="mj500-actions">
+      <button type="button" class="mj500-copy-btn" id="mj500CopyBtn">Copy code</button>
+      <button type="button" class="mj500-close" id="mj500Close" aria-label="Dismiss announcement">×</button>
+    </div>
+  </div>
+</div>
+
+
                     <section id="home" class="app-section active home-v2">
         <div class="hv-hello">
             <div>
@@ -9192,6 +9207,45 @@ window.toggleHomeBalanceHide = function () {
 #currencyConverterModal #executeConversionBtn{padding:12px!important;border-radius:11px!important}
 @media(max-width:480px){#currencyConverterModal .converter-pro-card{padding:15px!important;max-height:86dvh}}
 
+
+/* MJ HUB 500-active-users campaign banner */
+.mj500-banner{
+  margin:12px 16px 14px;
+  border-radius:18px;
+  background:linear-gradient(135deg,#1d4ed8 0%,#3b82f6 55%,#60a5fa 100%);
+  color:#fff;
+  box-shadow:0 12px 28px rgba(37,99,235,.28);
+  overflow:hidden;
+}
+.mj500-inner{display:flex;align-items:flex-start;gap:12px;padding:14px 14px 14px 16px}
+.mj500-badge{
+  flex:0 0 44px;height:44px;border-radius:14px;display:grid;place-items:center;
+  background:rgba(255,255,255,.2);font-weight:800;font-size:13px
+}
+.mj500-copy{flex:1;min-width:0}
+.mj500-copy strong{display:block;font-size:15px;font-weight:800;margin-bottom:4px}
+.mj500-copy span{display:block;font-size:12.5px;line-height:1.45;opacity:.97}
+.mj500-copy b{font-weight:800}
+.mj500-actions{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.mj500-copy-btn{
+  border:0;border-radius:999px;padding:8px 12px;font-size:12px;font-weight:800;
+  cursor:pointer;font-family:inherit;background:#fff;color:#1d4ed8;white-space:nowrap
+}
+.mj500-copy-btn:focus-visible,.mj500-close:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.mj500-close{
+  border:0;background:rgba(255,255,255,.18);color:#fff;width:28px;height:28px;
+  border-radius:10px;cursor:pointer;font-size:18px;line-height:1
+}
+@media(max-width:420px){
+  .mj500-banner{margin-left:12px;margin-right:12px}
+  .mj500-inner{flex-wrap:wrap}
+  .mj500-actions{flex-direction:row;width:100%;justify-content:space-between;align-items:center}
+}
+@media(prefers-reduced-motion:no-preference){
+  .mj500-banner{animation:mj500Enter .28s ease-out both}
+  @keyframes mj500Enter{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+}
+
 </style>
 
   <script src="/js/haptic.js" defer></script>
@@ -9213,5 +9267,100 @@ window.showUsernameSetupModal=function(){const m=document.getElementById('userna
 window.hideUsernameSetupModal=function(){const m=document.getElementById('usernameSetupModal');if(m){m.style.display='none';m.classList.remove('active');m.setAttribute('aria-hidden','true');}};
 window.submitRequiredUsername=async function(){const i=document.getElementById('requiredUsernameInput'),h=document.getElementById('requiredUsernameHint'),b=document.getElementById('requiredUsernameSave'),u=String(i?.value||'').trim().toLowerCase();if(!/^[a-z0-9_]{3,20}$/.test(u)){if(h)h.textContent='Use 3–20 characters: letters, numbers, and underscores only.';return;}if(!supabaseClient||!currentUserId){if(h)h.textContent='Your session expired. Sign in again.';return;}if(b){b.disabled=true;b.textContent='Checking & saving…';}if(h)h.textContent='Saving your username…';try{const {data:{session}}=await supabaseClient.auth.getSession();if(!session?.access_token)throw new Error('Session expired. Sign in again.');const r=await fetch('/api/order?action=update_profile',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'update_profile',full_name:userData.name||'User',username:u,phone:userData.phone||'',address:userData.address||'',bio:userData.bio||''})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.success)throw new Error(j.message||'Could not save username. Try another.');const {error}=await supabaseClient.auth.updateUser({data:{username:u}});if(error)console.warn('username metadata sync failed',error.message);userData.username=j.profile?.username||u;const p=document.getElementById('profileUsernameInput');if(p)p.value=userData.username;safeSet('heroWelcomeTitle',userData.username);window.hideUsernameSetupModal();if(typeof showToast==='function')showToast('Username saved successfully.','success');}catch(e){if(h)h.textContent=e.message||'Could not save username. Try another.';}finally{if(b){b.disabled=false;b.textContent='Save username & continue';}}};
 </script>
+
+<script>
+/* MJ HUB 500-user campaign: one dashboard banner, remembered per signed-in user. */
+(function () {
+  'use strict';
+  var KEY_PREFIX = 'mjhub_banner_mj500:';
+  var DURATION_MS = 4 * 24 * 60 * 60 * 1000;
+  var CODE = 'MJ500';
+  var el = document.getElementById('mj500Banner');
+  if (!el) return;
+
+  var activeKey = null;
+  var state = null;
+
+  function readState(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); }
+    catch (e) { return null; }
+  }
+  function writeState(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    catch (e) {}
+  }
+  function showForUser(userId) {
+    if (!userId) return;
+    var key = KEY_PREFIX + String(userId);
+    if (activeKey === key && state) {
+      el.hidden = !!state.dismissed || (Date.now() - Number(state.firstSeen)) > DURATION_MS;
+      return;
+    }
+    activeKey = key;
+    state = readState(key);
+    if (!state || !Number.isFinite(Number(state.firstSeen))) {
+      state = { firstSeen: Date.now(), dismissed: false };
+      writeState(key, state);
+    }
+    if (state.dismissed || Date.now() - Number(state.firstSeen) > DURATION_MS) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+  }
+  function hideForSignedOutUser() {
+    el.hidden = true;
+    activeKey = null;
+    state = null;
+  }
+
+  var codeEl = document.getElementById('mj500Code');
+  if (codeEl) codeEl.textContent = CODE;
+
+  var closeBtn = document.getElementById('mj500Close');
+  if (closeBtn) closeBtn.addEventListener('click', function () {
+    if (activeKey && state) {
+      state.dismissed = true;
+      writeState(activeKey, state);
+    }
+    el.hidden = true;
+  });
+
+  var copyBtn = document.getElementById('mj500CopyBtn');
+  if (copyBtn) copyBtn.addEventListener('click', function () {
+    function copied() {
+      copyBtn.textContent = 'Copied!';
+      window.setTimeout(function () { copyBtn.textContent = 'Copy code'; }, 1500);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(CODE).then(copied).catch(function () {
+        window.prompt('Copy this code:', CODE);
+      });
+    } else {
+      window.prompt('Copy this code:', CODE);
+    }
+  });
+
+  function boot() {
+    var client = window.supabaseClient;
+    if (!client || !client.auth) return;
+    client.auth.getSession().then(function (result) {
+      var session = result && result.data && result.data.session;
+      if (session && session.user) showForUser(session.user.id);
+    }).catch(function () {});
+    client.auth.onAuthStateChange(function (event, session) {
+      if (session && session.user) showForUser(session.user.id);
+      else if (event === 'SIGNED_OUT') hideForSignedOutUser();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot, { once: true });
+  } else {
+    boot();
+  }
+})();
+</script>
+
 </body>
 </html>
