@@ -9219,8 +9219,9 @@ window.submitRequiredUsername=async function(){const i=document.getElementById('
 (function () {
   if (window.__mj500PromoBooted) return;
   window.__mj500PromoBooted = true;
-  var SUPABASE_URL = 'https://atczodlljmlayvldxfmv.supabase.co';
-  var SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmVzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXZsZHh2bXYiLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
+  var checking = false;
+  var client = (typeof supabaseClient !== 'undefined' ? supabaseClient : (window.supabaseClient || null));
+
   function addStyles() {
     if (document.getElementById('mj500-promo-styles')) return;
     var style = document.createElement('style');
@@ -9228,6 +9229,7 @@ window.submitRequiredUsername=async function(){const i=document.getElementById('
     style.textContent = '#mj500PromoOverlay{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(0,0,0,.78);backdrop-filter:blur(8px)}#mj500PromoOverlay[hidden]{display:none}#mj500PromoCard{position:relative;width:min(100%,430px);overflow:hidden;border:1px solid rgba(255,255,255,.14);border-radius:26px;background:linear-gradient(155deg,#211b36 0%,#111018 58%,#09090d 100%);color:#fff;box-shadow:0 28px 90px rgba(0,0,0,.55);font-family:inherit;text-align:center;padding:34px 26px 26px}#mj500PromoClose{position:absolute;right:15px;top:13px;width:36px;height:36px;border:1px solid rgba(255,255,255,.16);border-radius:50%;background:rgba(255,255,255,.08);color:#fff;font-size:21px;cursor:pointer}#mj500PromoEyebrow{display:inline-block;padding:7px 12px;border:1px solid rgba(192,153,255,.35);border-radius:99px;color:#d8c2ff;font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase}#mj500PromoPercent{margin:20px 0 2px;font-size:clamp(58px,16vw,82px);line-height:1;font-weight:900;letter-spacing:-4px;background:linear-gradient(100deg,#fff 15%,#d6b9ff 58%,#a98aff);-webkit-background-clip:text;background-clip:text;color:transparent}#mj500PromoTitle{margin:8px 0 10px;font-size:23px;font-weight:850}#mj500PromoCopy{margin:0 auto 22px;max-width:300px;color:#c5c0d0;font-size:14px;line-height:1.6}#mj500PromoCode{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 22px;padding:13px 15px;max-width:260px;border:1px dashed rgba(205,178,255,.65);border-radius:13px;background:rgba(160,119,255,.12);font-size:22px;font-weight:900;letter-spacing:3px}#mj500PromoDismiss{width:100%;border:0;border-radius:13px;padding:15px 18px;background:linear-gradient(100deg,#a981ff,#7652d9);color:#fff;font-size:15px;font-weight:800;cursor:pointer}#mj500PromoNote{margin:13px 0 0;color:#9690a3;font-size:11px}@media(prefers-reduced-motion:no-preference){#mj500PromoCard{animation:mj500PromoIn .24s ease-out}@keyframes mj500PromoIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}}';
     document.head.appendChild(style);
   }
+
   function showPromo() {
     if (document.getElementById('mj500PromoOverlay')) return;
     addStyles();
@@ -9242,38 +9244,57 @@ window.submitRequiredUsername=async function(){const i=document.getElementById('
     overlay.addEventListener('click', function (event) { if (event.target === overlay) close(); });
     document.addEventListener('keydown', function onKey(event) {
       if (event.key === 'Escape' && document.getElementById('mj500PromoOverlay')) {
-        close(); document.removeEventListener('keydown', onKey);
+        close();
+        document.removeEventListener('keydown', onKey);
       }
     });
   }
+
   async function boot() {
+    if (checking) return;
+    checking = true;
     try {
-      // Reuse the page's authenticated Supabase client. Creating a second client
-      // with different storage can make a valid login appear unauthenticated.
-      var client = (typeof supabaseClient !== 'undefined' ? supabaseClient : null);
-      if (!client || !client.auth) return;
-      var sessionResult = await client.auth.getSession();
-      if (!sessionResult || !sessionResult.data || !sessionResult.data.session) return;
-      var result = await client.from('coupons')
-        .select('code,percent_off,starts_at,ends_at,active,deleted_at')
-        .eq('code', 'MJ500').eq('active', true).is('deleted_at', null).maybeSingle();
-      if (result.error || !result.data) {
-        console.warn('MJ500 promotion unavailable:', result.error && result.error.message);
+      if (!client || !client.auth || typeof client.rpc !== 'function') {
+        console.warn('MJ500 promotion: authenticated page client is not ready.');
         return;
       }
+      var sessionResult = await client.auth.getSession();
+      var session = sessionResult && sessionResult.data && sessionResult.data.session;
+      if (!session) return;
+
+      // This narrowly scoped RPC returns only the public MJ500 offer fields.
+      // Direct reads from coupons are blocked by RLS for customer sessions.
+      var result = await client.rpc('get_mj500_promo');
+      if (result.error) {
+        console.warn('MJ500 promotion lookup failed:', result.error.message);
+        return;
+      }
+      var promo = Array.isArray(result.data) ? result.data[0] : result.data;
+      if (!promo) return;
       var now = Date.now();
-      var starts = result.data.starts_at ? Date.parse(result.data.starts_at) : 0;
-      var ends = result.data.ends_at ? Date.parse(result.data.ends_at) : 0;
-      if (starts && now < starts) return;
-      if (ends && now >= ends) return;
-      if (Number(result.data.percent_off) !== 10) return;
+      var starts = promo.starts_at ? Date.parse(promo.starts_at) : 0;
+      var ends = promo.ends_at ? Date.parse(promo.ends_at) : 0;
+      if ((starts && now < starts) || (ends && now >= ends)) return;
+      if (Number(promo.percent_off) !== 10) return;
       showPromo();
     } catch (error) {
       console.warn('MJ500 promotion check failed:', error && error.message ? error.message : error);
+    } finally {
+      checking = false;
     }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
-  else boot();
+
+  if (client && client.auth && typeof client.auth.onAuthStateChange === 'function') {
+    client.auth.onAuthStateChange(function (event, session) {
+      if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+        Promise.resolve().then(boot);
+      }
+    });
+  }
+  // The script is placed after the page UI and its Supabase client initialization.
+  // Run immediately on every page entry, and again after a fresh sign-in event.
+  boot();
+  window.addEventListener('load', boot, { once: true });
 })();
 </script>
 
