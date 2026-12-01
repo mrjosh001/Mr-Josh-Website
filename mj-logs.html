@@ -695,7 +695,7 @@ function formatDescriptionHtml(p){
 }
 function getAccountFormat(p){
 if(isBulkmailTikTokClone(p)) return '';
-return p.account_format || p.accountFormat || p.format || p.delivery_format || p.product_format || '';
+return hideCloneWord(p.account_format || p.accountFormat || p.format || p.delivery_format || p.product_format || '');
 }
 function buildCartItem(p, qty){
 qty = Math.max(1, parseInt(qty,10)||1);
@@ -831,7 +831,7 @@ const price=parseFloat(p.price)||0;
 const stock=parseInt(p.stock_quantity,10);
 const hasStock=!Number.isNaN(stock);
 const inStock=hasStock?stock>0:true;
-const cat=escapeHtml(p.category||'');
+const cat=escapeHtml(hideCloneWord(p.category||''));
 const inCart=cart.some(i=>(p.id&&i.product_id===p.id)||i.title===displayProductName(p));
 html+='<div class="product-card">';
 html+='<div class="product-header"><div class="product-header-left">'+renderLogIconHtml(p.category, displayProductName(p))+'<div class="product-name">'+name+'</div></div><div class="product-price">'+(isResidentialProxyProduct(p)?'From '+money(price):money(price))+'</div></div>';

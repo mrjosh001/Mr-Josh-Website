@@ -785,6 +785,15 @@ function friendlyError(err) {
   return 'Could not load orders right now. Pull to refresh or try again shortly.';
 }
 
+function customerLogText(value) {
+  return String(value || '').replace(/\bclone\b/gi, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^[\s|·,:;–—-]+|[\s|·,:;–—-]+$/g, '')
+    .trim();
+}
+
 function groupLogs(rows) {
   const map = new Map(),
     keys = [];
@@ -801,18 +810,18 @@ function groupLogs(rows) {
       first = items[0];
     return {
       order_id: first.order_id || key,
-      product_name: first.product_name || first.title || 'Product',
+      product_name: customerLogText(first.product_name || first.title || 'Product'),
       status: first.status || 'Completed',
       created_at: first.created_at,
       quantity: items.reduce((s, it) => s + (Number(it.quantity) || 1), 0),
       amount: items.reduce((s, it) => s + (Number(it.amount) || 0), 0),
-      items,
+      items: items.map((item) => ({ ...item, product_name: customerLogText(item.product_name || item.title || 'Product'), description: customerLogText(item.description || '') })),
       login_credentials:
         first.login_credentials ||
         [first.credentials_id, first.credentials_pass].filter(Boolean).join(':') ||
         '',
       guide_url: first.guide_url || 'https://t.me/mj_hub_tg',
-      description: first.description || ''
+      description: customerLogText(first.description || '')
     };
   });
 }
