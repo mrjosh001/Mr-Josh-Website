@@ -8265,11 +8265,11 @@ async function fetchUserSpendingSummary(userId) {
 // grouping, so sibling rows — and older rows saved before this suffix
 // existed — all group back into one logical order.
 function customerLogText(value) {
-    return String(value || '').replace(/\\bclone\\b/gi, ' ')
-        .replace(/[ \\t]+/g, ' ')
-        .replace(/[ \\t]*\\n[ \\t]*/g, '\\n')
-        .replace(/\\n{3,}/g, '\\n\\n')
-        .replace(/^[\\s|·,:;–—-]+|[\\s|·,:;–—-]+$/g, '')
+    return String(value || '').replace(/\bclone\b/gi, ' ')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/[ \t]*\n[ \t]*/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .replace(/^[\s|·,:;–—-]+|[\s|·,:;–—-]+$/g, '')
         .trim();
 }
 
