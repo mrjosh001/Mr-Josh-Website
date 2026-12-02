@@ -534,7 +534,7 @@ async function reuseNumber(btn){
   btn.disabled=true;
   btn.textContent='Reusing…';
   try{
-    const session=(await window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,storage:window.sessionStorage}}).auth.getSession()).data.session;
+    const session=(await window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage}}).auth.getSession()).data.session;
     if(!session){location.href='auth.html';return}
   try{ startHistoryRealtime(sb, session.user.id); }catch(_rt){}
     const res=await fetch('/api/sms-bus?action=reuse',{
@@ -577,7 +577,7 @@ async function checkHeroReactivation(btn){
   const old=btn.textContent;
   btn.disabled=true; btn.textContent='Checking…';
   try{
-    const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,storage:window.sessionStorage}});
+    const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage}});
     const session=(await client.auth.getSession()).data.session;
     if(!session){location.href='auth.html';return;}
     const response=await fetch('/api/grizzly-sync?action=hero_reactivate_options',{
@@ -699,7 +699,7 @@ function invalidateHistCache(uid){
   }catch(e){}
 }
 
-const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,storage:window.sessionStorage}});
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage}});
 
 var _histRt=null,_histRtT=null;
 function startHistoryRealtime(sbClient, userId){
