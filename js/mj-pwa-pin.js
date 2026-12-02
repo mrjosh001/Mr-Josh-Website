@@ -6,9 +6,13 @@ const MJ_PIN_UNLOCK_KEY = 'mjhub-pin-unlocked-device';
 const MJ_PIN_ACTIVITY_KEY = 'mjhub-pin-last-activity';
 
 function isInstalledMjHubApp() {
+    // Passcode protection applies to the MJ HUB mobile experience on Android
+    // and iPhone/iPad, whether installed as a PWA or opened in the browser.
     try {
-        return !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
-            window.navigator.standalone === true);
+        const ua = String(window.navigator.userAgent || '');
+        const mobileDevice = /Android|iPhone|iPad|iPod/i.test(ua) ||
+            (window.navigator.platform === 'MacIntel' && Number(window.navigator.maxTouchPoints || 0) > 1);
+        return mobileDevice;
     } catch (e) { return false; }
 }
 
