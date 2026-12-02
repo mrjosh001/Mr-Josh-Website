@@ -30,8 +30,23 @@ function mjPinDeviceId() {
     return id;
 }
 
+function mjPinClient() {
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) return supabaseClient;
+    if (window.__mjPinClient) return window.__mjPinClient;
+    if (!window.supabase) throw new Error('Supabase client is not available.');
+    // Customer pages that do not expose their page client globally share the
+    // same project auth storage key through this lightweight client.
+    window.__mjPinClient = window.supabase.createClient(
+        'https://atczodlljmlayvldxfmv.supabase.co',
+        'sb_publishable_dwbeKLcSG7-nfKzZz8x8Zw_U9FtwJTy',
+        { auth: { persistSession: true, autoRefreshToken: true, storage: window.localStorage } }
+    );
+    return window.__mjPinClient;
+}
+
 async function mjPinRequest(payload) {
-    const { data, error } = await supabaseClient.functions.invoke('mj-device-pin', { body: payload });
+    const client = mjPinClient();
+    const { data, error } = await client.functions.invoke('mj-device-pin', { body: payload });
     if (error) {
         let message = error.message || 'PIN verification is unavailable.';
         try {
@@ -155,7 +170,7 @@ function mjPinGate(mode, deviceId, lockedUntil) {
             forgot.textContent = 'Signing out…';
             try {
                 localStorage.setItem(MJ_PIN_RESET_KEY, deviceId);
-                await supabaseClient.auth.signOut();
+                await mjPinClient().auth.signOut();
                 window.location.href = 'auth.html?reason=pin-reset';
             } catch (e) {
                 message.textContent = 'Could not start PIN recovery. Please try again.';
@@ -218,3 +233,45 @@ function mjStartPinIdleLock(session, deviceId) {
     });
 }
 
+
+
+function mjPinBootShield() {
+    if (!document.body || document.getElementById('mjPinGate')) return;
+    const shield = document.createElement('div');
+    shield.id = 'mjPinGate';
+    shield.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(5,8,16,.98);color:#f8fafc;font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
+    shield.innerHTML = '<div style="text-align:center;color:#cbd5e1"><div style="font-size:28px;margin-bottom:12px">🔐</div><strong>Securing MJ HUB…</strong><p style="font-size:13px;color:#94a3b8">Checking this device</p></div>';
+    document.body.appendChild(shield);
+}
+
+async function mjAutoGuardInstalledPage() {
+    if (!isInstalledMjHubApp()) return;
+    const path = String(location.pathname || '').toLowerCase();
+    if (path.endsWith('/dashboard.html') || path === '/dashboard.html' ||
+        path.endsWith('/auth.html') || path.endsWith('/check-email.html')) return;
+    mjPinBootShield();
+    try {
+        const client = mjPinClient();
+        const { data, error } = await client.auth.getSession();
+        const session = data && data.session;
+        if (error || !session || !session.access_token) {
+            location.href = 'auth.html';
+            return;
+        }
+        const unlocked = await mjRequirePinUnlock(session, false);
+        if (unlocked) {
+            const shield = document.getElementById('mjPinGate');
+            if (shield) shield.remove();
+        }
+    } catch (error) {
+        console.warn('[MJ HUB PIN] app page guard failed', error);
+        const retry = await mjPinGate('error', mjPinDeviceId(), null);
+        if (retry === 'retry') await mjAutoGuardInstalledPage();
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mjAutoGuardInstalledPage, { once: true });
+} else {
+    mjAutoGuardInstalledPage();
+}
