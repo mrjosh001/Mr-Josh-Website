@@ -1,5 +1,4 @@
 /* MJ HUB installed-app PIN unlock. Supabase Auth remains the source of account identity. */
-const MJ_PIN_IDLE_MS = 5 * 60 * 1000;
 const MJ_PIN_DEVICE_KEY = 'mjhub-pin-device-id';
 const MJ_PIN_RESET_KEY = 'mjhub-pin-reset-requested';
 const MJ_PIN_UNLOCK_KEY = 'mjhub-pin-unlocked-device';
@@ -162,8 +161,8 @@ function mjPinGate(mode, deviceId, lockedUntil) {
                 await mjPinRequest({action:isVerify?'verify':(isReset?'reset':'enroll'),device_id:deviceId,pin});
                 try {
                     sessionStorage.setItem(MJ_PIN_UNLOCK_KEY,deviceId);
-                    sessionStorage.setItem(MJ_PIN_ACTIVITY_KEY,String(Date.now()));
-                    localStorage.setItem(MJ_PIN_ACTIVITY_KEY,String(Date.now()));
+                    // The app stays unlocked for this running app session.
+                    // A fresh app session still requires the passcode.
                     localStorage.removeItem(MJ_PIN_RESET_KEY);
                 } catch(e) {}
                 overlay.remove();window.__mjPinGateOpen=false;resolve(true);
@@ -197,54 +196,22 @@ function mjPinGate(mode, deviceId, lockedUntil) {
 async function mjRequirePinUnlock(session, force) {
     if (!isInstalledMjHubApp()) return true;
     const deviceId = mjPinDeviceId();
-    const lastActivity = Number(localStorage.getItem(MJ_PIN_ACTIVITY_KEY) || 0);
     const marker = sessionStorage.getItem(MJ_PIN_UNLOCK_KEY) === deviceId;
-    if (!force && marker && lastActivity && Date.now() - lastActivity < MJ_PIN_IDLE_MS) {
-        mjStartPinIdleLock(session, deviceId);
-        return true;
-    }
+    // Do not expire an authenticated app session because of inactivity.
+    // The PIN is checked when the installed app starts a fresh session, or
+    // when the user explicitly chooses Forgot Passcode.
+    if (!force && marker) return true;
     try {
         const status = await mjPinRequest({ action: 'status', device_id: deviceId });
         const resetRequested = localStorage.getItem(MJ_PIN_RESET_KEY) === deviceId;
         const mode = resetRequested ? 'reset' : (status.has_pin ? 'verify' : 'setup');
         const unlocked = await mjPinGate(mode, deviceId, status.locked_until);
-        if (unlocked) mjStartPinIdleLock(session, deviceId);
         return unlocked;
     } catch (error) {
         const retry = await mjPinGate('error', deviceId, null);
         return retry === 'retry' ? mjRequirePinUnlock(session, true) : false;
     }
 }
-
-function mjStartPinIdleLock(session, deviceId) {
-    if (window.__mjPinIdleStarted) return;
-    window.__mjPinIdleStarted = true;
-    const touch = () => {
-        try {
-            localStorage.setItem(MJ_PIN_ACTIVITY_KEY, String(Date.now()));
-            sessionStorage.setItem(MJ_PIN_ACTIVITY_KEY, String(Date.now()));
-        } catch (e) {}
-    };
-    ['pointerdown', 'keydown', 'touchstart', 'click', 'scroll'].forEach(eventName => {
-        document.addEventListener(eventName, touch, { passive: true });
-    });
-    const lockIfIdle = async () => {
-        const last = Number(localStorage.getItem(MJ_PIN_ACTIVITY_KEY) || 0);
-        if (last && Date.now() - last >= MJ_PIN_IDLE_MS && !window.__mjPinGateOpen) {
-            try { sessionStorage.removeItem(MJ_PIN_UNLOCK_KEY); } catch (e) {}
-            if (window.__mjPinLockPending) return;
-            window.__mjPinLockPending = true;
-            await mjRequirePinUnlock(session, true);
-            window.__mjPinLockPending = false;
-        }
-    };
-    window.setInterval(lockIfIdle, 15000);
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') lockIfIdle();
-    });
-}
-
-
 
 function mjPinBootShield() {
     if (!document.body || document.getElementById('mjPinGate')) return;
