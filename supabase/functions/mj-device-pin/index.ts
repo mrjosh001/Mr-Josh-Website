@@ -151,7 +151,15 @@ Deno.serve(async (req: Request) => {
     if (action === 'reset') {
       if (!existing) return json({ error: 'No PIN is registered on this device.' }, 404, origin);
       const claims = jwtClaims(token);
-      const authTime = Number(claims.auth_time || 0);
+      // Supabase access tokens carry the authentication method reference (AMR)
+      // with its original authentication timestamp. auth_time is generally an
+      // OIDC ID-token claim, so use it only if present and otherwise use AMR.
+      const amr = Array.isArray(claims.amr) ? claims.amr as Array<Record<string, unknown>> : [];
+      const amrTimes = amr
+        .filter((entry) => String(entry.method || '') !== 'token_refresh')
+        .map((entry) => Number(entry.timestamp || 0))
+        .filter((value) => Number.isFinite(value) && value > 0);
+      const authTime = Number(claims.auth_time || (amrTimes.length ? Math.max(...amrTimes) : 0));
       if (!authTime || (Date.now() / 1000) - authTime > REAUTH_WINDOW_SECONDS || authTime > (Date.now() / 1000) + 60) {
         return json({ error: 'For security, sign in again before resetting your PIN.' }, 403, origin);
       }
