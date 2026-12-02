@@ -81,7 +81,25 @@ body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg);c
 const SUPABASE_URL = 'https://atczodlljmlayvldxfmv.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: (function () {
+  try {
+    var ua = String(navigator.userAgent || '');
+    var mobile = /Android|iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
+    if (!mobile) return window.sessionStorage;
+    var key = 'sb-atczodlljmlayvldxfmv-auth-token';
+    if (!localStorage.getItem(key)) {
+      var legacy = sessionStorage.getItem(key);
+      if (legacy) {
+        try {
+          var parsed = JSON.parse(legacy);
+          if (parsed && parsed.access_token && parsed.refresh_token) localStorage.setItem(key, legacy);
+        } catch (e) {}
+      }
+    }
+    return window.localStorage;
+  } catch (e) { return window.localStorage; }
+})() }
 });
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(n){ return '₦' + Number(n||0).toLocaleString(); }

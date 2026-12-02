@@ -609,7 +609,25 @@ async function initSession(){
   try{
     if(!window.supabase) return;
     sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
+  auth: { persistSession: true, autoRefreshToken: true, storage: (function () {
+  try {
+    var ua = String(navigator.userAgent || '');
+    var mobile = /Android|iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
+    if (!mobile) return window.sessionStorage;
+    var key = 'sb-atczodlljmlayvldxfmv-auth-token';
+    if (!localStorage.getItem(key)) {
+      var legacy = sessionStorage.getItem(key);
+      if (legacy) {
+        try {
+          var parsed = JSON.parse(legacy);
+          if (parsed && parsed.access_token && parsed.refresh_token) localStorage.setItem(key, legacy);
+        } catch (e) {}
+      }
+    }
+    return window.localStorage;
+  } catch (e) { return window.localStorage; }
+})() }
 });
     const { data: { session } } = await sbClient.auth.getSession();
     if(session && session.user){
@@ -738,7 +756,25 @@ async function loadServiceCatalog(opts){
     if(!sbClient){
       if(!window.supabase) throw new Error('Supabase not loaded. refresh the page');
       sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
+        auth: { persistSession: true, autoRefreshToken: true, storage: (function () {
+  try {
+    var ua = String(navigator.userAgent || '');
+    var mobile = /Android|iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
+    if (!mobile) return window.sessionStorage;
+    var key = 'sb-atczodlljmlayvldxfmv-auth-token';
+    if (!localStorage.getItem(key)) {
+      var legacy = sessionStorage.getItem(key);
+      if (legacy) {
+        try {
+          var parsed = JSON.parse(legacy);
+          if (parsed && parsed.access_token && parsed.refresh_token) localStorage.setItem(key, legacy);
+        } catch (e) {}
+      }
+    }
+    return window.localStorage;
+  } catch (e) { return window.localStorage; }
+})() }
       });
     }
 
@@ -1360,7 +1396,25 @@ document.getElementById('psBuyBtn').addEventListener('click', async function(){
     if(!window.supabase) throw new Error('Supabase not loaded');
     if(!sbClient){
       sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
+        auth: { persistSession: true, autoRefreshToken: true, storage: (function () {
+  try {
+    var ua = String(navigator.userAgent || '');
+    var mobile = /Android|iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
+    if (!mobile) return window.sessionStorage;
+    var key = 'sb-atczodlljmlayvldxfmv-auth-token';
+    if (!localStorage.getItem(key)) {
+      var legacy = sessionStorage.getItem(key);
+      if (legacy) {
+        try {
+          var parsed = JSON.parse(legacy);
+          if (parsed && parsed.access_token && parsed.refresh_token) localStorage.setItem(key, legacy);
+        } catch (e) {}
+      }
+    }
+    return window.localStorage;
+  } catch (e) { return window.localStorage; }
+})() }
       });
     }
   } catch(e){ console.warn(e); }
