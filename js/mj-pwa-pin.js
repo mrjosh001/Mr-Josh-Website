@@ -8,12 +8,13 @@ function isInstalledMjHubApp() {
     // A phone or tablet opening the ordinary website in Safari/Chrome
     // must never be treated as the installed app.
     try {
-        const standalone = window.matchMedia &&
-            (window.matchMedia('(display-mode: standalone)').matches ||
-             window.matchMedia('(display-mode: minimal-ui)').matches ||
-             window.matchMedia('(display-mode: fullscreen)').matches);
-        const iosStandalone = window.navigator && window.navigator.standalone === true;
-        return Boolean(standalone || iosStandalone);
+        // Only the manifest's installed standalone window or iOS
+        // Add to Home Screen context qualifies. Browser fullscreen/minimal-ui
+        // modes must never trigger the account passcode gate.
+        const standalone = Boolean(window.matchMedia &&
+            window.matchMedia('(display-mode: standalone)').matches);
+        const iosStandalone = Boolean(window.navigator && window.navigator.standalone === true);
+        return standalone || iosStandalone;
     } catch (e) { return false; }
 }
 
