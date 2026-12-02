@@ -940,11 +940,48 @@ function stopBalanceWatch() {
     balancePollTimer = null;
   }
 }
+// Share a single refresh operation across the account lookup, generation and
+// deposit actions. Supabase already auto-refreshes sessions; forcing a refresh
+// on every button click can rotate the refresh token while another request is
+// using it, which can invalidate the user's session.
+let depositTokenRefreshPromise = null;
+
 async function getAccessToken() {
-  const { data: refreshed } = await sb.auth.refreshSession();
-  if (refreshed?.session?.access_token) return refreshed.session.access_token;
-  const { data: { session } } = await sb.auth.getSession();
-  return session?.access_token || null;
+  const { data, error } = await sb.auth.getSession();
+  if (error) throw error;
+
+  const session = data?.session;
+  if (!session?.access_token) return null;
+
+  // Reuse a valid token. Let Supabase's autoRefreshToken handle normal renewal.
+  // Only request a manual refresh when the current access token is near expiry.
+  const expiresAt = Number(session.expires_at || 0);
+  const now = Math.floor(Date.now() / 1000);
+  if (!expiresAt || expiresAt > now + 60) return session.access_token;
+
+  if (!depositTokenRefreshPromise) {
+    depositTokenRefreshPromise = (async function () {
+      const { data: refreshed, error: refreshError } = await sb.auth.refreshSession();
+      if (refreshed?.session?.access_token) return refreshed.session.access_token;
+
+      // A background Supabase refresh may have completed at the same time.
+      // Re-read the session before treating this as an authentication failure.
+      const { data: latest, error: latestError } = await sb.auth.getSession();
+      if (!latestError && latest?.session?.access_token) {
+        const latestExpiry = Number(latest.session.expires_at || 0);
+        if (!latestExpiry || latestExpiry > Math.floor(Date.now() / 1000) + 5) {
+          return latest.session.access_token;
+        }
+      }
+
+      if (refreshError) console.warn('[deposit] Session refresh did not complete', refreshError);
+      return null;
+    })().finally(function () {
+      depositTokenRefreshPromise = null;
+    });
+  }
+
+  return await depositTokenRefreshPromise;
 }
 async function checkVirtualAccount(opts) {
   opts = opts || {};
