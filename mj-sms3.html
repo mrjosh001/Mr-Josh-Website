@@ -363,7 +363,25 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
         }
       }
     }catch(_){}
-    sbClient = window.supabase.createClient(SU, SK, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage}});
+    sbClient = window.supabase.createClient(SU, SK, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage: (function () {
+  try {
+    var ua = String(navigator.userAgent || '');
+    var mobile = /Android|iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
+    if (!mobile) return window.sessionStorage;
+    var key = 'sb-atczodlljmlayvldxfmv-auth-token';
+    if (!localStorage.getItem(key)) {
+      var legacy = sessionStorage.getItem(key);
+      if (legacy) {
+        try {
+          var parsed = JSON.parse(legacy);
+          if (parsed && parsed.access_token && parsed.refresh_token) localStorage.setItem(key, legacy);
+        } catch (e) {}
+      }
+    }
+    return window.localStorage;
+  } catch (e) { return window.localStorage; }
+})()}});
     let session = null;
     try {
       const r = await sbClient.auth.getSession();
@@ -378,7 +396,25 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
     if (!session) {
       // Last try: sessionStorage-backed client (some pages still store there)
       try {
-        const sb2 = window.supabase.createClient(SU, SK, {auth:{persistSession:true,autoRefreshToken:true,storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage}});
+        const sb2 = window.supabase.createClient(SU, SK, {auth:{persistSession:true,autoRefreshToken:true,storage: (function () {
+  try {
+    var ua = String(navigator.userAgent || '');
+    var mobile = /Android|iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
+    if (!mobile) return window.sessionStorage;
+    var key = 'sb-atczodlljmlayvldxfmv-auth-token';
+    if (!localStorage.getItem(key)) {
+      var legacy = sessionStorage.getItem(key);
+      if (legacy) {
+        try {
+          var parsed = JSON.parse(legacy);
+          if (parsed && parsed.access_token && parsed.refresh_token) localStorage.setItem(key, legacy);
+        } catch (e) {}
+      }
+    }
+    return window.localStorage;
+  } catch (e) { return window.localStorage; }
+})()}});
         const r4 = await sb2.auth.getSession();
         session = r4.data && r4.data.session;
         if(session){
