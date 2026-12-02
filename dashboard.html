@@ -4576,37 +4576,35 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (idleTimedOut) return;
                 currentUserId = session.user.id;
 
-                // Harden referral: if user signed up via ?ref= but attach lagged on auth page, link here
+                // Referral attachment is optional startup work. Do not issue a request
+                // when no code exists, and never hold the dashboard behind retries.
                 try {
                   var refCode = '';
                   try { refCode = localStorage.getItem('mjhub_ref_code') || sessionStorage.getItem('mjhub_ref_code') || ''; } catch (e) {}
                   if (!refCode) {
                     try {
-                      var m = document.cookie.match(/(?:^|;\s*)mjhub_ref_code=([^;]+)/);
+                      var m = document.cookie.match(/(?:^|;\\s*)mjhub_ref_code=([^;]+)/);
                       if (m) refCode = decodeURIComponent(m[1]);
                     } catch (e) {}
                   }
                   var qRef = new URLSearchParams(location.search).get('ref');
                   if (qRef) refCode = qRef;
-                  if (session.access_token) {
-                    for (var ra = 0; ra < 6; ra++) {
-                      if (ra) await new Promise(function(r){ setTimeout(r, 500 * ra); });
-                      var rRes = await fetch('/api/pocketfi?action=referral_attach', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
-                        body: JSON.stringify({ code: String(refCode).trim().toUpperCase() })
+                  refCode = String(refCode || '').trim().toUpperCase();
+                  if (refCode && session.access_token) {
+                    fetch('/api/pocketfi?action=referral_attach', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+                      body: JSON.stringify({ code: refCode })
+                    }).then(function (r) {
+                      return r.json().catch(function () { return {}; }).then(function (j) {
+                        if (r.ok && j && j.success) {
+                          try { localStorage.removeItem('mjhub_ref_code'); sessionStorage.removeItem('mjhub_ref_code'); } catch (e) {}
+                          try { document.cookie = 'mjhub_ref_code=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT'; } catch (e) {}
+                        }
                       });
-                      var rj = {};
-                      try { rj = await rRes.json(); } catch (e) {}
-                      if (rj && rj.success) {
-                        try { localStorage.removeItem('mjhub_ref_code'); sessionStorage.removeItem('mjhub_ref_code'); } catch (e) {}
-                        try { document.cookie = 'mjhub_ref_code=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT'; } catch (e) {}
-                        break;
-                      }
-                      if (rRes.status === 404 || rRes.status === 400) break;
-                    }
+                    }).catch(function (e) { console.warn('referral attach deferred', e); });
                   }
-                } catch (e) { console.warn('referral attach', e); }
+                } catch (e) { console.warn('referral attach deferred', e); }
 
                 // Profile first (needed for name/Customer ID), then parallel data.
                 await initUserData(session.user);
@@ -5839,7 +5837,11 @@ async function fetchUserTransactions(userId) {
     if (!supabaseClient || !userId) return;
     const historyContainer = document.getElementById('transactionListContainer');
     try {
-        await expireStaleSmsEverywhere();
+        // Supplier expiry maintenance runs in the background; it must not
+        // delay the customer's transaction history from loading.
+        expireStaleSmsEverywhere().catch(function (e) {
+            console.warn('[activity history] deferred SMS expiry check failed', e);
+        });
 
         // IMPORTANT: customer SELECT grants intentionally expose only this safe projection.
         // Do not request external_reference, channel, payment_provider, meta or supplier fields.
