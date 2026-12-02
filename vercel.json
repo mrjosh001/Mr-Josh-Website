@@ -18,7 +18,7 @@
     },
     {
       "source": "/",
-      "destination": "/landing.html"
+      "destination": "/index.html"
     },
     {
       "source": "/vendor",
@@ -74,16 +74,6 @@
     }
   ],
   "redirects": [
-    {
-      "source": "/",
-      "destination": "/landing.html",
-      "permanent": false
-    },
-    {
-      "source": "/index.html",
-      "destination": "/landing.html",
-      "permanent": false
-    },
     {
       "source": "/home",
       "destination": "/landing.html",
