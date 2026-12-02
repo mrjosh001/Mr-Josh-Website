@@ -79,6 +79,29 @@
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MJ HUB">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#06080f">
+<link rel="manifest" href="/manifest.json">
+<script>
+/* An iOS Home Screen installation can retain the landing URL used at install.
+   Returning authenticated PWA users must enter the dashboard PIN gate instead
+   of remaining on the public landing page. Ordinary browser visits are untouched. */
+(function () {
+  try {
+    var installed = window.navigator.standalone === true ||
+      !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    if (!installed) return;
+    var saved = localStorage.getItem('sb-atczodlljmlayvldxfmv-auth-token');
+    if (!saved) return;
+    var session = JSON.parse(saved);
+    if (session && session.refresh_token) {
+      window.location.replace('/dashboard.html');
+    }
+  } catch (e) {}
+})();
+</script>
 <title>MJ HUB | Global Digital Services, Telegram &amp; eSIM</title>
 <meta name="description" content="MJ HUB connects customers to SMS OTP and rental numbers in 90+ countries, digital logs, Telegram Stars and verification, social growth, and eSIM services.">
 <meta name="keywords" content="MJ HUB, global digital services, international digital marketplace, SMS OTP numbers, temporary SMS, rental phone numbers, Telegram verification, Telegram Stars, MJ Logs, digital products, social media marketing, eSIM, MJHUB Wireless">
