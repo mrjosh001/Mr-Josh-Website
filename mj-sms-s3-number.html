@@ -102,6 +102,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
 @media(prefers-reduced-motion:reduce){.n3-live::before,.n3-live::after{animation:none}.n3-btn,.n3-copy,.back-button{transition:none}}
 @media(max-width:360px){.n3-phone .national-num{font-size:25px}.n3-time{font-size:32px}.n3-grid{grid-template-columns:1fr}}
 </style>
+    <script src="/js/mj-pwa-pin.js" defer></script>
 </head><body><style id="mj-boot-style">
 #mj-boot{position:fixed;inset:0;z-index:2147483646;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:rgba(5,7,13,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:rgba(226,232,240,.85);font:500 12px/1.2 system-ui,sans-serif;letter-spacing:.2em;text-transform:lowercase;transition:opacity .25s ease}
 #mj-boot.is-done{opacity:0;pointer-events:none}
@@ -654,7 +655,7 @@ async function init(){
   if(!orderId){ renderError('No order specified.'); return; }
   if(!window.supabase){ renderError('Failed to load Supabase.'); return; }
   sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
+    auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
   });
   const { data: { session } } = await sbClient.auth.getSession();
   if(!session || !session.user){

@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/css/graceful.css"><link rel="stylesheet" href="/css/mj-motion.css"><link rel="stylesheet" href="/css/mj-apple-fluid.css"><link rel="stylesheet" href="/css/mj-mails.css?v=20261110"><link rel="stylesheet" href="/css/mj-mails-polish.css?v=20261110">
 <script src="/js/mj-mails-guard.js?v=20261110"></script>
 <script src="/js/mj-theme.js" defer></script><script src="/js/mj-page-loader.js" defer></script>
+    <script src="/js/mj-pwa-pin.js" defer></script>
 </head>
 <body><main class="wrap">
 <header class="top mm-top"><a class="back-link mm-back-icon" href="/dashboard.html" data-dashboard-return aria-label="Back to dashboard" title="Back"><span aria-hidden="true">‹</span></a><strong class="mm-brand">MJ MAILS</strong><a class="navlink mm-top-action" href="/mj-mails-orders.html">Email inbox</a></header>
@@ -65,7 +66,7 @@ async function getSupabaseClient(){
       catch(_){await loadSupabaseScript('https://unpkg.com/@supabase/supabase-js@2')}
     }
     if(!window.supabase?.createClient)throw new Error('Sign-in service did not load');
-    const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.sessionStorage}});
+    const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage}});
     client.auth.onAuthStateChange((_event,session)=>{token=session?.access_token||''});
     sb=client;return sb;
   })().catch(e=>{sbPromise=null;throw e});

@@ -112,6 +112,7 @@ a{color:inherit;text-decoration:none}button,input{font:inherit}
 </style>
   <script src="/js/mj-theme.js" defer></script>
   <script src="/js/mj-pull-refresh.js" defer></script>
+    <script src="/js/mj-pwa-pin.js" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -159,7 +160,7 @@ a{color:inherit;text-decoration:none}button,input{font:inherit}
 const SUPABASE_URL = 'https://atczodlljmlayvldxfmv.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhbGciOiJIUzI1NiIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.sessionStorage }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
 });
 
 const $ = (id) => document.getElementById(id);

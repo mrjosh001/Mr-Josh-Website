@@ -540,6 +540,7 @@
 
   </style>
   <script src="/js/mj-page-loader.js"></script>
+    <script src="/js/mj-pwa-pin.js" defer></script>
 </head>
 <body>
 
@@ -721,7 +722,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
-    storage: window.sessionStorage
+    storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage
   }
 });
 

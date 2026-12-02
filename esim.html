@@ -344,6 +344,7 @@ button{font-family:inherit}
 .carrier[data-carrier="boot_tmo"][aria-pressed="true"]{border-color:#f15a24;background:rgba(241,90,36,.08);box-shadow:0 0 0 1px #f15a24,0 8px 22px rgba(241,90,36,.12)}
 .carrier[data-carrier="boot_tmo"] .cname{color:var(--text)}
 </style>
+    <script src="/js/mj-pwa-pin.js" defer></script>
 </head>
 <body>
 <!-- T-Mobile network badge, reused in the hero, footer and order summary -->
@@ -563,7 +564,7 @@ button{font-family:inherit}
   } catch (e) {}
   var SUPABASE_URL = 'https://atczodlljmlayvldxfmv.supabase.co';
   var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12IiwiaWF0IjoxNzg1MDc1MjM4LCJleHAiOjIxMDA2NTEyMzh9.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
-  var sb = window.supabase && window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.sessionStorage}});
+  var sb = window.supabase && window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage}});
 
   function money(n){ return '₦' + Number(n).toLocaleString('en-NG'); }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }

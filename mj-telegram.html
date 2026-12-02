@@ -65,6 +65,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.ok{background:#14532d}.toast.err{background:#7f1d1d}
 </style>
+    <script src="/js/mj-pwa-pin.js" defer></script>
 </head>
 <body>
 <header class="top">
@@ -131,7 +132,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
   const SUPABASE_URL = 'https://atczodlljmlayvldxfmv.supabase.co';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: window.sessionStorage }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
   });
 
   let kind = 'premium';

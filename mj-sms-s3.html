@@ -175,6 +175,7 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;bac
 <link rel="stylesheet" href="/css/mj-motion.css">
 <script src="/js/skeleton.js" defer></script>
   <script src="/js/mj-page-loader.js"></script>
+    <script src="/js/mj-pwa-pin.js" defer></script>
 </head>
 <body>
 
@@ -608,7 +609,7 @@ async function initSession(){
   try{
     if(!window.supabase) return;
     sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
+  auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
 });
     const { data: { session } } = await sbClient.auth.getSession();
     if(session && session.user){
@@ -737,7 +738,7 @@ async function loadServiceCatalog(opts){
     if(!sbClient){
       if(!window.supabase) throw new Error('Supabase not loaded. refresh the page');
       sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
+        auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
       });
     }
 
@@ -1359,7 +1360,7 @@ document.getElementById('psBuyBtn').addEventListener('click', async function(){
     if(!window.supabase) throw new Error('Supabase not loaded');
     if(!sbClient){
       sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
+        auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
       });
     }
   } catch(e){ console.warn(e); }

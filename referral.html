@@ -299,6 +299,7 @@ body.menu-open { overflow: hidden; }
 .mobile-menu .kinetic-overlay{background:rgba(1,7,20,.66)!important;backdrop-filter:blur(7px)!important}
 @media(max-height:620px){.mobile-menu .menu-sheet-top{padding-bottom:12px!important}.mobile-menu .kinetic-links a,.mobile-menu .nav-sub-toggle{min-height:40px!important;padding-top:9px!important;padding-bottom:9px!important}.mobile-menu .kinetic-auth{padding-top:10px!important}}
 </style>
+    <script src="/js/mj-pwa-pin.js" defer></script>
 </head>
 <body>
 <div class="top">
@@ -360,7 +361,7 @@ body.menu-open { overflow: hidden; }
 const SUPABASE_URL = 'https://atczodlljmlayvldxfmv.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
+  auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
 });
 let state = null;
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800)}
