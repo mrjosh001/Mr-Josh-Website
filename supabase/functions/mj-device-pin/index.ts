@@ -67,7 +67,7 @@ function jwtClaims(token: string): Record<string, unknown> {
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get('Origin');
-  if (req.method === 'OPTIONS') return new Response('ok', { status: 204, headers: corsHeaders(origin) });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
   if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, origin);
 
   try {
