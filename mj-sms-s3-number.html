@@ -654,7 +654,7 @@ async function init(){
   if(!orderId){ renderError('No order specified.'); return; }
   if(!window.supabase){ renderError('Failed to load Supabase.'); return; }
   sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
+    auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
   });
   const { data: { session } } = await sbClient.auth.getSession();
   if(!session || !session.user){
