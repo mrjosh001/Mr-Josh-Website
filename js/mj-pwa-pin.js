@@ -2,7 +2,6 @@
 const MJ_PIN_DEVICE_KEY = 'mjhub-pin-device-id';
 const MJ_PIN_RESET_KEY = 'mjhub-pin-reset-requested';
 const MJ_PIN_UNLOCK_KEY = 'mjhub-pin-unlocked-device';
-const MJ_PIN_ACTIVITY_KEY = 'mjhub-pin-last-activity';
 
 function isInstalledMjHubApp() {
     // The passcode gate belongs only to the installed MJ HUB PWA.
