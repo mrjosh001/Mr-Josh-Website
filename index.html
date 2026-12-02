@@ -35,6 +35,36 @@
     }
   } catch (e) {}
   var next = '/landing.html' + q + h;
+  // On mobile, returning customers with a saved Supabase session enter the
+  // authenticated app first. dashboard.html runs the passcode gate before
+  // exposing the account experience. New visitors still see the public site.
+  try {
+    var ua = String(navigator.userAgent || '');
+    var mobile = /Android|iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
+    if (mobile) {
+      var authKey = 'sb-atczodlljmlayvldxfmv-auth-token';
+      var saved = localStorage.getItem(authKey);
+      if (!saved) {
+        var legacy = sessionStorage.getItem(authKey);
+        if (legacy) {
+          try {
+            var parsedLegacy = JSON.parse(legacy);
+            if (parsedLegacy && parsedLegacy.access_token && parsedLegacy.refresh_token) {
+              localStorage.setItem(authKey, legacy);
+              saved = legacy;
+            }
+          } catch (e) {}
+        }
+      }
+      if (saved) {
+        try {
+          var session = JSON.parse(saved);
+          if (session && session.refresh_token) next = '/dashboard.html';
+        } catch (e) {}
+      }
+    }
+  } catch (e) {}
   try { window.location.replace(next); } catch (e) { window.location.href = next; }
 })();
 </script>
