@@ -169,7 +169,7 @@ async function getSupabaseClient(){
       catch(_){await loadSupabaseScript('https://unpkg.com/@supabase/supabase-js@2')}
     }
     if(!window.supabase?.createClient)throw new Error('Secure sign-in service did not load. Check your connection and try again.');
-    const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.sessionStorage}});
+    const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage}});
     client.auth.onAuthStateChange((_event,session)=>{token=session?.access_token||''});
     sb=client;return sb;
   })().catch(error=>{sbPromise=null;throw error});
