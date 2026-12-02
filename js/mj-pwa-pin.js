@@ -106,13 +106,13 @@ function mjPinGate(mode, deviceId, lockedUntil) {
             '#mjPinGate .mj-pin-pad{width:min(310px,100%);display:grid;grid-template-columns:repeat(3,1fr);column-gap:16px;row-gap:12px;margin-top:12px}' +
             '#mjPinGate .mj-pin-key{height:62px;border:0;border-radius:18px;background:transparent;color:var(--mj-pin-key);font-size:25px;font-weight:650;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
             '#mjPinGate .mj-pin-key:active{background:var(--mj-pin-soft);transform:scale(.97)}' +
-            '#mjPinGate .mj-pin-key.utility{font-size:13px;font-weight:600;color:var(--mj-pin-muted)}' +
+            '#mjPinGate .mj-pin-key.utility{font-size:13px;font-weight:700;color:var(--mj-pin-key);background:var(--mj-pin-soft);border:1px solid var(--mj-pin-line);min-width:0;opacity:1;visibility:visible}#mjPinGate .mj-pin-key.utility:disabled{opacity:1;color:var(--mj-pin-key)}' +
             '#mjPinGate .mj-pin-bottom{width:100%;display:flex;justify-content:center;padding:16px 0 8px}' +
             '#mjPinGate .mj-pin-forgot{border:0;background:transparent;color:var(--mj-blue);font-size:13px;font-weight:650;padding:12px;cursor:pointer}' +
             '#mjPinGate .mj-pin-foot{font-size:10px;color:#a3aab6;text-align:center;padding-top:4px}' +
             '#mjPinGate .mj-pin-primary{width:100%;height:50px;border:0;border-radius:14px;background:var(--mj-blue);color:#fff;font-weight:700;font-size:15px;margin-top:18px}' +
             '@media(max-height:650px){#mjPinGate .mj-pin-shell{min-height:0;padding-top:8px}#mjPinGate .mj-pin-main{padding:12px 0}#mjPinGate .mj-pin-mark{display:none}#mjPinGate .mj-pin-dots{margin:18px 0 0}#mjPinGate .mj-pin-key{height:48px}}' +
-            '</style><div class="mj-pin-shell"><div class="mj-pin-brand"><img src="/img/IMG_3027.png" alt="MJ HUB logo"><span>MJ HUB</span></div>' +
+            '</style><div class="mj-pin-shell">'
             '<div class="mj-pin-main"><div class="mj-pin-mark"><img src="/img/IMG_3027.png" alt="MJ HUB"></div><h1 id="mjPinTitle">' + title + '</h1><p class="mj-pin-sub" id="mjPinSubtitle">' + subtitle + '</p>' +
             '<div class="mj-pin-dots" id="mjPinDots" aria-label="Passcode entry progress">' + Array.from({length:6},(_,i)=>'<span class="mj-pin-dot" data-index="'+i+'"></span>').join('') + '</div>' +
             '<p id="mjPinMessage" class="mj-pin-message" role="status" aria-live="polite"></p>' +
