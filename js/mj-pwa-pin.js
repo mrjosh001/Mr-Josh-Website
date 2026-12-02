@@ -80,9 +80,9 @@ function mjPinGate(mode, deviceId, lockedUntil) {
         const isVerify = mode === 'verify';
         const isReset = mode === 'reset';
         const isError = mode === 'error';
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;overflow:auto;padding:24px 22px calc(24px + env(safe-area-inset-bottom));background:#fff;color:#111827;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;overflow:auto;padding:24px 22px calc(24px + env(safe-area-inset-bottom));background:var(--mj-pin-page,#fff);color:var(--mj-pin-text,#111827);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;';
         if (isError) {
-            overlay.innerHTML = '<div class="mj-pin-panel"><div class="mj-pin-brand">MJ <span>HUB</span></div><div class="mj-pin-lock">⌑</div><h1>Secure connection required</h1><p>MJ HUB could not verify this device right now. Check your internet connection and try again.</p><button class="mj-pin-primary" id="mjPinRetry" type="button">Try again</button></div>';
+            overlay.innerHTML = '<style>#mjPinGate{--mj-pin-page:#fff;--mj-pin-card:#fff;--mj-pin-text:#111827;--mj-pin-muted:#8992a3;--mj-pin-soft:#eff5ff;--mj-pin-key:#171923;--mj-pin-line:#e8ebf1;--mj-pin-blue:#1769e8}@media(prefers-color-scheme:dark){#mjPinGate{--mj-pin-page:#090d16;--mj-pin-card:#121a29;--mj-pin-text:#f5f7fb;--mj-pin-muted:#9aa8bd;--mj-pin-soft:#172b49;--mj-pin-key:#f5f7fb;--mj-pin-line:#293449;--mj-pin-blue:#65a4ff}}</style><div class="mj-pin-shell"><div class="mj-pin-brand"><img src="/img/IMG_3027.png" alt="MJ HUB logo"><span>MJ HUB</span></div><h1>Secure connection required</h1><p>MJ HUB could not verify this device right now. Check your internet connection and try again.</p><button class="mj-pin-primary" id="mjPinRetry" type="button">Try again</button></div>';
             overlay.querySelector('#mjPinRetry').addEventListener('click', () => {
                 overlay.remove(); window.__mjPinGateOpen = false; resolve('retry');
             });
@@ -91,21 +91,21 @@ function mjPinGate(mode, deviceId, lockedUntil) {
         const title = isVerify ? 'Enter Passcode' : (isReset ? 'Create New Passcode' : 'Secure Your MJ HUB');
         const subtitle = isVerify ? 'Unlock your account to continue' : 'Create a six-digit passcode for quick access';
         overlay.innerHTML = '<style>' +
-            '#mjPinGate{--mj-blue:#1769e8;--mj-ink:#111827;--mj-muted:#8992a3;--mj-line:#e8ebf1;}' +
-            '#mjPinGate *{box-sizing:border-box}#mjPinGate .mj-pin-shell{width:min(390px,100%);min-height:min(760px,calc(100dvh - 32px));display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:22px 12px 12px;background:#fff;}' +
-            '#mjPinGate .mj-pin-brand{font-size:19px;font-weight:850;letter-spacing:-.8px;color:#111827}#mjPinGate .mj-pin-brand span{color:var(--mj-blue)}' +
+            '#mjPinGate{--mj-blue:#1769e8;--mj-ink:#111827;--mj-muted:#8992a3;--mj-line:#e8ebf1;--mj-pin-page:#fff;--mj-pin-card:#fff;--mj-pin-soft:#eff5ff;--mj-pin-key:#171923;}' +\n            '@media(prefers-color-scheme:dark){#mjPinGate{--mj-blue:#65a4ff;--mj-ink:#f5f7fb;--mj-muted:#9aa8bd;--mj-line:#293449;--mj-pin-page:#090d16;--mj-pin-card:#121a29;--mj-pin-soft:#172b49;--mj-pin-key:#f5f7fb;}}' +
+            '#mjPinGate *{box-sizing:border-box}#mjPinGate .mj-pin-shell{width:min(390px,100%);min-height:min(760px,calc(100dvh - 32px));display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:22px 12px 12px;background:var(--mj-pin-card);}' +
+            '#mjPinGate .mj-pin-brand{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:850;letter-spacing:-.5px;color:var(--mj-ink)}#mjPinGate .mj-pin-brand img{width:34px;height:34px;object-fit:contain;border-radius:10px;background:var(--mj-pin-soft);padding:3px}#mjPinGate .mj-pin-brand span{color:var(--mj-ink)}' +
             '#mjPinGate .mj-pin-main{width:100%;display:flex;flex-direction:column;align-items:center;margin:auto 0;padding:34px 0 24px}' +
-            '#mjPinGate .mj-pin-mark{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;background:#eff5ff;color:var(--mj-blue);font-size:25px;margin-bottom:24px}' +
+            '#mjPinGate .mj-pin-mark{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;background:var(--mj-pin-soft);margin-bottom:24px;padding:9px}#mjPinGate .mj-pin-mark img{width:100%;height:100%;object-fit:contain;border-radius:10px}' +
             '#mjPinGate h1{font-size:22px;font-weight:750;letter-spacing:-.55px;margin:0;color:var(--mj-ink);text-align:center}' +
             '#mjPinGate .mj-pin-sub{font-size:13px;color:var(--mj-muted);margin:10px 0 0;text-align:center;line-height:1.5}' +
             '#mjPinGate .mj-pin-dots{display:flex;gap:17px;margin:32px 0 8px;min-height:16px;align-items:center}' +
-            '#mjPinGate .mj-pin-dot{width:12px;height:12px;border-radius:50%;background:#eef0f4;transition:background .15s,transform .15s}' +
+            '#mjPinGate .mj-pin-dot{width:12px;height:12px;border-radius:50%;background:var(--mj-pin-line);transition:background .15s,transform .15s}' +
             '#mjPinGate .mj-pin-dot.filled{background:var(--mj-blue);transform:scale(1.08)}' +
             '#mjPinGate .mj-pin-message{min-height:22px;margin:9px 0 0;font-size:12px;color:#dc2626;text-align:center}' +
             '#mjPinGate .mj-pin-pad{width:min(310px,100%);display:grid;grid-template-columns:repeat(3,1fr);column-gap:16px;row-gap:12px;margin-top:12px}' +
-            '#mjPinGate .mj-pin-key{height:62px;border:0;border-radius:18px;background:transparent;color:#171923;font-size:25px;font-weight:650;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
-            '#mjPinGate .mj-pin-key:active{background:#f1f5fb;transform:scale(.97)}' +
-            '#mjPinGate .mj-pin-key.utility{font-size:13px;font-weight:600;color:#687386}' +
+            '#mjPinGate .mj-pin-key{height:62px;border:0;border-radius:18px;background:transparent;color:var(--mj-pin-key);font-size:25px;font-weight:650;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+            '#mjPinGate .mj-pin-key:active{background:var(--mj-pin-soft);transform:scale(.97)}' +
+            '#mjPinGate .mj-pin-key.utility{font-size:13px;font-weight:600;color:var(--mj-pin-muted)}' +
             '#mjPinGate .mj-pin-bottom{width:100%;display:flex;justify-content:center;padding:16px 0 8px}' +
             '#mjPinGate .mj-pin-forgot{border:0;background:transparent;color:var(--mj-blue);font-size:13px;font-weight:650;padding:12px;cursor:pointer}' +
             '#mjPinGate .mj-pin-foot{font-size:10px;color:#a3aab6;text-align:center;padding-top:4px}' +
@@ -246,8 +246,8 @@ function mjPinBootShield() {
     if (!document.body || document.getElementById('mjPinGate')) return;
     const shield = document.createElement('div');
     shield.id = 'mjPinGate';
-    shield.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(5,8,16,.98);color:#f8fafc;font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;';
-    shield.innerHTML = '<div style="text-align:center;color:#cbd5e1"><div style="font-size:28px;margin-bottom:12px">🔐</div><strong>Securing MJ HUB…</strong><p style="font-size:13px;color:#94a3b8">Checking this device</p></div>';
+    shield.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:22px;background:Canvas;color:CanvasText;font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color-scheme:light dark;';
+    shield.innerHTML = '<div style="text-align:center"><img src="/img/IMG_3027.png" alt="MJ HUB" style="width:52px;height:52px;object-fit:contain;border-radius:14px;margin-bottom:12px"><br><strong>Securing MJ HUB…</strong><p style="font-size:13px;opacity:.7">Checking this device</p></div>';
     document.body.appendChild(shield);
 }
 
