@@ -82,7 +82,7 @@ function mjPinGate(mode, deviceId, lockedUntil) {
         const isError = mode === 'error';
         overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;overflow:auto;padding:24px 22px calc(24px + env(safe-area-inset-bottom));background:var(--mj-pin-page,#fff);color:var(--mj-pin-text,#111827);font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;';
         if (isError) {
-            overlay.innerHTML = '<style>#mjPinGate{--mj-pin-page:#fff;--mj-pin-card:#fff;--mj-pin-text:#111827;--mj-pin-muted:#8992a3;--mj-pin-soft:#eff5ff;--mj-pin-key:#171923;--mj-pin-line:#e8ebf1;--mj-pin-blue:#1769e8}@media(prefers-color-scheme:dark){#mjPinGate{--mj-pin-page:#090d16;--mj-pin-card:#121a29;--mj-pin-text:#f5f7fb;--mj-pin-muted:#9aa8bd;--mj-pin-soft:#172b49;--mj-pin-key:#f5f7fb;--mj-pin-line:#293449;--mj-pin-blue:#65a4ff}}</style><div class="mj-pin-shell"><div class="mj-pin-brand"><img src="/img/IMG_3027.png" alt="MJ HUB logo"><span>MJ HUB</span></div><h1>Secure connection required</h1><p>MJ HUB could not verify this device right now. Check your internet connection and try again.</p><button class="mj-pin-primary" id="mjPinRetry" type="button">Try again</button></div>';
+            overlay.innerHTML = '<style>#mjPinGate{--mj-pin-page:#fff;--mj-pin-card:#fff;--mj-pin-text:#111827;--mj-pin-muted:#8992a3;--mj-pin-soft:#eff5ff;--mj-pin-key:#171923;--mj-pin-line:#e8ebf1;--mj-pin-blue:#1769e8}@media(prefers-color-scheme:dark){#mjPinGate{--mj-pin-page:#090d16;--mj-pin-card:#121a29;--mj-pin-text:#f5f7fb;--mj-pin-muted:#9aa8bd;--mj-pin-soft:#172b49;--mj-pin-key:#f5f7fb;--mj-pin-line:#293449;--mj-pin-blue:#65a4ff}}</style><div class="mj-pin-shell"><h1>Secure connection required</h1><p>MJ HUB could not verify this device right now. Check your internet connection and try again.</p><button class="mj-pin-primary" id="mjPinRetry" type="button">Try again</button></div>';
             overlay.querySelector('#mjPinRetry').addEventListener('click', () => {
                 overlay.remove(); window.__mjPinGateOpen = false; resolve('retry');
             });
@@ -106,13 +106,13 @@ function mjPinGate(mode, deviceId, lockedUntil) {
             '#mjPinGate .mj-pin-pad{width:min(310px,100%);display:grid;grid-template-columns:repeat(3,1fr);column-gap:16px;row-gap:12px;margin-top:12px}' +
             '#mjPinGate .mj-pin-key{height:62px;border:0;border-radius:18px;background:transparent;color:var(--mj-pin-key);font-size:25px;font-weight:650;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
             '#mjPinGate .mj-pin-key:active{background:var(--mj-pin-soft);transform:scale(.97)}' +
-            '#mjPinGate .mj-pin-key.utility{font-size:13px;font-weight:600;color:var(--mj-pin-muted)}' +
+            '#mjPinGate .mj-pin-key.utility{font-size:13px;font-weight:750;color:var(--mj-pin-key);background:var(--mj-pin-soft);border:1px solid var(--mj-pin-line);border-radius:14px;min-height:48px;display:flex;align-items:center;justify-content:center;opacity:1}#mjPinGate .mj-pin-key.utility:active{background:var(--mj-pin-line);transform:scale(.96)}#mjPinGate .mj-pin-key.utility:disabled{opacity:.55}' +
             '#mjPinGate .mj-pin-bottom{width:100%;display:flex;justify-content:center;padding:16px 0 8px}' +
             '#mjPinGate .mj-pin-forgot{border:0;background:transparent;color:var(--mj-blue);font-size:13px;font-weight:650;padding:12px;cursor:pointer}' +
             '#mjPinGate .mj-pin-foot{font-size:10px;color:#a3aab6;text-align:center;padding-top:4px}' +
             '#mjPinGate .mj-pin-primary{width:100%;height:50px;border:0;border-radius:14px;background:var(--mj-blue);color:#fff;font-weight:700;font-size:15px;margin-top:18px}' +
             '@media(max-height:650px){#mjPinGate .mj-pin-shell{min-height:0;padding-top:8px}#mjPinGate .mj-pin-main{padding:12px 0}#mjPinGate .mj-pin-mark{display:none}#mjPinGate .mj-pin-dots{margin:18px 0 0}#mjPinGate .mj-pin-key{height:48px}}' +
-            '</style><div class="mj-pin-shell"><div class="mj-pin-brand"><img src="/img/IMG_3027.png" alt="MJ HUB logo"><span>MJ HUB</span></div>' +
+            '</style><div class="mj-pin-shell">' +
             '<div class="mj-pin-main"><div class="mj-pin-mark"><img src="/img/IMG_3027.png" alt="MJ HUB"></div><h1 id="mjPinTitle">' + title + '</h1><p class="mj-pin-sub" id="mjPinSubtitle">' + subtitle + '</p>' +
             '<div class="mj-pin-dots" id="mjPinDots" aria-label="Passcode entry progress">' + Array.from({length:6},(_,i)=>'<span class="mj-pin-dot" data-index="'+i+'"></span>').join('') + '</div>' +
             '<p id="mjPinMessage" class="mj-pin-message" role="status" aria-live="polite"></p>' +
