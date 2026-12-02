@@ -6,13 +6,16 @@ const MJ_PIN_UNLOCK_KEY = 'mjhub-pin-unlocked-device';
 const MJ_PIN_ACTIVITY_KEY = 'mjhub-pin-last-activity';
 
 function isInstalledMjHubApp() {
-    // Passcode protection applies to the MJ HUB mobile experience on Android
-    // and iPhone/iPad, whether installed as a PWA or opened in the browser.
+    // The passcode gate belongs only to the installed MJ HUB PWA.
+    // A phone or tablet opening the ordinary website in Safari/Chrome
+    // must never be treated as the installed app.
     try {
-        const ua = String(window.navigator.userAgent || '');
-        const mobileDevice = /Android|iPhone|iPad|iPod/i.test(ua) ||
-            (window.navigator.platform === 'MacIntel' && Number(window.navigator.maxTouchPoints || 0) > 1);
-        return mobileDevice;
+        const standalone = window.matchMedia &&
+            (window.matchMedia('(display-mode: standalone)').matches ||
+             window.matchMedia('(display-mode: minimal-ui)').matches ||
+             window.matchMedia('(display-mode: fullscreen)').matches);
+        const iosStandalone = window.navigator && window.navigator.standalone === true;
+        return Boolean(standalone || iosStandalone);
     } catch (e) { return false; }
 }
 
