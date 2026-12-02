@@ -562,7 +562,7 @@ async function initSession(){
     // boot flow and make the active session appear missing during checkout.
     if(!sbClient){
       sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
+        auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
       });
     }
     const { data: { session }, error } = await sbClient.auth.getSession();
@@ -695,7 +695,7 @@ async function loadServiceCatalog(opts){
     if(!sbClient){
       if(!window.supabase) throw new Error('Supabase not loaded. refresh the page');
       sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
+        auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
       });
     }
 
@@ -1624,7 +1624,7 @@ document.getElementById('psBuyBtn').addEventListener('click', async function(){
     if(!window.supabase) throw new Error('Supabase not loaded');
     if(!sbClient){
       sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage }
+        auth: { persistSession: true, autoRefreshToken: true, storage: ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true) ? window.localStorage : window.sessionStorage }
       });
     }
   } catch(e){ console.warn(e); }
