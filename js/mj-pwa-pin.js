@@ -91,7 +91,8 @@ function mjPinGate(mode, deviceId, lockedUntil) {
         const title = isVerify ? 'Enter Passcode' : (isReset ? 'Create New Passcode' : 'Secure Your MJ HUB');
         const subtitle = isVerify ? 'Unlock your account to continue' : 'Create a six-digit passcode for quick access';
         overlay.innerHTML = '<style>' +
-            '#mjPinGate{--mj-blue:#1769e8;--mj-ink:#111827;--mj-muted:#8992a3;--mj-line:#e8ebf1;--mj-pin-page:#fff;--mj-pin-card:#fff;--mj-pin-soft:#eff5ff;--mj-pin-key:#171923;}' +\n            '@media(prefers-color-scheme:dark){#mjPinGate{--mj-blue:#65a4ff;--mj-ink:#f5f7fb;--mj-muted:#9aa8bd;--mj-line:#293449;--mj-pin-page:#090d16;--mj-pin-card:#121a29;--mj-pin-soft:#172b49;--mj-pin-key:#f5f7fb;}}' +
+            '#mjPinGate{--mj-blue:#1769e8;--mj-ink:#111827;--mj-muted:#8992a3;--mj-line:#e8ebf1;--mj-pin-page:#fff;--mj-pin-card:#fff;--mj-pin-soft:#eff5ff;--mj-pin-key:#171923;}' +
+            '@media(prefers-color-scheme:dark){#mjPinGate{--mj-blue:#65a4ff;--mj-ink:#f5f7fb;--mj-muted:#9aa8bd;--mj-line:#293449;--mj-pin-page:#090d16;--mj-pin-card:#121a29;--mj-pin-soft:#172b49;--mj-pin-key:#f5f7fb;}}' +
             '#mjPinGate *{box-sizing:border-box}#mjPinGate .mj-pin-shell{width:min(390px,100%);min-height:min(760px,calc(100dvh - 32px));display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:22px 12px 12px;background:var(--mj-pin-card);}' +
             '#mjPinGate .mj-pin-brand{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:850;letter-spacing:-.5px;color:var(--mj-ink)}#mjPinGate .mj-pin-brand img{width:34px;height:34px;object-fit:contain;border-radius:10px;background:var(--mj-pin-soft);padding:3px}#mjPinGate .mj-pin-brand span{color:var(--mj-ink)}' +
             '#mjPinGate .mj-pin-main{width:100%;display:flex;flex-direction:column;align-items:center;margin:auto 0;padding:34px 0 24px}' +
@@ -111,8 +112,8 @@ function mjPinGate(mode, deviceId, lockedUntil) {
             '#mjPinGate .mj-pin-foot{font-size:10px;color:#a3aab6;text-align:center;padding-top:4px}' +
             '#mjPinGate .mj-pin-primary{width:100%;height:50px;border:0;border-radius:14px;background:var(--mj-blue);color:#fff;font-weight:700;font-size:15px;margin-top:18px}' +
             '@media(max-height:650px){#mjPinGate .mj-pin-shell{min-height:0;padding-top:8px}#mjPinGate .mj-pin-main{padding:12px 0}#mjPinGate .mj-pin-mark{display:none}#mjPinGate .mj-pin-dots{margin:18px 0 0}#mjPinGate .mj-pin-key{height:48px}}' +
-            '</style><div class="mj-pin-shell"><div class="mj-pin-brand">MJ <span>HUB</span></div>' +
-            '<div class="mj-pin-main"><div class="mj-pin-mark">⌑</div><h1 id="mjPinTitle">' + title + '</h1><p class="mj-pin-sub" id="mjPinSubtitle">' + subtitle + '</p>' +
+            '</style><div class="mj-pin-shell"><div class="mj-pin-brand"><img src="/img/IMG_3027.png" alt="MJ HUB logo"><span>MJ HUB</span></div>' +
+            '<div class="mj-pin-main"><div class="mj-pin-mark"><img src="/img/IMG_3027.png" alt="MJ HUB"></div><h1 id="mjPinTitle">' + title + '</h1><p class="mj-pin-sub" id="mjPinSubtitle">' + subtitle + '</p>' +
             '<div class="mj-pin-dots" id="mjPinDots" aria-label="Passcode entry progress">' + Array.from({length:6},(_,i)=>'<span class="mj-pin-dot" data-index="'+i+'"></span>').join('') + '</div>' +
             '<p id="mjPinMessage" class="mj-pin-message" role="status" aria-live="polite"></p>' +
             '<div class="mj-pin-pad" id="mjPinPad">' +
