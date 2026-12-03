@@ -38,6 +38,7 @@ function mjPinDeviceId() {
 
 function mjPinClient() {
     if (typeof supabaseClient !== 'undefined' && supabaseClient) return supabaseClient;
+    if (window.supabaseClient && window.supabaseClient.auth) return window.supabaseClient;
     if (window.__mjPinClient) return window.__mjPinClient;
     if (!window.supabase) throw new Error('Supabase client is not available.');
     // Customer pages that do not expose their page client globally share the
