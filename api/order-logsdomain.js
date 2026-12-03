@@ -421,6 +421,18 @@ async function handleAccszoneSync(req, res) {
 }
 
 
+function isBulkmailManualDelivery(items, status) {
+  const state = String(status || '').toLowerCase();
+  const text = (Array.isArray(items) ? items : []).map((item) => {
+    if (typeof item === 'string') return item;
+    if (item && typeof item.data === 'string') return item.data;
+    if (item && typeof item.details === 'string') return item.details;
+    return '';
+  }).join(' ');
+  return /manual|send.{0,30}admin|outside delivery hours|preparing your order|issuing your|delivery hours/i.test(text) ||
+    /manual|pending_review|awaiting_delivery/.test(state);
+}
+
 async function handleBulkmailProductOrder(req, res, body) {
   let userAuth;
   try { userAuth = await requireUser(req); }
@@ -592,13 +604,17 @@ async function handleBulkmailProductOrder(req, res, body) {
       return '';
     }).filter(Boolean);
     const credentials = lines.join('\n\n');
-    const completed = /complete|success|delivered/.test(status) && lines.length >= quantity;
+    const manualDelivery = isBulkmailManualDelivery(items, status);
+    const completed = !manualDelivery && /complete|success|delivered/.test(status) && lines.length >= quantity;
     const finalStatus = completed ? 'completed' : 'pending_review';
     const receiptText = completed ? credentials :
-      (credentials ? credentials + '\n\n' : '') + 'BulkMail order is accepted and delivery is being confirmed. Do not purchase again. Reference: ' + orderRef;
+      'Your order has been accepted. The supplier is preparing manual delivery. You will receive a notification when it is ready. No further payment is required. Do not purchase again.';
 
+    // Never place supplier instructions, supplier references, or raw supplier payloads
+    // in customer-readable credential fields while manual delivery is pending.
     const { error: orderUpdateError } = await supabase.from('orders').update({
-      status: finalStatus, login_credentials: receiptText, login_credentials_raw: credentials || JSON.stringify(supplierOrder),
+      status: finalStatus, login_credentials: receiptText,
+      login_credentials_raw: completed ? credentials : null,
       supplier_ref: supplierOrderId || orderRef
     }).eq('order_id', orderRef).eq('user_id', userId);
     if (orderUpdateError) {
@@ -609,7 +625,7 @@ async function handleBulkmailProductOrder(req, res, body) {
       user_id: userId, customer_id: customerId, type: 'log', category: product.name,
       title: product.name, subtitle: 'Qty: ' + quantity + ' · BulkMail',
       amount: '₦' + total.toLocaleString('en-NG'), amount_ngn: total, status: completed ? 'completed' : 'pending',
-      product_details: credentials || null, external_reference: orderRef, supplier_order: supplierOrder
+      product_details: completed ? credentials : null, external_reference: orderRef, supplier_order: supplierOrder
     });
 
     if (completed) {
@@ -637,7 +653,7 @@ async function handleBulkmailProductOrder(req, res, body) {
     }); } catch (_) {}
     return res.status(202).json({ success: true, pending: true, delivery_pending_review: true,
       message: 'BulkMail accepted your purchase. Delivery is being confirmed. Do not purchase again.',
-      order_id: orderRef, supplier_order_id: supplierOrderId, total_amount: total });
+      order_id: orderRef, total_amount: total });
   } catch (error) {
     console.error('[bulkmail purchase]', error);
     if (debited && !supplierAccepted) {

@@ -332,21 +332,22 @@ async function handleUpdateProfile(req, res, user) {
 
 function normalizeCustomerOrderCredentialDisplay(rows) {
   if (!Array.isArray(rows)) return [];
-  const repairedOrderIds = new Set([
-    'MJ-1796061938994-qcekv7a',
-    'MJ-LD-a3176ad2-1796058857535'
-  ]);
   return rows.map((row) => {
-    if (!row || !repairedOrderIds.has(String(row.order_id || ''))) return row;
-    const raw = String(row.login_credentials_raw || '').trim();
-    if (!raw) return row;
-    try {
-      const formatted = formatCredentials(raw, row.description || row.product_name || '');
-      return formatted ? { ...row, login_credentials: formatted } : row;
-    } catch (error) {
-      console.error('[order my_orders] targeted credential display repair failed', row.order_id, error?.message || error);
-      return row;
+    if (!row) return row;
+    const safe = { ...row };
+    // Supplier payloads and supplier-side IDs are admin-only data.
+    delete safe.login_credentials_raw;
+    delete safe.supplier_ref;
+    delete safe.wallet_debit_id;
+    const source = String(safe.product_code || '').toLowerCase();
+    const status = String(safe.status || '').toLowerCase();
+    const raw = String(row.login_credentials_raw || row.login_credentials || '');
+    if ((source.startsWith('bm_') || /bulkmail/i.test(String(safe.product_name || ''))) &&
+        (status === 'pending_review' || status === 'pending' || status === 'processing') &&
+        /send.{0,30}admin|manual|outside delivery hours|preparing your order|issuing your/i.test(raw)) {
+      safe.login_credentials = 'Your order has been accepted. The supplier is preparing manual delivery. You will receive a notification when it is ready. No further payment is required. Do not purchase again.';
     }
+    return safe;
   });
 }
 
