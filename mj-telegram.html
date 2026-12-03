@@ -28,7 +28,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
 .hero h2{margin:0 0 8px;font-size:20px;line-height:1.25}
 .hero p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.45}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:14px}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--card2);padding:6px;border-radius:14px;margin-bottom:16px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:var(--card2);padding:6px;border-radius:14px;margin-bottom:16px}
 .tab{border:0;background:transparent;color:var(--muted);padding:12px 8px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
 .tab.on{background:var(--blue);color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.35)}
 .lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
@@ -83,13 +83,20 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     <div class="tabs" role="tablist">
       <button type="button" class="tab on" data-k="premium"><i class="fa-solid fa-certificate"></i> Premium</button>
       <button type="button" class="tab" data-k="stars"><i class="fa-solid fa-star"></i> Stars</button>
+      <button type="button" class="tab" data-k="services"><i class="fa-solid fa-layer-group"></i> All services</button>
     </div>
 
     <p class="lbl" id="packLabel">Subscription duration</p>
     <div class="pills" id="packPills"><div class="empty">Loading packages…</div></div>
+    <div id="genericControls" hidden>
+      <div class="field"><label for="tgCategory">Service category</label><select class="input" id="tgCategory"></select></div>
+      <div class="field"><label for="tgService">Available service</label><select class="input" id="tgService"></select></div>
+      <div class="field"><label for="tgQuantity">Quantity</label><input class="input" id="tgQuantity" type="number" min="1" step="1" value="1"/></div>
+      <p id="tgRate" style="margin:0 0 12px;color:var(--muted);font-size:12px"></p>
+    </div>
 
     <div class="field">
-      <label for="username">Telegram username or profile link</label>
+      <label for="username" id="targetLabel">Telegram username or profile link</label>
       <input class="input" id="username" placeholder="@username or https://t.me/username" autocomplete="off" inputmode="text"/>
     </div>
 
@@ -154,7 +161,8 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
   });
 
   let kind = 'premium';
-  let catalog = { premium: [], stars: [] };
+  let catalog = { premium: [], stars: [], services: [] };
+  let genericSelected = null;
   let selected = null;
   let starsQty = 50;
   let busy = false;
