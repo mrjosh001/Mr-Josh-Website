@@ -299,7 +299,9 @@ async function handleBulkmailSync(req, res) {
         if (!previousDisplayDescription || previousDisplayDescription === previousDescription) {
           patch.display_description = description;
         }
-        if (isTikTok) {
+        if (madeToOrder) {
+          patch.is_available = existing.admin_hidden !== true;
+        } else if (isTikTok) {
           patch.category = BM_TIKTOK_CATEGORY;
           patch.price = sell;
           patch.is_available = stockQty > 0 && existing.admin_hidden !== true;
@@ -318,8 +320,8 @@ async function handleBulkmailSync(req, res) {
       } else {
         const { error } = await supabase.from('products').insert({
           product_key: productKey, name: name, price: sell, supplier_price: usd, stock_quantity: stockQty,
-          is_available: isTikTok ? stockQty > 0 : (mailProduct ? stockQty > 0 : (BM_STOCK_VISIBILITY_KEYS.has(productKey) && stockQty > 0)),
-          admin_hidden: isTikTok ? stockQty <= 0 : (mailProduct ? stockQty <= 0 : !BM_STOCK_VISIBILITY_KEYS.has(productKey)),
+          is_available: madeToOrder || (isTikTok ? stockQty > 0 : (mailProduct ? stockQty > 0 : (BM_STOCK_VISIBILITY_KEYS.has(productKey) && stockQty > 0))),
+          admin_hidden: madeToOrder ? false : (isTikTok ? stockQty <= 0 : (mailProduct ? stockQty <= 0 : !BM_STOCK_VISIBILITY_KEYS.has(productKey))),
           category: isTikTok ? BM_TIKTOK_CATEGORY : (mailProduct ? 'MAILS' : 'BulkMail'), source: 'bulkmail',
           description: description, display_description: description, updated_at: now
         });
