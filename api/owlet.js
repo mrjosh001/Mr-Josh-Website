@@ -1470,10 +1470,21 @@ async function handleMyOrders(req, res) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  const { data, error, count } = await supabase
+  // Telegram history only needs a small, source-scoped result set. Avoid an
+  // exact count and a full-row fetch here: the general order table can be large,
+  // and this page does not need supplier/refund internals to render its cards.
+  const telegramOnly = normalizePanelSource(req.query?.source || '') === TELEGRAM_SOURCE;
+  let ordersQuery = supabase
     .from('booster_orders')
-    .select('*', { count: 'exact' })
-    .eq('user_id', userGate.user.id)
+    .select(
+      telegramOnly
+        ? 'id,service_id,service_name,quantity,price_ngn,status,link,created_at,source,supplier_order_id'
+        : '*',
+      telegramOnly ? undefined : { count: 'exact' }
+    )
+    .eq('user_id', userGate.user.id);
+  if (telegramOnly) ordersQuery = ordersQuery.eq('source', TELEGRAM_SOURCE);
+  const { data, error, count } = await ordersQuery
     .order('created_at', { ascending: false })
     .range(from, to);
 
@@ -1648,6 +1659,11 @@ async function handleMyOrders(req, res) {
   // only shows buttons when the provider actually supports them.
   const rows = data || [];
   try {
+    // Telegram history has no cancel/refill controls; skip the extra catalog
+    // lookup that is only used by the general booster orders interface.
+    if (telegramOnly) {
+      // No service capability lookup is required for Premium & Stars cards.
+    } else {
     const pairs = [];
     const seen = new Set();
     for (const o of rows) {
@@ -1699,6 +1715,7 @@ async function handleMyOrders(req, res) {
       o.service_refill = !!flags.refill;
       o.refill_allowed = !!flags.refill && /completed|success|done/i.test(st)
         && !/partial|cancel|fail|error/i.test(st);
+    }
     }
   } catch (e) {
     console.warn('[owlet my_orders] cancel/refill flags', e.message || e);
