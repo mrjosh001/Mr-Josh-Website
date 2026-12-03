@@ -416,12 +416,11 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     if (busy || !selected) return;
     const err = document.getElementById('err');
     err.textContent = '';
-    const link = normalizeTelegramLink(document.getElementById('username').value);
-    if (!link) {
-      err.textContent = 'Enter a valid Telegram username (e.g. @username)';
-      return;
-    }
-    const qty = kind === 'premium' ? 1 : starsQty;
+    const rawTarget=document.getElementById('username').value.trim();
+    const link=kind==='services'?rawTarget:normalizeTelegramLink(rawTarget);
+    if(!link){err.textContent=kind==='services'?'Enter the Telegram target link for this service.':'Enter a valid Telegram username (e.g. @username)';return;}
+    const qty=kind==='premium'?1:kind==='stars'?starsQty:Math.max(1,Number(document.getElementById('tgQuantity').value)||0);
+    if(kind==='services'&&(!genericSelected||qty<Number(genericSelected.min_quantity)||qty>Number(genericSelected.max_quantity))){err.textContent='Quantity must be between '+Number(genericSelected?.min_quantity||1).toLocaleString()+' and '+Number(genericSelected?.max_quantity||1).toLocaleString();return;}
     busy = true;
     const btn = document.getElementById('btnBuy');
     btn.disabled = true; btn.textContent = 'Processing…';
@@ -433,7 +432,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
         headers: h,
         body: JSON.stringify({
           source: 'smmkings',
-          service_id: selected.service_id,
+          service_id: kind==='services'?genericSelected.service_id:selected.service_id,
           link: link,
           quantity: qty
         })
@@ -459,6 +458,19 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     }
   };
 
+  let refreshing=false,touchStartY=0,pullDistance=0;
+  const hint=document.createElement('div');
+  hint.textContent='↓ Pull down to refresh';
+  hint.style.cssText='position:fixed;top:62px;left:50%;transform:translate(-50%,-60px);z-index:8;padding:9px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--muted);font-size:12px;font-weight:700;transition:transform .15s;pointer-events:none';
+  document.body.appendChild(hint);
+  async function refreshShop(){
+    if(refreshing)return;refreshing=true;hint.textContent='↻ Refreshing Telegram services…';hint.style.transform='translate(-50%,8px)';
+    try{await Promise.all([loadShop(),loadRecent()]);}
+    finally{refreshing=false;hint.textContent='↓ Pull down to refresh';hint.style.transform='translate(-50%,-60px)';}
+  }
+  document.addEventListener('touchstart',e=>{touchStartY=window.scrollY<=0&&e.touches.length===1?e.touches[0].clientY:0;},{passive:true});
+  document.addEventListener('touchmove',e=>{if(!touchStartY||refreshing||window.scrollY>0||e.touches.length!==1)return;pullDistance=Math.max(0,e.touches[0].clientY-touchStartY);if(pullDistance>12)hint.style.transform='translate(-50%,'+Math.min(8,pullDistance*.18-12)+'px)';},{passive:true});
+  document.addEventListener('touchend',()=>{if(touchStartY&&pullDistance>=75)refreshShop();else hint.style.transform='translate(-50%,-60px)';touchStartY=0;pullDistance=0;},{passive:true});
   loadShop();
   loadRecent();
 })();
