@@ -213,8 +213,7 @@ function sellPriceNgnFromRate(rate, markupPercent, serviceId) {
 function telegramSellNgn(rate, kind) {
   const usd = Number(rate) || 0;
   if (usd <= 0) return 0;
-  const costUsd = kind === 'stars' ? usd : usd;
-  const base = costUsd * USD_TO_NGN + COST_BUFFER_NGN;
+  const base = usd * USD_TO_NGN + COST_BUFFER_NGN;
   return Math.ceil(base * (1 + getMarkupPercent() / 100));
 }
 
