@@ -309,7 +309,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
   }
 
   async function loadShop(){
-    const groups = { premium: [], stars: [] };
+    const groups = { premium: [], stars: [], services: [] };
     try {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) return;
@@ -323,7 +323,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
           const res = await fetch('/api/owlet?action=telegram_shop', { headers: h });
           const data = await res.json().catch(()=>({}));
           if (res.ok && data.success && data.data) {
-            for (const key of ['premium','stars']) {
+            for (const key of ['premium','stars','services']) {
               for (const row of (data.data[key] || [])) {
                 if (row && row.service_id != null) groups[key].push(row);
               }
@@ -365,6 +365,9 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
           }
           if (key && item && !groups[key].some(r => String(r.service_id) === item.service_id)) {
             groups[key].push(item);
+          } else if (!key && /telegram/i.test(cat)) {
+            const generic={service_id:String(s.service_id),name:String(s.name||'Telegram service'),category:cat,min_quantity:Math.max(1,Number(s.min_quantity)||1),max_quantity:Math.max(1,Number(s.max_quantity)||1000000),price_ngn:price,pricing:'per_1k',kind:'service'};
+            if(!groups.services.some(r=>r.service_id===generic.service_id))groups.services.push(generic);
           }
         }
       }
@@ -375,11 +378,11 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
         String(a.service_id).localeCompare(String(b.service_id))
       );
       groups.stars.sort((a,b) => a.price_ngn - b.price_ngn);
+      groups.services.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
       catalog = groups;
       paintPills();
     } catch(e) {
-      document.getElementById('packPills').innerHTML =
-        '<div class="empty">'+(e.message||e)+'</div>';
+      document.getElementById('packPills').textContent='Could not load Telegram services. Pull down to refresh or try again.';
     }
   }
 
