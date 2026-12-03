@@ -203,3 +203,6 @@ revoke all on function public.mj_credit_wallet_deposit(uuid,numeric,numeric,text
 revoke all on function public.mj_credit_referral_commission(uuid,numeric,text) from public, anon, authenticated;
 grant execute on function public.mj_credit_wallet_deposit(uuid,numeric,numeric,text,text,text,text,text) to service_role;
 grant execute on function public.mj_credit_referral_commission(uuid,numeric,text) to service_role;
+
+-- Make the new RPC signatures visible to PostgREST immediately after migration.
+notify pgrst, 'reload schema';
