@@ -649,7 +649,7 @@ async function handleList(req, res) {
       query = query.not('category', 'ilike', '%telegram premium to any%')
         .not('category', 'ilike', '%telegram stars to any%');
     } else {
-      query = query.in('category', ['Buy Telegram Premium to any @user', 'Buy Telegram Stars to any @user']);
+      query = query.or('category.ilike.%telegram premium to any%,category.ilike.%telegram stars to any%');
     }
   }
 
