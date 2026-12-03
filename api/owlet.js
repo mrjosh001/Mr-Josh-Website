@@ -481,11 +481,11 @@ async function handleSync(req, res) {
       const manual = !!(prev && prev.price_source === 'manual');
       let listed;
       if (tgKind) {
-        // Admin-entered Telegram prices are authoritative. Recalculate only system prices
-        // so previously miscalculated Premium rows are corrected on the next Telegram sync.
-        listed = manual
-          ? Math.ceil(Number(prev.price_ngn) || 0)
-          : telegramSellNgn(rateRaw, tgKind);
+        // Any existing positive Telegram retail price is authoritative. Admin edits
+        // in older dashboard flows did not always set price_source='manual', so do not
+        // overwrite an existing price based only on that metadata flag.
+        const prevPrice = prev ? Math.ceil(Number(prev.price_ngn) || 0) : 0;
+        listed = prevPrice > 0 ? prevPrice : telegramSellNgn(rateRaw, tgKind);
       } else {
         const defaultNgn = sellPriceNgnFromRate(rateRaw, null, serviceId);
         // Manual admin prices kept, but never below site minimum ₦200
