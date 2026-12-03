@@ -1,1 +1,1 @@
-LOAD_FROM_/tmp/owlet_final.js
+import { createClient } from '@supabase/supabase-js';
