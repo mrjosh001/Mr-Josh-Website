@@ -258,6 +258,18 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     document.getElementById('btnBuy').disabled = false;
   }
 
+  function setKind(nextKind){
+    if(nextKind!=='premium' && nextKind!=='stars') return;
+    kind=nextKind;
+    document.querySelectorAll('.tab').forEach(t=>{
+      const active=t.getAttribute('data-k')===kind;
+      t.classList.toggle('on',active);
+      t.setAttribute('aria-selected',active?'true':'false');
+    });
+    selected=null;
+    paintPills();
+  }
+
   document.querySelectorAll('.tab').forEach(t => { t.onclick = () => setKind(t.getAttribute('data-k')); });
 
   // Always produce https://t.me/username, whatever the user typed:
