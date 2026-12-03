@@ -478,11 +478,11 @@ async function handleSync(req, res) {
       const tgKind = IS_TG_SYNC ? telegramKind(s) : null;
 
       const prev = map.get(serviceId);
-      const manual = !!(prev && prev.price_source === 'manual');
+      const manual = prev && prev.price_source === 'manual';
       let listed;
       if (tgKind) {
-        // Any existing positive Telegram retail price is authoritative. Admin edits
-        // in older dashboard flows did not always set price_source='manual', so do not
+        // Any existing positive Telegram retail price is authoritative. Older admin
+        // price-edit flows did not always set price_source='manual', so do not
         // overwrite an existing price based only on that metadata flag.
         const prevPrice = prev ? Math.ceil(Number(prev.price_ngn) || 0) : 0;
         listed = prevPrice > 0 ? prevPrice : telegramSellNgn(rateRaw, tgKind);
