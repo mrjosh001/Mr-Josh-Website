@@ -672,6 +672,7 @@ async function creditUser(userId, amountNgn, reference, provider = 'pocketfi') {
     .from('transactions')
     .select('id, user_id, status, currency, subtitle, type')
     .eq('external_reference', ref)
+    .eq('type', 'deposit')
     .maybeSingle();
   if (txReadError) throw new Error('Deposit reference lookup failed: ' + txReadError.message);
   existing = tx;
