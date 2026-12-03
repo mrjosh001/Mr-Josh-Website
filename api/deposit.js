@@ -479,7 +479,7 @@ async function payReferralCommission(refereeUserId, depositAmountNgn, depositRef
 async function tryPayReferral(userId, amountNgn, reference) {
   try {
     const r = await payReferralCommission(userId, amountNgn, reference);
-    if (r?.paid) console.log('[referral] paid', r.commission, 'to', r.referrer_id);
+    if (r?.paid) console.log('[referral] paid', r.commission_ngn, 'to', r.referrer_id);
   } catch (e) {
     console.warn('[referral] commission skip', e?.message || e);
   }
