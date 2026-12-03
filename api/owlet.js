@@ -205,16 +205,15 @@ function sellPriceNgnFromRate(rate, markupPercent, serviceId) {
 }
 
 /**
- * Telegram sell price (₦) from the supplier rate (USD per 1000, Perfect Panel standard).
- *   premium: price for ONE subscription  = rate / 1000
- *   stars:   price per 1000 stars        = rate
- * Same conversion + buffer + markup as boosters.
+ * Telegram supplier rates use different units:
+ *   premium: USD for ONE subscription (3/6/12 months)
+ *   stars:   USD per 1,000 Stars
+ * Do not divide Premium rates by 1,000.
  */
 function telegramSellNgn(rate, kind) {
   const usd = Number(rate) || 0;
   if (usd <= 0) return 0;
-  const costUsd = kind === 'premium' ? usd / 1000 : usd;
-  const base = costUsd * USD_TO_NGN + COST_BUFFER_NGN;
+  const base = usd * USD_TO_NGN + COST_BUFFER_NGN;
   return Math.ceil(base * (1 + getMarkupPercent() / 100));
 }
 
@@ -482,7 +481,9 @@ async function handleSync(req, res) {
       const manual = prev && prev.price_source === 'manual';
       let listed;
       if (tgKind) {
-        // Telegram: never change the price users already see; only price brand-new services
+        // Any existing positive Telegram retail price is authoritative. Older admin
+        // price-edit flows did not always set price_source='manual', so do not
+        // overwrite an existing price based only on that metadata flag.
         const prevPrice = prev ? Math.ceil(Number(prev.price_ngn) || 0) : 0;
         listed = prevPrice > 0 ? prevPrice : telegramSellNgn(rateRaw, tgKind);
       } else {
