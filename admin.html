@@ -872,6 +872,122 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
   color: #1d4ed8 !important;
 }
 
+
+/* eSIM pricing console: responsive, single-source-of-truth controls */
+#tab-esim-plans .panel { padding:20px; }
+#tab-esim-plans .esim-pricing-hero{display:flex;align-items:center;gap:16px;padding:22px;border:1px solid rgba(96,165,250,.25);border-radius:18px;background:linear-gradient(120deg,rgba(37,99,235,.16),rgba(99,102,241,.07) 55%,var(--card));}
+#tab-esim-plans .esim-pricing-icon{width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:15px;background:rgba(59,130,246,.18);color:#93c5fd;font-size:20px;}
+#tab-esim-plans .esim-pricing-copy{min-width:0;flex:1;}
+#tab-esim-plans .esim-eyebrow{display:block;font-size:10px;font-weight:800;letter-spacing:.12em;color:#60a5fa;margin-bottom:5px;}
+#tab-esim-plans .esim-pricing-copy h3,#tab-esim-plans .esim-section-heading h3{font-size:17px;font-weight:800;letter-spacing:-.02em;color:var(--text);}
+#tab-esim-plans .esim-pricing-copy p,#tab-esim-plans .esim-section-heading p{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.55;}
+#tab-esim-plans .esim-price-count{padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:rgba(0,0,0,.12);text-align:center;flex:none;}
+#tab-esim-plans .esim-price-count strong{display:block;font-size:22px;line-height:1.1;}
+#tab-esim-plans .esim-price-count span{font-size:10px;color:var(--muted);}
+#tab-esim-plans .esim-settings-card{margin-top:14px;padding:20px;background:var(--card);border:1px solid var(--border);border-radius:17px;box-shadow:var(--shadow);}
+#tab-esim-plans .esim-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:15px;}
+#tab-esim-plans .esim-source-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:999px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);color:#4ade80;font-size:10px;font-weight:800;}
+#tab-esim-plans .esim-catalog-list{display:grid;gap:9px;}
+#tab-esim-plans .esim-catalog-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(170px,220px) minmax(180px,220px);align-items:center;gap:14px;padding:13px;border:1px solid var(--border);border-radius:13px;background:var(--bg-elevated);}
+#tab-esim-plans .esim-catalog-info{display:flex;align-items:center;gap:11px;min-width:0;}
+#tab-esim-plans .esim-plan-mark{width:36px;height:36px;display:grid;place-items:center;flex:none;border-radius:11px;background:var(--primary-soft);color:#93c5fd;}
+#tab-esim-plans .esim-catalog-info strong,#tab-esim-plans .esim-network-plan-title strong{display:block;font-size:13px;color:var(--text);}
+#tab-esim-plans .esim-catalog-info small,#tab-esim-plans .esim-toggle small,#tab-esim-plans .esim-network-plan-title small{display:block;font-size:10px;color:var(--muted);margin-top:3px;line-height:1.4;}
+#tab-esim-plans .esim-price-field>span,#tab-esim-plans .esim-cost-field>span{display:block;font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;}
+#tab-esim-plans .esim-price-field>div,#tab-esim-plans .esim-cost-field>div{display:flex;align-items:center;gap:7px;padding:0 10px;border:1px solid var(--border);border-radius:10px;background:var(--input-bg,#09090b);}
+#tab-esim-plans .esim-price-field b,#tab-esim-plans .esim-cost-field b{font-size:12px;color:#4ade80;}
+#tab-esim-plans .esim-price-field input,#tab-esim-plans .esim-cost-field input{width:100%;min-width:0;padding:9px 0;border:0;outline:0;background:transparent;color:var(--text);font:700 13px 'Plus Jakarta Sans',sans-serif;}
+#tab-esim-plans .esim-toggle{display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;}
+#tab-esim-plans .esim-toggle input{position:absolute;opacity:0;width:1px;height:1px;}
+#tab-esim-plans .esim-toggle-ui{width:36px;height:21px;flex:none;border-radius:999px;background:#52525b;position:relative;transition:background .18s;}
+#tab-esim-plans .esim-toggle-ui:after{content:'';position:absolute;width:15px;height:15px;left:3px;top:3px;border-radius:50%;background:#fff;transition:transform .18s;}
+#tab-esim-plans .esim-toggle input:checked+.esim-toggle-ui{background:#16a34a;}
+#tab-esim-plans .esim-toggle input:checked+.esim-toggle-ui:after{transform:translateX(15px);}
+#tab-esim-plans .esim-toggle input:focus-visible+.esim-toggle-ui{outline:2px solid var(--primary);outline-offset:3px;}
+#tab-esim-plans .esim-toggle b{display:block;font-size:11px;color:var(--text);}
+#tab-esim-plans .esim-global-note{display:flex;gap:9px;align-items:flex-start;margin-top:13px;padding:11px 12px;border-radius:11px;background:rgba(59,130,246,.08);color:var(--muted);font-size:11px;line-height:1.5;}
+#tab-esim-plans .esim-global-note i{color:#60a5fa;margin-top:2px;}
+#tab-esim-plans .esim-network-section-heading{margin:22px 2px 12px;}
+#tab-esim-plans .esim-network-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;}
+#tab-esim-plans .esim-network-card{min-width:0;padding:17px;background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);}
+#tab-esim-plans .esim-network-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:13px;border-bottom:1px solid var(--border);}
+#tab-esim-plans .esim-network-name{font-size:15px;font-weight:800;color:var(--text);}
+#tab-esim-plans .esim-network-meta{font-size:10px;color:var(--muted);margin-top:3px;}
+#tab-esim-plans .esim-network-plan-list{display:grid;gap:0;}
+#tab-esim-plans .esim-network-plan{display:grid;grid-template-columns:minmax(100px,1fr) minmax(120px,150px) auto;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid var(--border-soft);}
+#tab-esim-plans .esim-network-plan:last-child{border-bottom:0;padding-bottom:0;}
+#tab-esim-plans .esim-cost-field>div{min-width:0;}
+#tab-esim-plans .esim-local-toggle{gap:7px;}
+#tab-esim-plans .esim-local-toggle .esim-toggle-ui{width:32px;height:19px;}
+#tab-esim-plans .esim-local-toggle .esim-toggle-ui:after{width:13px;height:13px;}
+#tab-esim-plans .esim-local-toggle input:checked+.esim-toggle-ui:after{transform:translateX(13px);}
+#tab-esim-plans .esim-local-toggle b{font-size:10px;}
+#tab-esim-plans .esim-local-toggle small{font-size:9px;}
+@media(max-width:700px){
+ #tab-esim-plans .panel{padding:14px;}
+ #tab-esim-plans .esim-pricing-hero{align-items:flex-start;padding:15px;gap:11px;}
+ #tab-esim-plans .esim-pricing-icon{width:40px;height:40px;}
+ #tab-esim-plans .esim-pricing-copy h3{font-size:15px;}
+ #tab-esim-plans .esim-price-count{padding:7px 9px;}
+ #tab-esim-plans .esim-price-count strong{font-size:18px;}
+ #tab-esim-plans .esim-catalog-row{grid-template-columns:minmax(0,1fr) minmax(115px,145px);gap:11px;}
+ #tab-esim-plans .esim-catalog-row .esim-toggle{grid-column:1/-1;padding-top:8px;border-top:1px solid var(--border);}
+ #tab-esim-plans .esim-network-head{align-items:flex-start;flex-direction:column;}
+ #tab-esim-plans .esim-network-plan{grid-template-columns:minmax(0,1fr) minmax(110px,135px);gap:8px;}
+ #tab-esim-plans .esim-local-toggle{grid-column:1/-1;padding-top:8px;}
+}
+@media(max-width:390px){
+ #tab-esim-plans .esim-catalog-row{grid-template-columns:1fr;}
+ #tab-esim-plans .esim-catalog-row .esim-toggle{grid-column:auto;}
+ #tab-esim-plans .esim-price-field{max-width:100%;}
+}
+
+
+/* Full eSIM admin dashboard layout */
+#tab-esim-plans .esim-admin-dashboard{display:flex;flex-direction:column;gap:16px;padding:2px 0 18px;}
+#tab-esim-plans .esim-admin-topbar{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:22px 24px;border:1px solid var(--border);border-radius:20px;background:linear-gradient(115deg,rgba(30,64,175,.18),rgba(15,23,42,.08) 55%,var(--card));}
+#tab-esim-plans .esim-admin-title-wrap{display:flex;align-items:center;gap:15px;min-width:0;}
+#tab-esim-plans .esim-admin-title-icon{width:54px;height:54px;display:grid;place-items:center;flex:none;border-radius:17px;background:linear-gradient(145deg,#2563eb,#4f46e5);color:#fff;font-size:22px;box-shadow:0 10px 24px rgba(37,99,235,.22);}
+#tab-esim-plans .esim-admin-kicker{font-size:9px;font-weight:900;letter-spacing:.16em;color:#60a5fa;margin-bottom:5px;}
+#tab-esim-plans .esim-admin-topbar h2{font-size:23px;font-weight:850;letter-spacing:-.04em;color:var(--text);margin:0;}
+#tab-esim-plans .esim-admin-topbar p{font-size:12px;color:var(--muted);margin:5px 0 0;line-height:1.5;}
+#tab-esim-plans .esim-admin-actions{display:flex;align-items:center;gap:10px;flex:none;}
+#tab-esim-plans .esim-live-indicator{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid rgba(34,197,94,.22);border-radius:999px;background:rgba(34,197,94,.08);color:#4ade80;font-size:10px;font-weight:800;white-space:nowrap;}
+#tab-esim-plans .esim-live-indicator i{width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.12);}
+#tab-esim-plans .esim-admin-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;}
+#tab-esim-plans .esim-summary-card{display:flex;align-items:center;gap:12px;min-width:0;padding:15px;border:1px solid var(--border);border-radius:16px;background:var(--card);box-shadow:var(--shadow);}
+#tab-esim-plans .esim-summary-icon{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:12px;font-size:15px;}
+#tab-esim-plans .esim-summary-icon.blue{background:rgba(59,130,246,.13);color:#60a5fa;}
+#tab-esim-plans .esim-summary-icon.green{background:rgba(34,197,94,.13);color:#4ade80;}
+#tab-esim-plans .esim-summary-icon.violet{background:rgba(139,92,246,.13);color:#a78bfa;}
+#tab-esim-plans .esim-summary-icon.amber{background:rgba(245,158,11,.13);color:#fbbf24;}
+#tab-esim-plans .esim-summary-card small{display:block;font-size:10px;color:var(--muted);font-weight:700;}
+#tab-esim-plans .esim-summary-card strong{display:block;font-size:20px;line-height:1.3;color:var(--text);font-weight:850;margin:2px 0;}
+#tab-esim-plans .esim-summary-card span:not(.esim-summary-icon){display:block;font-size:9px;color:var(--muted);}
+#tab-esim-plans .esim-admin-notice{display:flex;align-items:flex-start;gap:9px;padding:11px 14px;border:1px solid rgba(59,130,246,.2);border-radius:12px;background:rgba(59,130,246,.07);color:var(--muted);font-size:11px;line-height:1.5;}
+#tab-esim-plans .esim-admin-notice i{color:#60a5fa;margin-top:2px;}
+#tab-esim-plans .esim-admin-editor{display:grid;gap:14px;min-width:0;}
+#tab-esim-plans .esim-admin-loading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:160px;border:1px dashed var(--border);border-radius:16px;color:var(--muted);font-size:12px;}
+#tab-esim-plans .esim-admin-loading i{color:#60a5fa;}
+#tab-esim-plans .esim-admin-savebar{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 16px;border:1px solid var(--border);border-radius:15px;background:var(--card);box-shadow:0 12px 35px rgba(0,0,0,.18);backdrop-filter:blur(14px);}
+#tab-esim-plans .esim-admin-savebar strong{display:block;font-size:12px;color:var(--text);}
+#tab-esim-plans .esim-admin-savebar small{display:block;font-size:10px;color:var(--muted);margin-top:3px;}
+#tab-esim-plans .esim-admin-savebar .btn{width:auto;white-space:nowrap;}
+#tab-esim-plans .esim-pricing-hero{border-radius:16px;}
+#tab-esim-plans .esim-settings-card,#tab-esim-plans .esim-network-card{box-shadow:none;}
+@media(max-width:900px){#tab-esim-plans .esim-admin-summary{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:650px){
+ #tab-esim-plans .esim-admin-topbar{align-items:flex-start;flex-direction:column;padding:17px;}
+ #tab-esim-plans .esim-admin-topbar h2{font-size:20px;}
+ #tab-esim-plans .esim-admin-actions{width:100%;justify-content:space-between;}
+ #tab-esim-plans .esim-summary-card{padding:12px;gap:9px;}
+ #tab-esim-plans .esim-summary-icon{width:33px;height:33px;}
+ #tab-esim-plans .esim-summary-card strong{font-size:17px;}
+ #tab-esim-plans .esim-admin-savebar{bottom:7px;padding:11px;align-items:flex-start;}
+ #tab-esim-plans .esim-admin-savebar small{max-width:210px;}
+ #tab-esim-plans .esim-admin-savebar .btn{font-size:11px;padding:10px;}
+}
+
 </style>
  <script src="/js/mj-page-loader.js"></script>
 
@@ -1773,17 +1889,32 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  </div>
 
  <div id="tab-esim-plans" class="tab-content">
-<div class="panel">
- <div class="panel-header">
-  <div><div class="panel-title">eSIM Networks & Plans</div><div style="font-size:12px;color:var(--muted);margin-top:4px;">Control network availability, plan availability, customer prices and supplier costs.</div></div>
-  <button class="btn btn-ghost btn-sm" id="btnRefreshEsimPlans" onclick="loadEsimPlanSettings()"><i class="fas fa-sync"></i> Refresh</button>
+ <div class="esim-admin-dashboard">
+  <header class="esim-admin-topbar">
+   <div class="esim-admin-title-wrap">
+    <div class="esim-admin-title-icon"><i class="fas fa-sim-card"></i></div>
+    <div><div class="esim-admin-kicker">MJ HUB WIRELESS / PRODUCT CONTROL</div><h2>eSIM management</h2><p>Manage customer pricing, network visibility and supplier costs from one place.</p></div>
+   </div>
+   <div class="esim-admin-actions">
+    <span class="esim-live-indicator"><i></i> Live settings</span>
+    <button class="btn btn-ghost btn-sm" id="btnRefreshEsimPlans" onclick="loadEsimPlanSettings()"><i class="fas fa-rotate"></i> Refresh</button>
+   </div>
+  </header>
+  <div class="esim-admin-summary" id="esimAdminSummary">
+   <article class="esim-summary-card"><span class="esim-summary-icon blue"><i class="fas fa-tags"></i></span><div><small>Shared plan prices</small><strong>—</strong><span>One retail price per plan</span></div></article>
+   <article class="esim-summary-card"><span class="esim-summary-icon green"><i class="fas fa-tower-cell"></i></span><div><small>Networks enabled</small><strong>—</strong><span>Carrier visibility</span></div></article>
+   <article class="esim-summary-card"><span class="esim-summary-icon violet"><i class="fas fa-toggle-on"></i></span><div><small>Available network plans</small><strong>—</strong><span>Eligible for checkout</span></div></article>
+   <article class="esim-summary-card"><span class="esim-summary-icon amber"><i class="fas fa-shield-halved"></i></span><div><small>Pricing source</small><strong>Database</strong><span>No hardcoded retail prices</span></div></article>
+  </div>
+  <div class="esim-admin-notice" id="esimPlanNotice"><i class="fas fa-circle-info"></i><span>Loading eSIM pricing and network settings…</span></div>
+  <div id="esimPlanEditor" class="esim-admin-editor">
+   <div class="esim-admin-loading"><i class="fas fa-spinner fa-spin"></i><span>Loading your eSIM control centre…</span></div>
+  </div>
+  <footer class="esim-admin-savebar">
+   <div><strong>Review your changes before saving</strong><small>New prices apply to new checkouts. Existing paid orders remain unchanged.</small></div>
+   <button class="btn btn-primary" id="btnSaveEsimPlans" onclick="saveEsimPlanSettings()"><i class="fas fa-cloud-arrow-up"></i> Save changes</button>
+  </footer>
  </div>
- <div id="esimPlanNotice" style="font-size:12px;color:var(--muted);margin:4px 0 12px;">Loading network settings…</div>
- <div id="esimPlanEditor" style="display:grid;gap:14px;"></div>
- <div style="display:flex;justify-content:flex-end;margin-top:16px;">
-  <button class="btn btn-primary" id="btnSaveEsimPlans" onclick="saveEsimPlanSettings()"><i class="fas fa-save"></i> Save eSIM Settings</button>
- </div>
-</div>
 </div>
 
 <div id="tab-esim-orders" class="tab-content">
@@ -7221,58 +7352,103 @@ function triggerEsimOrderSearch() {
 }
 let _esimPlansLoaded = false;
 let _esimPlanSettingsCache = [];
+let _esimPlanCatalogCache = [];
 
-function renderEsimPlanSettings(carriers) {
+function renderEsimPlanSettings(payload) {
  const root = document.getElementById('esimPlanEditor');
  if (!root) return;
- _esimPlanSettingsCache = Array.isArray(carriers) ? carriers : [];
- if (!_esimPlanSettingsCache.length) { root.innerHTML = '<div class="empty-state">No eSIM networks were returned.</div>'; return; }
- root.innerHTML = _esimPlanSettingsCache.map(function(carrier) {
+ const settings = payload && !Array.isArray(payload) ? payload : { carriers: payload || [], catalog: [] };
+ _esimPlanSettingsCache = Array.isArray(settings.carriers) ? settings.carriers : [];
+ const catalog = Array.isArray(settings.catalog) ? settings.catalog : [];
+ if (!catalog.length || !_esimPlanSettingsCache.length) {
+  root.innerHTML = '<div class="empty-state">The shared eSIM price catalogue is unavailable. Refresh and try again.</div>';
+  return;
+ }
+ const money = value => '₦' + Number(value || 0).toLocaleString('en-NG');
+ const summary = document.getElementById('esimAdminSummary');
+ if (summary) {
+  const enabledNetworks = _esimPlanSettingsCache.filter(c => c.active).length;
+  const enabledPlans = _esimPlanSettingsCache.reduce((total, c) => total + (c.active ? c.plans.filter(p => p.is_active && catalog.some(x => x.id === p.id && x.is_active)).length : 0), 0);
+  summary.innerHTML = `
+   <article class="esim-summary-card"><span class="esim-summary-icon blue"><i class="fas fa-tags"></i></span><div><small>Shared plan prices</small><strong>${catalog.length}</strong><span>One retail price per plan</span></div></article>
+   <article class="esim-summary-card"><span class="esim-summary-icon green"><i class="fas fa-tower-cell"></i></span><div><small>Networks enabled</small><strong>${enabledNetworks} / ${_esimPlanSettingsCache.length}</strong><span>Carrier visibility</span></div></article>
+   <article class="esim-summary-card"><span class="esim-summary-icon violet"><i class="fas fa-toggle-on"></i></span><div><small>Available network plans</small><strong>${enabledPlans}</strong><span>Eligible for checkout</span></div></article>
+   <article class="esim-summary-card"><span class="esim-summary-icon amber"><i class="fas fa-shield-halved"></i></span><div><small>Pricing source</small><strong>Database</strong><span>No hardcoded retail prices</span></div></article>`;
+ }
+ const catalogRows = catalog.map(function(plan) {
+  return `<div class="esim-catalog-row" data-plan-id="${escapeHtml(plan.id)}">
+   <div class="esim-catalog-info"><span class="esim-plan-mark"><i class="fas fa-layer-group"></i></span><div><strong>${escapeHtml(plan.name)}</strong><small>${Number(plan.days)} days · Shared across eligible networks</small></div></div>
+   <label class="esim-price-field"><span>Customer price</span><div><b>₦</b><input class="esim-catalog-price" type="number" min="1000" max="5000000" step="100" value="${Number(plan.amount_ngn)}" inputmode="numeric" aria-label="${escapeHtml(plan.name)} shared customer price"></div></label>
+   <label class="esim-toggle"><input class="esim-catalog-active" type="checkbox" ${plan.is_active ? 'checked' : ''}><span class="esim-toggle-ui"></span><span><b>Global availability</b><small>${plan.is_active ? 'Enabled on all networks' : 'Hidden on all networks'}</small></span></label>
+  </div>`;
+ }).join('');
+ const networkCards = _esimPlanSettingsCache.map(function(carrier) {
   const plans = Array.isArray(carrier.plans) ? carrier.plans : [];
-  return `<section class="panel esim-network-card" data-carrier-id="${escapeHtml(carrier.id)}" style="margin:0;border:1px solid var(--border);">
-   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
-    <div><div style="font-size:16px;font-weight:800;">${escapeHtml(carrier.label)}</div><div style="font-size:11px;color:var(--muted);">${plans.length} plan(s)</div></div>
-    <label style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;"><input class="esim-network-active" type="checkbox" ${carrier.active ? 'checked' : ''}> Network available to customers</label>
+  return `<section class="esim-network-card" data-carrier-id="${escapeHtml(carrier.id)}">
+   <div class="esim-network-head">
+    <div><div class="esim-network-name">${escapeHtml(carrier.label)}</div><div class="esim-network-meta">${plans.length} plan options · Network-specific controls</div></div>
+    <label class="esim-toggle esim-network-toggle"><input class="esim-network-active" type="checkbox" ${carrier.active ? 'checked' : ''}><span class="esim-toggle-ui"></span><span><b>Network live</b><small>Show this carrier to customers</small></span></label>
    </div>
-   <div style="overflow-x:auto;"><table style="min-width:660px;width:100%;">
-    <thead><tr><th>Plan</th><th>Retail price (₦)</th><th>Supplier cost (₦)</th><th>Data label</th><th>Available</th></tr></thead>
-    <tbody>${plans.map(function(plan) { return `<tr class="esim-plan-row" data-plan-id="${escapeHtml(plan.id)}">
-     <td><div style="font-weight:700;">${escapeHtml(plan.name)}</div><div style="font-size:10px;color:var(--muted);">${Number(plan.days)} days · ${escapeHtml(plan.id)}</div></td>
-     <td><input class="esim-plan-price" type="number" min="1000" max="5000000" step="100" value="${Number(plan.amount_ngn)}" style="width:130px;min-width:110px;"></td>
-     <td><input class="esim-plan-cost" type="number" min="0" max="5000000" step="100" value="${plan.supplier_cost_ngn === '' ? '' : Number(plan.supplier_cost_ngn)}" placeholder="Not set" style="width:130px;min-width:110px;"></td>
-     <td><input class="esim-plan-data" type="text" maxlength="120" value="${escapeHtml(plan.data_label || '')}" placeholder="e.g. 10GB" style="width:130px;min-width:110px;"></td>
-     <td><input class="esim-plan-active" type="checkbox" ${plan.is_active ? 'checked' : ''} aria-label="Enable ${escapeHtml(plan.name)}"></td>
-    </tr>`; }).join('')}</tbody>
-   </table></div>
+   <div class="esim-network-plan-list">
+    ${plans.map(function(plan) {
+     const shared = catalog.find(p => p.id === plan.id);
+     return `<div class="esim-network-plan esim-plan-row" data-plan-id="${escapeHtml(plan.id)}">
+      <div class="esim-network-plan-title"><strong>${escapeHtml(shared ? shared.name : plan.name)}</strong><small>${escapeHtml(plan.data_label || 'Data allowance shown at checkout')}</small></div>
+      <label class="esim-cost-field"><span>Supplier cost</span><div><b>₦</b><input class="esim-plan-cost" type="number" min="0" max="5000000" step="100" value="${plan.supplier_cost_ngn === '' ? '' : Number(plan.supplier_cost_ngn)}" placeholder="Not set" inputmode="numeric"></div></label>
+      <label class="esim-toggle esim-local-toggle"><input class="esim-plan-active" type="checkbox" ${plan.is_active ? 'checked' : ''}><span class="esim-toggle-ui"></span><span><b>Available</b><small>For this network only</small></span></label>
+      <input class="esim-plan-data" type="hidden" value="${escapeHtml(plan.data_label || '')}">
+     </div>`;
+    }).join('')}
+   </div>
   </section>`;
  }).join('');
+ root.innerHTML = `
+  <section class="esim-pricing-hero">
+   <div class="esim-pricing-icon"><i class="fas fa-tags"></i></div>
+   <div class="esim-pricing-copy"><span class="esim-eyebrow">CENTRAL PRICE CONTROL</span><h3>One price. Every network.</h3><p>Set each plan price once. Customers see the same selling price on T-Mobile, AT&amp;T and Lyca. Boot by T-Mobile keeps its own monthly price.</p></div>
+   <div class="esim-price-count"><strong>${catalog.length}</strong><span>price points</span></div>
+  </section>
+  <section class="esim-settings-card">
+   <div class="esim-section-heading"><div><span class="esim-eyebrow">01 / RETAIL PRICING</span><h3>Shared plan catalogue</h3><p>These are the exact prices returned to customer checkout.</p></div><span class="esim-source-pill"><i class="fas fa-database"></i> Database controlled</span></div>
+   <div class="esim-catalog-list">${catalogRows}</div>
+   <div class="esim-global-note"><i class="fas fa-circle-info"></i><span>Turning off a plan here removes it from every network. To hide it on only one carrier, use that carrier's availability switch below.</span></div>
+  </section>
+  <div class="esim-section-heading esim-network-section-heading"><div><span class="esim-eyebrow">02 / NETWORK CONTROLS</span><h3>Carrier availability &amp; supplier costs</h3><p>Supplier costs stay private and can differ by carrier. Local switches do not change the shared customer price.</p></div></div>
+  <div class="esim-network-grid">${networkCards}</div>
+ `;
 }
 
 async function loadEsimPlanSettings() {
  const notice = document.getElementById('esimPlanNotice'), btn = document.getElementById('btnRefreshEsimPlans');
  setBtnBusy(btn, true, 'Loading…');
- if (notice) notice.textContent = 'Loading network settings…';
+ if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = 'Loading shared prices and network controls…'; else notice.textContent = 'Loading shared prices and network controls…'; }
  try {
   const { res, data } = await esimAdminCall({ action: 'admin_plans' });
   if (!res.ok || !data.success) throw new Error(data.message || 'Could not load eSIM settings.');
-  renderEsimPlanSettings(data.carriers || []);
+  _esimPlanCatalogCache = Array.isArray(data.catalog) ? data.catalog : [];
+  renderEsimPlanSettings(data);
   _esimPlansLoaded = true;
-  if (notice) notice.textContent = 'Changes apply to new checkouts. Existing paid orders and their prices are not changed.';
+  if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = 'Prices are shared across networks. Availability switches are independent. Changes affect new checkouts only; existing paid orders remain unchanged.'; else notice.textContent = 'Prices are shared across networks. Availability switches are independent. Changes affect new checkouts only; existing paid orders remain unchanged.'; }
  } catch (error) {
-  if (notice) notice.textContent = error.message || 'Could not load eSIM settings.';
+  if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = error.message || 'Could not load eSIM settings.'; else notice.textContent = error.message || 'Could not load eSIM settings.'; }
   const root = document.getElementById('esimPlanEditor');
-  if (root) root.innerHTML = '<div class="empty-state">Unable to load eSIM network settings. Refresh and try again.</div>';
+  if (root) root.innerHTML = '<div class="empty-state">Unable to load eSIM settings. Refresh and try again.</div>';
  } finally { setBtnBusy(btn, false, '<i class="fas fa-sync"></i> Refresh'); }
 }
 
 async function saveEsimPlanSettings() {
  const btn = document.getElementById('btnSaveEsimPlans'), notice = document.getElementById('esimPlanNotice');
+ const catalog = Array.from(document.querySelectorAll('#esimPlanEditor .esim-catalog-row')).map(function(row, index) {
+  const cached = (_esimPlanCatalogCache || []).find(p => p.id === row.dataset.planId) || {};
+  return { id: row.dataset.planId, name: cached.name || row.dataset.planId, days: Number(cached.days),
+   amount_ngn: Number(row.querySelector('.esim-catalog-price')?.value),
+   is_active: !!row.querySelector('.esim-catalog-active')?.checked, sort_order: index + 1 };
+ });
  const carriers = Array.from(document.querySelectorAll('#esimPlanEditor .esim-network-card')).map(function(card) {
   return { id: card.dataset.carrierId, active: !!card.querySelector('.esim-network-active')?.checked,
    plans: Array.from(card.querySelectorAll('.esim-plan-row')).map(function(row, index) {
     const cached = (_esimPlanSettingsCache.find(c => c.id === card.dataset.carrierId)?.plans || []).find(p => p.id === row.dataset.planId) || {};
     return { id: row.dataset.planId, name: cached.name || row.dataset.planId, days: cached.days,
-     amount_ngn: Number(row.querySelector('.esim-plan-price')?.value),
      supplier_cost_ngn: row.querySelector('.esim-plan-cost')?.value ?? '',
      data_label: row.querySelector('.esim-plan-data')?.value || '', plan_description: cached.plan_description || '',
      is_active: !!row.querySelector('.esim-plan-active')?.checked, sort_order: index + 1 };
@@ -7280,13 +7456,13 @@ async function saveEsimPlanSettings() {
  });
  setBtnBusy(btn, true, 'Saving…');
  try {
-  const { res, data } = await esimAdminCall({ action: 'admin_save_plans', carriers });
+  const { res, data } = await esimAdminCall({ action: 'admin_save_plans', catalog, carriers });
   if (!res.ok || !data.success) throw new Error(data.message || 'Could not save eSIM settings.');
-  if (notice) notice.textContent = 'Saved. Network availability and plan settings are now updated for customers.';
-  if (typeof showAdminToast === 'function') showAdminToast('eSIM settings saved', 'success');
+  if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = 'Saved. Shared customer prices and network availability are updated.'; else notice.textContent = 'Saved. Shared customer prices and network availability are updated.'; }
+  if (typeof showAdminToast === 'function') showAdminToast('eSIM pricing saved', 'success');
   await loadEsimPlanSettings();
  } catch (error) {
-  if (notice) notice.textContent = error.message || 'Could not save eSIM settings.';
+  if (notice) { const n = notice.querySelector('span'); if (n) n.textContent = error.message || 'Could not save eSIM settings.'; else notice.textContent = error.message || 'Could not save eSIM settings.'; }
   if (typeof showAdminToast === 'function') showAdminToast(error.message || 'Could not save eSIM settings', 'error');
  } finally { setBtnBusy(btn, false, '<i class="fas fa-save"></i> Save eSIM Settings'); }
 }
