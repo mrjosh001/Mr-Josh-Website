@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"/>
 <meta name="format-detection" content="telephone=no"/>
 <meta name="description" content="Explore Telegram Premium and Telegram Stars services from MJ HUB. Availability, eligibility, and delivery requirements apply."/>
 <meta name="robots" content="index, follow"/>
@@ -21,7 +21,10 @@
   --bg:#f1f5f9; --card:#ffffff; --card2:#f8fafc; --line:rgba(15,23,42,.1);
   --text:#0f172a; --muted:#64748b; --pill:#e2e8f0;
 }
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{width:100%;max-width:100%;overflow-x:hidden;touch-action:pan-y}
+body{width:100%;max-width:100%;overflow-x:hidden}
+input,select,textarea,button{font-size:16px!important;-webkit-text-size-adjust:100%}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100dvh}
 .top{display:flex;align-items:center;gap:12px;padding:14px 16px;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line)}
 .back{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);display:grid;place-items:center;text-decoration:none}
@@ -95,7 +98,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
 
     <div class="field">
       <label for="username" id="targetLabel">Telegram username or profile link</label>
-      <input class="input" id="username" placeholder="@username or https://t.me/username" autocomplete="off" inputmode="text"/>
+      <input class="input" id="username" name="telegram_recipient_reference" placeholder="@username or https://t.me/username" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" data-lpignore="true" data-1p-ignore="true" readonly/>
     </div>
 
     <div class="price-row">
@@ -157,6 +160,9 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
   } catch (e) { return window.localStorage; }
 })() }
   });
+  // Share one auth client with the installed-app PIN guard. Multiple clients
+  // refreshing the same stored refresh token can invalidate each other's sessions.
+  window.supabaseClient = sb;
 
   let kind = 'premium';
   let catalog = { premium: [], stars: [] };
@@ -178,6 +184,12 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     window.__tt = setTimeout(() => t.classList.remove('on'), 3600);
   }
   function fmt(n){ return '₦' + Number(n||0).toLocaleString(); }
+
+  const recipientInput=document.getElementById('username');
+  const unlockRecipientInput=()=>{recipientInput.readOnly=false;};
+  recipientInput.addEventListener('pointerdown',unlockRecipientInput,{once:true});
+  recipientInput.addEventListener('touchstart',unlockRecipientInput,{once:true,passive:true});
+  recipientInput.addEventListener('focus',unlockRecipientInput,{once:true});
 
   async function headers(){
     const { data: { session } } = await sb.auth.getSession();
