@@ -420,6 +420,244 @@ async function handleAccszoneSync(req, res) {
   }
 }
 
+
+async function handleBulkmailProductOrder(req, res, body) {
+  let userAuth;
+  try { userAuth = await requireUser(req); }
+  catch (_) { return res.status(503).json({ success: false, message: 'Authentication service is temporarily unavailable' }); }
+  if (userAuth.error) return res.status(userAuth.error.status).json({ success: false, message: userAuth.error.message });
+  const userId = userAuth.user.id;
+  if (body.user_id && String(body.user_id) !== String(userId)) {
+    return res.status(403).json({ success: false, message: 'You cannot place an order for another account' });
+  }
+  if (!BM_KEY) return res.status(503).json({ success: false, message: 'BULKMAIL_API_KEY not configured' });
+
+  const productKey = String(body.product_key || '');
+  const productMatch = productKey.match(/^bm_(\d+)$/i);
+  if (!productMatch) return res.status(400).json({ success: false, message: 'Invalid BulkMail product key' });
+  const productId = Number(productMatch[1]);
+  const quantity = Number(body.quantity || 1);
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
+    return res.status(400).json({ success: false, message: 'Quantity must be between 1 and 100' });
+  }
+  const orderRef = String(body.external_order_id || '').trim();
+  if (!orderRef || orderRef.length > 100) {
+    return res.status(400).json({ success: false, message: 'A valid order reference is required' });
+  }
+
+  let debitId = null;
+  let debited = false;
+  let supplierAccepted = false;
+  let localOrderInserted = false;
+  let total = 0;
+  let product = null;
+  let customerId = null;
+  let couponQuote = null;
+  let couponDiscount = 0;
+
+  try {
+    const { data: priorOrder, error: priorError } = await supabase.from('orders')
+      .select('order_id, status, login_credentials, amount, supplier_ref')
+      .eq('order_id', orderRef).eq('user_id', userId).maybeSingle();
+    if (priorError) throw new Error('Could not verify this order reference. Please retry safely.');
+    if (priorOrder) {
+      if (priorOrder.status === 'completed') {
+        return res.status(200).json({ success: true, idempotent: true, message: 'Order already completed',
+          data: { order_id: orderRef, items: [{ details: priorOrder.login_credentials || '' }], total_amount: priorOrder.amount } });
+      }
+      if (['processing', 'pending', 'pending_review'].includes(String(priorOrder.status).toLowerCase())) {
+        return res.status(202).json({ success: true, pending: true, message: 'This purchase is already processing. Do not submit it again.', order_id: orderRef });
+      }
+      return res.status(409).json({ success: false, message: 'This order reference has already been used. Refresh the page before retrying.' });
+    }
+
+    const { data: localProduct, error: productError } = await supabase.from('products')
+      .select('id, product_key, name, price, stock_quantity, source, is_available, admin_hidden, description, display_description')
+      .eq('product_key', productKey).maybeSingle();
+    if (productError || !localProduct || String(localProduct.source || '').toLowerCase() !== 'bulkmail') {
+      return res.status(404).json({ success: false, message: 'BulkMail product not found' });
+    }
+    if (localProduct.is_available !== true || localProduct.admin_hidden === true) {
+      return res.status(409).json({ success: false, message: 'This product is currently unavailable' });
+    }
+
+    // Confirm current supplier stock and pack rules before taking customer funds.
+    const supplierProductResponse = await bmFetch('/products/' + productId);
+    if (!supplierProductResponse.ok || !supplierProductResponse.data || supplierProductResponse.data.success === false) {
+      return res.status(supplierProductResponse.status || 502).json({ success: false, message: 'Could not verify BulkMail product availability. No funds were taken.' });
+    }
+    const supplierProduct = supplierProductResponse.data.data || {};
+    const stock = Math.max(0, Number(supplierProduct.stock_quantity || 0));
+    if (stock < quantity || supplierProduct.in_stock === false) {
+      return res.status(409).json({ success: false, message: 'BulkMail does not have enough stock for this quantity. Refresh the product.' });
+    }
+    if (Array.isArray(supplierProduct.allowed_quantities) && supplierProduct.allowed_quantities.length &&
+        !supplierProduct.allowed_quantities.map(Number).includes(quantity)) {
+      return res.status(400).json({ success: false, message: 'Choose one of the supported pack quantities: ' + supplierProduct.allowed_quantities.join(', ') });
+    }
+
+    product = localProduct;
+    const { data: profile, error: profileError } = await supabase.from('profiles')
+      .select('balance, balance_usd, customer_id').eq('id', userId).single();
+    if (profileError || !profile) return res.status(400).json({ success: false, message: 'User profile not found' });
+    customerId = profile.customer_id;
+    total = Number(product.price || 0) * quantity;
+    if (!(total > 0) || !Number.isFinite(total)) return res.status(400).json({ success: false, message: 'This product has no valid price set' });
+
+    const couponCode = body.coupon_code || body.code || null;
+    if (couponCode) {
+      couponQuote = await quoteCoupon(supabase, { code: couponCode, userId, subtotal: total, appliesTo: 'logs' });
+      if (!couponQuote.ok) return res.status(400).json({ success: false, message: couponQuote.message || 'Invalid coupon code' });
+      couponDiscount = Number(couponQuote.discount || 0);
+      total = Number(couponQuote.finalTotal);
+    }
+
+    const debit = await debitWallet(supabase, userId, total);
+    if (!debit.ok) return res.status(402).json({
+      success: false, message: debit.message || 'Insufficient combined wallet balance.',
+      required: total, balance_ngn: debit.balance_ngn, balance_usd: debit.balance_usd
+    });
+    debitId = debit.wallet_debit_id;
+    debited = true;
+
+    const placeholder = {
+      order_id: orderRef, user_id: userId, product_id: product.id, product_code: productKey,
+      product_name: product.name, product_type: 'log', description: product.display_description || product.description || null,
+      quantity, amount: total, wallet_debit_id: debitId, status: 'processing',
+      login_credentials: 'BulkMail order is being processed. Do not purchase again.',
+      login_credentials_raw: null, supplier_ref: null, guide_url: 'https://t.me/mj_hub_tg'
+    };
+    const { error: insertError } = await supabase.from('orders').insert(placeholder);
+    if (insertError) throw new Error('Could not safely reserve this order. Your wallet will be refunded.');
+    localOrderInserted = true;
+
+    let supplierResponse;
+    try {
+      supplierResponse = await bmFetch('/orders', { method: 'POST', body: { product_id: productId, quantity } });
+    } catch (supplierNetworkError) {
+      supplierResponse = { ok: false, status: 502, networkError: true, data: {} };
+    }
+
+    if (supplierResponse.networkError || supplierResponse.status >= 500) {
+      // Supplier may have accepted the request before the connection failed.
+      // Keep the debit and mark pending review to prevent a duplicate supplier order.
+      await supabase.from('orders').update({
+        status: 'pending_review',
+        login_credentials: 'Supplier response is being reconciled. Do not purchase again. Reference: ' + orderRef
+      }).eq('order_id', orderRef).eq('user_id', userId);
+      await supabase.from('transactions').insert({
+        user_id: userId, customer_id: customerId, type: 'log', category: product.name,
+        title: product.name, subtitle: 'BulkMail response requires reconciliation · ' + orderRef,
+        amount: '₦' + total.toLocaleString('en-NG'), amount_ngn: total, status: 'pending',
+        external_reference: orderRef, notes: 'BulkMail request outcome uncertain; manual reconciliation required.'
+      });
+      supplierAccepted = true;
+      return res.status(202).json({ success: true, pending: true, message: 'BulkMail is confirming this purchase. Do not purchase again. Contact support with reference ' + orderRef, order_id: orderRef });
+    }
+
+    const supplierData = supplierResponse.data || {};
+    if (!supplierResponse.ok || supplierData.success !== true) {
+      const reason = String(supplierData.error || supplierData.message || 'BulkMail rejected the order').slice(0, 250);
+      const refund = await refundWalletDebit(supabase, userId, debitId);
+      if (!refund.ok) {
+        await supabase.from('orders').update({ status: 'refund_pending', login_credentials: 'Supplier rejected the order. Refund requires support review.' })
+          .eq('order_id', orderRef).eq('user_id', userId);
+        return res.status(202).json({ success: false, pending: true, message: 'Supplier rejected the order, but the refund needs support review. Reference: ' + orderRef });
+      }
+      await supabase.from('orders').update({ status: 'failed', login_credentials: 'BulkMail rejected the order. Wallet refunded.' })
+        .eq('order_id', orderRef).eq('user_id', userId);
+      return res.status(400).json({ success: false, message: reason + '. Your wallet has been refunded.' });
+    }
+
+    supplierAccepted = true;
+    const supplierOrder = supplierData.data || {};
+    const supplierOrderId = String(supplierOrder.order_id || supplierOrder.id || '');
+    let items = Array.isArray(supplierOrder.items) ? supplierOrder.items : [];
+    let status = String(supplierOrder.status || 'completed').toLowerCase();
+
+    // BulkMail may return pending with partial/no lines. Retrieve the canonical order record once.
+    if (supplierOrderId && (!items.length || status === 'pending')) {
+      const detail = await bmFetch('/orders/' + encodeURIComponent(supplierOrderId));
+      if (detail.ok && detail.data && detail.data.success !== false) {
+        const full = detail.data.data || {};
+        if (Array.isArray(full.items) && full.items.length) items = full.items;
+        status = String(full.status || status).toLowerCase();
+      }
+    }
+
+    const lines = items.map((item) => {
+      if (typeof item === 'string') return item.trim();
+      if (item && typeof item.data === 'string') return item.data.trim();
+      if (item && typeof item.details === 'string') return item.details.trim();
+      return '';
+    }).filter(Boolean);
+    const credentials = lines.join('\n\n');
+    const completed = /complete|success|delivered/.test(status) && lines.length >= quantity;
+    const finalStatus = completed ? 'completed' : 'pending_review';
+    const receiptText = completed ? credentials :
+      (credentials ? credentials + '\n\n' : '') + 'BulkMail order is accepted and delivery is being confirmed. Do not purchase again. Reference: ' + orderRef;
+
+    const { error: orderUpdateError } = await supabase.from('orders').update({
+      status: finalStatus, login_credentials: receiptText, login_credentials_raw: credentials || JSON.stringify(supplierOrder),
+      supplier_ref: supplierOrderId || orderRef
+    }).eq('order_id', orderRef).eq('user_id', userId);
+    if (orderUpdateError) {
+      console.error('[bulkmail purchase] local order update failed after supplier accepted', orderUpdateError.message, orderRef);
+    }
+
+    await supabase.from('transactions').insert({
+      user_id: userId, customer_id: customerId, type: 'log', category: product.name,
+      title: product.name, subtitle: 'Qty: ' + quantity + ' · BulkMail',
+      amount: '₦' + total.toLocaleString('en-NG'), amount_ngn: total, status: completed ? 'completed' : 'pending',
+      product_details: credentials || null, external_reference: orderRef, supplier_order: supplierOrder
+    });
+
+    if (completed) {
+      await supabase.from('products').update({
+        stock_quantity: Math.max(0, stock - quantity),
+        is_available: stock - quantity > 0
+      }).eq('product_key', productKey);
+      if (couponQuote && couponQuote.ok && couponQuote.coupon) {
+        try { await redeemCoupon(supabase, { couponId: couponQuote.coupon.id, userId, orderRef, amountSaved: couponDiscount || 0 }); } catch (_) {}
+      }
+      try { await sendPushToUser(supabase, userId, {
+        title: 'BulkMail order completed', body: product.name + ' is ready. Open My Orders to view details.',
+        url: '/my-orders.html', type: 'purchase'
+      }); } catch (_) {}
+      return res.status(200).json({ success: true, message: 'BulkMail order fulfilled successfully',
+        data: { items: lines.map((details) => ({ details })), total_amount: total,
+          new_balance: debit.balance_ngn, new_balance_usd: debit.balance_usd,
+          wallet_debit_id: debitId, order_id: orderRef, supplier_order_id: supplierOrderId, source: 'bulkmail' } });
+    }
+
+    try { await sendPushToAdmins(supabase, {
+      title: 'BulkMail order needs delivery review',
+      body: product.name + ' supplier accepted the purchase but delivery is pending. Ref: ' + orderRef,
+      url: '/admin.html', type: 'admin_review'
+    }); } catch (_) {}
+    return res.status(202).json({ success: true, pending: true, delivery_pending_review: true,
+      message: 'BulkMail accepted your purchase. Delivery is being confirmed. Do not purchase again.',
+      order_id: orderRef, supplier_order_id: supplierOrderId, total_amount: total });
+  } catch (error) {
+    console.error('[bulkmail purchase]', error);
+    if (debited && !supplierAccepted) {
+      try {
+        const refund = await refundWalletDebit(supabase, userId, debitId);
+        if (!refund.ok) console.error('[bulkmail purchase] CRITICAL refund failure', refund);
+        if (localOrderInserted) await supabase.from('orders').update({
+          status: refund.ok ? 'failed' : 'refund_pending',
+          login_credentials: refund.ok ? 'Purchase failed. Wallet refunded.' : 'Purchase failed; refund requires support review.'
+        }).eq('order_id', orderRef).eq('user_id', userId);
+      } catch (refundError) { console.error('[bulkmail purchase] CRITICAL refund exception', refundError); }
+    }
+    return res.status(supplierAccepted ? 202 : 500).json({
+      success: false, pending: supplierAccepted,
+      message: supplierAccepted ? 'Supplier accepted the order. Delivery is being reconciled. Do not purchase again. Reference: ' + orderRef
+        : (debited ? 'Purchase failed. Your wallet refund is being processed.' : (error.message || 'BulkMail purchase failed.'))
+    });
+  }
+}
+
 export default async function handler(req, res) {
   applyApiCors(req, res, { methods: 'GET, POST, OPTIONS' });
   res.setHeader('Content-Type', 'application/json');
@@ -467,6 +705,8 @@ export default async function handler(req, res) {
   }
 
   const proxyAction = String(body.action || '').toLowerCase();
+  // Ordinary BulkMail catalogue items use bm_<numeric id>; keep them out of Logs Domain validation.
+  if (/^bm_\d+$/i.test(String(body.product_key || ''))) return handleBulkmailProductOrder(req, res, body);
   if (proxyAction === 'bulkmail_proxy_order') return handleBulkmailProxyAction(req, res, 'order', body);
   if (proxyAction === 'bulkmail_proxy_update_variant') return handleBulkmailProxyAction(req, res, 'update_variant', body);
 
