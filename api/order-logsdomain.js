@@ -430,7 +430,7 @@ function isBulkmailManualDelivery(items, status) {
     return '';
   }).join(' ');
   return /manual|send.{0,30}admin|outside delivery hours|preparing your order|issuing your|delivery hours/i.test(text) ||
-    /manual|pending_review|awaiting_delivery|processing/.test(state);
+    /manual|pending_review|awaiting_delivery/.test(state);
 }
 
 async function handleBulkmailProductOrder(req, res, body) {
