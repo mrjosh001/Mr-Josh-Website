@@ -77,7 +77,7 @@ details[open] .product-description-toggle::before{transform:rotate(90deg);displa
 .badge{display:inline-block;padding:4px 10px;border-radius:6px;font-size:10px;font-weight:700}
 .badge-stock{background:rgba(52,211,153,.15);color:var(--success)}
 .badge-out{background:rgba(248,113,113,.15);color:var(--danger)}
-.badge-cat{background:var(--primary-glow);color:var(--primary)}
+.badge-cat{background:var(--primary-glow);color:var(--primary)}.badge-manual{background:rgba(245,158,11,.16);color:#d97706}
 .product-actions{display:flex;gap:8px}
 /* Skeleton matches product-card list layout */
 .sk-product-list{display:flex;flex-direction:column;gap:12px}
@@ -124,7 +124,7 @@ details[open] .product-description-toggle::before{transform:rotate(90deg);displa
 .ps-pill{font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px}
 .ps-pill-stock{background:#d1fae5;color:#059669}
 .ps-pill-price{background:#fef3c7;color:#b45309}
-.ps-pill-out{background:#fee2e2;color:#dc2626}
+.ps-pill-out{background:#fee2e2;color:#dc2626}.ps-pill-manual{background:#fef3c7;color:#92400e}
 .ps-block{background:#f8fafc;border-radius:14px;padding:12px 14px;margin-bottom:12px}
 .ps-block-label{font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;text-transform:uppercase;letter-spacing:.03em}
 .ps-block-text{font-size:13px;color:#334155;line-height:1.55}
@@ -402,6 +402,12 @@ function cleanText(str){
 }
 function isSujanProduct(p){return !!p && (String(p.source||'').toLowerCase()==='sujandepartment' || /^sj_/i.test(String(p.product_key||'')))}
 function isResidentialProxyProduct(p){return !!p && String(p.source||'').toLowerCase()==='bulkmail' && /^bm_proxy_/i.test(String(p.product_key||''))}
+function isBulkmailMadeToOrder(p){
+  if(!p || String(p.source || '').toLowerCase() !== 'bulkmail') return false;
+  const text=[p.description,p.display_description,p.stock_status,p.availability,p.fulfillment_status,p.fulfilment_status]
+    .filter(Boolean).join(' ');
+  return /made\\s*[-_]?\\s*to\\s*[-_]?\\s*order/i.test(text);
+}
 function isBulkmailTikTokProduct(p){
   const name=String(p && p.name || '');
   return String(p && p.source || '').toLowerCase()==='bulkmail' &&
@@ -794,7 +800,7 @@ async function fetchFreshLogProduct(selected){
   const freshPrice = Number(data.price);
   if (!Number.isFinite(freshPrice) || freshPrice < 0) throw new Error('Product price is invalid');
   const stock = Number(data.stock_quantity);
-  if (Number.isFinite(stock) && stock <= 0) {
+  if (Number.isFinite(stock) && stock <= 0 && !isBulkmailMadeToOrder(data)) {
     showToast('This product is now out of stock.', 'error');
     return null;
   }
@@ -867,7 +873,7 @@ const descHtml=formatDescriptionHtml(p);
 const price=parseFloat(p.price)||0;
 const stock=parseInt(p.stock_quantity,10);
 const hasStock=!Number.isNaN(stock);
-const inStock=hasStock?stock>0:true;
+const madeToOrder=isBulkmailMadeToOrder(p);\nconst inStock=madeToOrder?true:(hasStock?stock>0:true);
 const cat=escapeHtml(hideCloneWord(p.category||''));
 const inCart=cart.some(i=>(p.id&&i.product_id===p.id)||i.title===displayProductName(p));
 html+='<div class="product-card">';
@@ -876,7 +882,8 @@ if(isResidentialProxyProduct(p)) html+='<div class="proxy-plan-hint"><i class="f
 if(descHtml) html+='<details><summary class="product-description-toggle">Description</summary><div class="product-description-body">'+descHtml+'</div></details>';
 html+='<div class="product-badges">';
 if(cat) html+='<span class="badge badge-cat">'+cat+'</span>';
-if(hasStock) html+=inStock?'<span class="badge badge-stock">In Stock ('+stock+')</span>':'<span class="badge badge-out">Out of Stock</span>';
+if(madeToOrder) html+='<span class="badge badge-manual">Made to order · Manual fulfilment</span>';
+else if(hasStock) html+=inStock?'<span class="badge badge-stock">In Stock ('+stock+')</span>':'<span class="badge badge-out">Out of Stock</span>';
 html+='</div><div class="product-actions">';
 if(inStock){
 if(!isResidentialProxyProduct(p)) html+='<button class="btn btn-outline" data-index="'+index+'" data-action="cart"'+(inCart?' disabled':'')+'>'+(inCart?'In Cart':'Add to Cart')+'</button>';
@@ -1119,7 +1126,9 @@ document.getElementById('psDesc').textContent=desc||'—';
 document.getElementById('psUnitPrice').textContent=money(price);
 document.getElementById('psQty').textContent='1';
 const stockEl=document.getElementById('psStock');
-if(hasStock){
+if(isBulkmailMadeToOrder(p)){
+stockEl.className='ps-pill ps-pill-manual';stockEl.textContent='Made to order · Manual fulfilment';
+} else if(hasStock){
 if(stock>0){stockEl.className='ps-pill ps-pill-stock';stockEl.textContent=stock+' in stock'}
 else{stockEl.className='ps-pill ps-pill-out';stockEl.textContent='Out of stock'}
 } else {stockEl.className='ps-pill ps-pill-stock';stockEl.textContent='Available'}
