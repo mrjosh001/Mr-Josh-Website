@@ -448,91 +448,38 @@ async function ensureReferralCode(userId) {
 
 async function payReferralCommission(refereeUserId, depositAmountNgn, depositReference) {
   const amount = Number(depositAmountNgn) || 0;
-  if (amount < 1 || !refereeUserId) return { paid: false, reason: 'skip' };
-
-  const { data: referee } = await supabase
-    .from('profiles')
-    .select('id, referred_by, customer_id')
-    .eq('id', refereeUserId)
-    .maybeSingle();
-  if (!referee?.referred_by) return { paid: false, reason: 'no_referrer' };
-
-  const commission = Math.floor(amount * REFERRAL_COMMISSION_RATE * 100) / 100;
-  if (commission < 0.01) return { paid: false, reason: 'too_small' };
-
-  if (depositReference) {
-    const { data: existing } = await supabase
-      .from('referral_earnings')
-      .select('id')
-      .eq('deposit_reference', String(depositReference))
-      .maybeSingle();
-    if (existing) return { paid: false, reason: 'already_paid' };
+  if (amount < 1 || !refereeUserId || !depositReference) {
+    return { paid: false, reason: 'missing_reference_or_amount' };
   }
 
-  const referrerId = referee.referred_by;
-  const { data: refProf } = await supabase
-    .from('profiles')
-    .select('id, balance, customer_id')
-    .eq('id', referrerId)
-    .maybeSingle();
-  if (!refProf) return { paid: false, reason: 'referrer_missing' };
-
-  const nextBal = (Number(refProf.balance) || 0) + commission;
-  const { error: balErr } = await supabase
-    .from('profiles')
-    .update({ balance: nextBal })
-    .eq('id', referrerId);
-  if (balErr) {
-    console.error('[referral] balance update', balErr.message);
-    return { paid: false, reason: balErr.message };
+  const { data, error } = await supabase.rpc('mj_credit_referral_commission', {
+    p_referee_user_id: refereeUserId,
+    p_deposit_amount_ngn: amount,
+    p_deposit_reference: String(depositReference)
+  });
+  if (error) {
+    console.error('[referral] atomic commission failed', error.message);
+    return { paid: false, reason: error.message };
   }
 
-  try {
-    await supabase.from('referral_earnings').insert({
-      referrer_id: referrerId,
-      referee_id: refereeUserId,
-      deposit_reference: depositReference ? String(depositReference) : null,
-      deposit_amount_ngn: amount,
-      commission_ngn: commission
-    });
-  } catch (e) {
-    console.warn('[referral] earnings insert', e?.message || e);
+  const result = data && typeof data === 'object' ? data : {};
+  if (result.paid) {
+    try {
+      await sendPushToUser(supabase, result.referrer_id, {
+        title: 'Referral bonus credited',
+        body: '₦' + Number(result.commission_ngn || 0).toLocaleString() + ' from a friend deposit is now in your wallet.',
+        url: '/dashboard.html',
+        type: 'referral'
+      });
+    } catch (_) {}
   }
-
-  try {
-    await supabase.from('transactions').insert({
-      user_id: referrerId,
-      customer_id: refProf.customer_id || null,
-      type: 'deposit',
-      category: 'deposit',
-      title: 'Referral bonus',
-      subtitle: `3% of friend's deposit · ₦${amount.toLocaleString()}`,
-      amount: '₦' + commission.toLocaleString(),
-      amount_ngn: commission,
-      status: 'completed',
-      channel: 'Referral',
-      payment_provider: 'Referral',
-      created_at: new Date().toISOString()
-    });
-  } catch (e) {
-    console.warn('[referral] tx insert', e?.message || e);
-  }
-
-  try {
-    await sendPushToUser(supabase, referrerId, {
-      title: 'Referral bonus credited',
-      body: '₦' + Number(commission).toLocaleString() + ' from a friend deposit is now in your wallet.',
-      url: '/dashboard.html',
-      type: 'referral'
-    });
-  } catch (_) {}
-  return { paid: true, commission, referrer_id: referrerId, new_balance: nextBal };
+  return result;
 }
 
 async function tryPayReferral(userId, amountNgn, reference) {
   try {
     const r = await payReferralCommission(userId, amountNgn, reference);
-    if (r?.paid) console.log('[referral] paid', r.commission, 'to', r.referrer_id);
+    if (r?.paid) console.log('[referral] paid', r.commission_ngn, 'to', r.referrer_id);
   } catch (e) {
     console.warn('[referral] commission skip', e?.message || e);
   }
@@ -711,188 +658,114 @@ async function handleReferralAttach(req, res, user) {
 }
 
 
-async function creditUser(userId, amountNgn, reference) {
-  // Wallet target was stored on the pending transaction / intent at checkout
-  let wallet = 'ngn';
-  let existing = null;
-  try {
-    const { data: tx } = await supabase
-      .from('transactions')
-      .select('id, status, currency, subtitle')
-      .eq('external_reference', reference)
-      .maybeSingle();
-    existing = tx;
-    if (tx && String(tx.status || '').toLowerCase() === 'success') {
-      console.log('creditUser: already credited', reference);
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('balance, balance_usd')
-        .eq('id', userId)
-        .maybeSingle();
-      return {
-        balance: Number(profile?.balance || 0),
-        balance_usd: Number(profile?.balance_usd || 0),
-        wallet: 'ngn',
-        already: true
-      };
-    }
-    const cur = String(tx?.currency || '').toUpperCase();
-    if (cur === 'USD' || /usd wallet/i.test(String(tx?.subtitle || ''))) wallet = 'usd';
-  } catch (_) {}
-
-  if (wallet === 'ngn') {
-    try {
-      const { data: intent } = await supabase
-        .from('deposit_intents')
-        .select('wallet, currency')
-        .eq('external_id', reference)
-        .maybeSingle();
-      const w = String(intent?.wallet || intent?.currency || '').toLowerCase();
-      if (w === 'usd' || w === 'dollar') wallet = 'usd';
-    } catch (_) {}
+async function creditUser(userId, amountNgn, reference, provider = 'pocketfi') {
+  if (!userId || !reference || !(Number(amountNgn) > 0)) {
+    throw new Error('Invalid wallet deposit credit parameters');
   }
 
-  const { data: profile } = await supabase
+  const ref = String(reference);
+  let wallet = 'ngn';
+  let existing = null;
+
+  // Preserve the wallet selected when the pending checkout was created.
+  const { data: tx, error: txReadError } = await supabase
+    .from('transactions')
+    .select('id, user_id, status, currency, subtitle, type')
+    .eq('external_reference', ref)
+    .eq('type', 'deposit')
+    .maybeSingle();
+  if (txReadError) throw new Error('Deposit reference lookup failed: ' + txReadError.message);
+  existing = tx;
+  if (existing && existing.user_id !== userId) {
+    throw new Error('Deposit reference is already associated with another customer');
+  }
+  const cur = String(existing?.currency || '').toUpperCase();
+  if (cur === 'USD' || /usd wallet/i.test(String(existing?.subtitle || ''))) wallet = 'usd';
+
+  if (wallet === 'ngn') {
+    const { data: intent, error: intentReadError } = await supabase
+      .from('deposit_intents')
+      .select('wallet, currency')
+      .eq('external_id', ref)
+      .maybeSingle();
+    // Older deployments do not have optional wallet/currency columns.
+    if (!intentReadError) {
+      const w = String(intent?.wallet || intent?.currency || '').toLowerCase();
+      if (w === 'usd' || w === 'dollar') wallet = 'usd';
+    }
+  }
+
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('balance, balance_usd, customer_id, email, full_name')
+    .select('customer_id, email, full_name, username')
     .eq('id', userId)
     .maybeSingle();
+  if (profileError || !profile) {
+    throw new Error('Deposit customer profile could not be loaded' + (profileError?.message ? ': ' + profileError.message : ''));
+  }
 
-  // Resolve email (profile first, then auth user)
-  let email = profile?.email || null;
-  let displayName = profile?.full_name || null;
+  let email = profile.email || null;
+  const displayName = profile.full_name || profile.username || null;
   if (!email) {
     try {
       const { data: authUser } = await supabase.auth.admin.getUserById(userId);
       email = authUser?.user?.email || null;
-      if (!displayName) {
-        displayName = authUser?.user?.user_metadata?.full_name || authUser?.user?.user_metadata?.name || null;
-      }
     } catch (_) {}
   }
 
-  const amountUsd = Math.round((amountNgn / USD_RATE) * 10000) / 10000;
+  const amountUsd = Math.round((Number(amountNgn) / USD_RATE) * 10000) / 10000;
+  const amountLabel = wallet === 'usd'
+    ? '$' + amountUsd.toFixed(2)
+    : '₦' + Number(amountNgn).toLocaleString();
+  const subtitle = wallet === 'usd'
+    ? `Funded USD Wallet · ₦${USD_RATE.toLocaleString()}/$1`
+    : 'Funded NGN Wallet';
 
-  if (wallet === 'usd') {
-    const currentUsd = Number(profile?.balance_usd ?? 0) || 0;
-    const nextUsd = currentUsd + amountUsd;
-    const { error: balErr } = await supabase
-      .from('profiles')
-      .update({ balance_usd: nextUsd, updated_at: new Date().toISOString() })
-      .eq('id', userId);
-    if (balErr) throw new Error('USD balance update failed: ' + balErr.message);
+  // The RPC serializes each payment reference and updates the wallet + ledger
+  // in one database transaction. Duplicate webhooks return already=true.
+  const { data: credit, error: creditError } = await supabase.rpc('mj_credit_wallet_deposit', {
+    p_user_id: userId,
+    p_amount_ngn: Number(amountNgn),
+    p_amount_usd: amountUsd,
+    p_wallet: wallet,
+    p_reference: ref,
+    p_provider: String(provider || 'pocketfi'),
+    p_amount_label: amountLabel,
+    p_subtitle: subtitle
+  });
+  if (creditError) throw new Error('Atomic wallet credit failed: ' + creditError.message);
 
-    const patch = {
-      status: 'success',
-      title: 'Deposit',
-      subtitle: `Funded USD Wallet · ₦${USD_RATE.toLocaleString()}/$1`,
-      amount: `$${amountUsd.toFixed(2)}`,
-      amount_ngn: amountNgn,
-      currency: 'USD',
-      type: 'deposit',
-      category: 'Deposit',
-      channel: 'Bank Transfer'
-    };
-    if (existing?.id) {
-      await supabase.from('transactions').update(patch).eq('id', existing.id);
-    } else {
-      await supabase.from('transactions').insert({
-        user_id: userId,
-        customer_id: profile?.customer_id || null,
-        ...patch,
-        payment_provider: 'pocketfi',
-        external_reference: reference
-      });
-    }
-    try {
-      await supabase
-        .from('deposit_intents')
-        .update({ status: 'success', wallet: 'usd' })
-        .eq('external_id', reference);
-    } catch (_) {}
-
-    // Await email so Vercel does not freeze before Resend is called
-    try {
-      await sendDepositEmail({
-        to: email,
-        name: displayName,
-        amountLabel: `$${amountUsd.toFixed(2)}`,
-        walletLabel: 'USD Wallet',
-        reference
-      });
-    } catch (e) {
-      console.error('[deposit-email] unexpected', e?.message || e);
-    }
-
-    await tryPayReferral(userId, amountNgn, reference);
-    await sendPushToUser(supabase, userId, {
-      title: 'Deposit received',
-      body: '$' + amountUsd.toFixed(2) + ' has been added to your USD wallet.',
-      url: '/dashboard.html',
-      type: 'deposit'
-    });
-    return { balance_usd: nextUsd, wallet: 'usd', amount_usd: amountUsd };
+  const result = credit && typeof credit === 'object' ? credit : {};
+  if (result.already) {
+    console.log('creditUser: already credited', ref);
+    return { ...result, already: true, wallet };
   }
 
-  const current = Number(profile?.balance ?? 0) || 0;
-  const next = current + amountNgn;
-  const { error: balErr } = await supabase
-    .from('profiles')
-    .update({ balance: next, updated_at: new Date().toISOString() })
-    .eq('id', userId);
-  if (balErr) throw new Error('balance update failed: ' + balErr.message);
-
-  const patchNgn = {
-    status: 'success',
-    title: 'Deposit',
-    subtitle: 'Funded NGN Wallet',
-    amount: `₦${amountNgn.toLocaleString()}`,
-    amount_ngn: amountNgn,
-    currency: 'NGN',
-    type: 'deposit',
-    category: 'Deposit',
-    channel: 'Bank Transfer'
-  };
-  if (existing?.id) {
-    await supabase.from('transactions').update(patchNgn).eq('id', existing.id);
-  } else {
-    await supabase.from('transactions').insert({
-      user_id: userId,
-      customer_id: profile?.customer_id || null,
-      ...patchNgn,
-      payment_provider: 'pocketfi',
-      external_reference: reference
-    });
-  }
-
-  try {
-    await supabase
-      .from('deposit_intents')
-      .update({ status: 'success', wallet: 'ngn' })
-      .eq('external_id', reference);
-  } catch (_) {}
-
-  // Await email so Vercel does not freeze before Resend is called
+  // Notifications are deliberately outside the database transaction and run
+  // only for the request that actually performed the credit.
   try {
     await sendDepositEmail({
       to: email,
       name: displayName,
-      amountLabel: `₦${amountNgn.toLocaleString()}`,
-      walletLabel: 'NGN Wallet',
-      reference
+      amountLabel,
+      walletLabel: wallet === 'usd' ? 'USD Wallet' : 'NGN Wallet',
+      reference: ref
     });
   } catch (e) {
     console.error('[deposit-email] unexpected', e?.message || e);
   }
 
-  await tryPayReferral(userId, amountNgn, reference);
-  await sendPushToUser(supabase, userId, {
-    title: 'Deposit received',
-    body: '₦' + amountNgn.toLocaleString() + ' has been added to your NGN wallet.',
-    url: '/dashboard.html',
-    type: 'deposit'
-  });
-  return { balance: next, wallet: 'ngn' };
+  await tryPayReferral(userId, amountNgn, ref);
+  try {
+    await sendPushToUser(supabase, userId, {
+      title: 'Deposit received',
+      body: (wallet === 'usd' ? '$' + amountUsd.toFixed(2) : '₦' + Number(amountNgn).toLocaleString()) +
+        (wallet === 'usd' ? ' has been added to your USD wallet.' : ' has been added to your NGN wallet.'),
+      url: '/dashboard.html',
+      type: 'deposit'
+    });
+  } catch (_) {}
+  return { ...result, wallet, amount_usd: wallet === 'usd' ? amountUsd : undefined };
 }
 
 function normalizeSig(s) {
@@ -2252,7 +2125,7 @@ async function handleHeleketWebhook(req, res, raw) {
 
   const reference = 'heleket_' + (uuid || orderId);
   try {
-    const credited = await creditUser(userId, amountNgn, reference);
+    const credited = await creditUser(userId, amountNgn, reference, 'heleket');
     if (credited) {
       try {
         await supabase.from('deposit_intents').update({
