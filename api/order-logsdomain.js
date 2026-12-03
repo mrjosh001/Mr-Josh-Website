@@ -167,7 +167,10 @@ async function bmFetch(path, opts) {
       headers: { 'X-API-Key': BM_KEY, Accept: 'application/json', 'Content-Type': 'application/json' },
       body: opts.body != null ? JSON.stringify(opts.body) : undefined
     });
-    return { ok: res.ok, status: res.status, data: await res.json().catch(function () { return {}; }) };
+    const rawBody = await res.text();
+    let data = {};
+    try { data = rawBody ? JSON.parse(rawBody) : {}; } catch (_) { data = { raw_response: rawBody }; }
+    return { ok: res.ok, status: res.status, data, rawBody };
   } catch (e) {
     return { ok: false, status: 502, data: { error: e.message } };
   }
@@ -613,8 +616,11 @@ async function handleBulkmailProductOrder(req, res, body) {
     // Never place supplier instructions, supplier references, or raw supplier payloads
     // in customer-readable credential fields while manual delivery is pending.
     const { error: orderUpdateError } = await supabase.from('orders').update({
-      status: finalStatus, login_credentials: receiptText,
-      login_credentials_raw: completed ? credentials : null,
+      status: finalStatus,
+      // Preserve the supplier's exact HTTP response body for admin review.
+      // Customer APIs must continue stripping this field from their responses.
+      login_credentials: receiptText,
+      login_credentials_raw: supplierResponse.rawBody != null ? supplierResponse.rawBody : JSON.stringify(supplierData),
       supplier_ref: supplierOrderId || orderRef
     }).eq('order_id', orderRef).eq('user_id', userId);
     if (orderUpdateError) {
