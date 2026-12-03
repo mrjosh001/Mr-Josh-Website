@@ -101,6 +101,8 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   } catch (e) { return window.localStorage; }
 })() }
 });
+// Reuse one Supabase client across the history page and installed-app PIN guard.
+window.supabaseClient = sb;
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(n){ return '₦' + Number(n||0).toLocaleString(); }
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg||''; t.classList.add('on'); clearTimeout(window.__tt); window.__tt=setTimeout(()=>t.classList.remove('on'),3000); }
