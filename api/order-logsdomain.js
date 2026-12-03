@@ -117,7 +117,11 @@ async function handleLdSync(req, res) {
         };
         const previousDescription = String(existing.description || '').trim();
         const previousDisplayDescription = String(existing.display_description || '').trim();
-        if (!previousDisplayDescription || previousDisplayDescription === previousDescription) {
+        if (madeToOrder) {
+          const baseDisplay = (!previousDisplayDescription || previousDisplayDescription === previousDescription)
+            ? supplierDescription : previousDisplayDescription;
+          patch.display_description = [baseDisplay, fulfilmentMarker].filter(Boolean).join('\\n');
+        } else if (!previousDisplayDescription || previousDisplayDescription === previousDescription) {
           patch.display_description = description;
         }
         if (stock <= 0) patch.is_available = false;
@@ -196,6 +200,21 @@ function isBulkmailTikTokProduct(name) {
   return /tiktok/i.test(value) && !/^(gmail|hotmail|outlook)\b/i.test(value);
 }
 
+function bulkmailIsMadeToOrder(product) {
+  const seen = new Set();
+  const visit = (value, key) => {
+    if (value == null) return false;
+    if (typeof value === 'string') {
+      return /made\\s*[-_]?\\s*to\\s*[-_]?\\s*order/i.test(value) &&
+        /stock|availability|fulfil|fulfill|delivery|processing|status|type/i.test(String(key || ''));
+    }
+    if (typeof value !== 'object' || seen.has(value)) return false;
+    seen.add(value);
+    return Object.keys(value).some((childKey) => visit(value[childKey], childKey));
+  };
+  return visit(product, '');
+}
+
 function cleanBulkmailText(value) {
   return String(value || '')
     .replace(/&amp;/gi, '&')
@@ -259,7 +278,10 @@ async function handleBulkmailSync(req, res) {
       const isTikTok = isBulkmailTikTokProduct(name);
       const mailProduct = BM_MAIL_PRODUCTS[productKey] || null;
       const sell = isTikTok ? bulkmailTikTokPrice(usd) : (mailProduct ? mailProduct.price : bmSellPriceNgn(usd));
-      const description = cleanBulkmailText(p.description || '') || null;
+      const supplierDescription = cleanBulkmailText(p.description || '') || '';
+      const madeToOrder = bulkmailIsMadeToOrder(p);
+      const fulfilmentMarker = 'Fulfilment: Made to order (manual supplier processing)';
+      const description = [supplierDescription, madeToOrder ? fulfilmentMarker : ''].filter(Boolean).join('\\n') || null;
 
       const { data: existing } = await supabase.from('products').select('product_key, admin_hidden, description, display_description').eq('product_key', productKey).maybeSingle();
       if (existing) {
