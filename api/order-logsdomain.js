@@ -705,6 +705,8 @@ export default async function handler(req, res) {
   }
 
   const proxyAction = String(body.action || '').toLowerCase();
+  // Ordinary BulkMail catalogue items use bm_<numeric id>; keep them out of Logs Domain validation.
+  if (/^bm_\d+$/i.test(String(body.product_key || ''))) return handleBulkmailProductOrder(req, res, body);
   if (proxyAction === 'bulkmail_proxy_order') return handleBulkmailProxyAction(req, res, 'order', body);
   if (proxyAction === 'bulkmail_proxy_update_variant') return handleBulkmailProxyAction(req, res, 'update_variant', body);
 
