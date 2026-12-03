@@ -167,7 +167,10 @@ async function bmFetch(path, opts) {
       headers: { 'X-API-Key': BM_KEY, Accept: 'application/json', 'Content-Type': 'application/json' },
       body: opts.body != null ? JSON.stringify(opts.body) : undefined
     });
-    return { ok: res.ok, status: res.status, data: await res.json().catch(function () { return {}; }) };
+    const rawBody = await res.text();
+    let data = {};
+    try { data = rawBody ? JSON.parse(rawBody) : {}; } catch (_) { data = { raw_response: rawBody }; }
+    return { ok: res.ok, status: res.status, data, rawBody };
   } catch (e) {
     return { ok: false, status: 502, data: { error: e.message } };
   }
@@ -555,7 +558,8 @@ async function handleBulkmailProductOrder(req, res, body) {
       // Keep the debit and mark pending review to prevent a duplicate supplier order.
       await supabase.from('orders').update({
         status: 'pending_review',
-        login_credentials: 'Supplier response is being reconciled. Do not purchase again. Reference: ' + orderRef
+        login_credentials: 'Supplier response is being reconciled. Do not purchase again. Reference: ' + orderRef,
+        login_credentials_raw: supplierResponse.rawBody != null ? supplierResponse.rawBody : null
       }).eq('order_id', orderRef).eq('user_id', userId);
       await supabase.from('transactions').insert({
         user_id: userId, customer_id: customerId, type: 'log', category: product.name,
@@ -576,8 +580,11 @@ async function handleBulkmailProductOrder(req, res, body) {
           .eq('order_id', orderRef).eq('user_id', userId);
         return res.status(202).json({ success: false, pending: true, message: 'Supplier rejected the order, but the refund needs support review. Reference: ' + orderRef });
       }
-      await supabase.from('orders').update({ status: 'failed', login_credentials: 'BulkMail rejected the order. Wallet refunded.' })
-        .eq('order_id', orderRef).eq('user_id', userId);
+      await supabase.from('orders').update({
+        status: 'failed',
+        login_credentials: 'BulkMail rejected the order. Wallet refunded.',
+        login_credentials_raw: supplierResponse.rawBody != null ? supplierResponse.rawBody : JSON.stringify(supplierData)
+      }).eq('order_id', orderRef).eq('user_id', userId);
       return res.status(400).json({ success: false, message: reason + '. Your wallet has been refunded.' });
     }
 
@@ -613,8 +620,11 @@ async function handleBulkmailProductOrder(req, res, body) {
     // Never place supplier instructions, supplier references, or raw supplier payloads
     // in customer-readable credential fields while manual delivery is pending.
     const { error: orderUpdateError } = await supabase.from('orders').update({
-      status: finalStatus, login_credentials: receiptText,
-      login_credentials_raw: completed ? credentials : null,
+      status: finalStatus,
+      // Preserve the supplier's exact HTTP response body for admin review.
+      // Customer APIs must continue stripping this field from their responses.
+      login_credentials: receiptText,
+      login_credentials_raw: supplierResponse.rawBody != null ? supplierResponse.rawBody : JSON.stringify(supplierData),
       supplier_ref: supplierOrderId || orderRef
     }).eq('order_id', orderRef).eq('user_id', userId);
     if (orderUpdateError) {
