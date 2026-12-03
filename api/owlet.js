@@ -945,13 +945,13 @@ async function handleTelegramShop(req, res) {
     return res.status(500).json({ success: false, message: 'Could not load Telegram packages' });
   }
 
-  const out = { premium: [], stars: [], services: [] };
+  const out = { premium: [], stars: [] };
   for (const s of (data || [])) {
     if (s.is_available === false) continue;
     const price = Math.ceil(Number(s.price_ngn) || 0);
     if (price <= 0) continue;
     const kind = telegramKind(s);
-    if (!kind && !/telegram/i.test(String(s.category || ''))) continue;
+    if (!kind) continue;
     if (kind === 'premium') {
       out.premium.push({
         service_id: String(s.service_id),
@@ -973,22 +973,9 @@ async function handleTelegramShop(req, res) {
         pricing: 'per_1k',
         kind: 'stars'
       });
-    } else {
-      out.services.push({
-        service_id: String(s.service_id),
-        name: String(s.name || 'Telegram service'),
-        category: String(s.category || 'Telegram services'),
-        min_quantity: Math.max(1, Number(s.min_quantity) || 1),
-        max_quantity: Math.max(1, Number(s.max_quantity) || 1000000),
-        price_ngn: price,
-        pricing: 'per_1k',
-        kind: 'service'
-      });
-    }
   }
   out.premium.sort((a, b) => (a.months ?? 999) - (b.months ?? 999) || a.price_ngn - b.price_ngn);
   out.stars.sort((a, b) => a.price_ngn - b.price_ngn);
-  out.services.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
   return res.status(200).json({ success: true, data: out });
 }
 
@@ -1086,8 +1073,7 @@ async function handleOrder(req, res) {
   // Every SMMKings Telegram category is part of the Telegram Shop. Only
   // Premium and Stars have fixed/dedicated pricing and username normalization.
   const tgKind = requestedSmmkings && service ? telegramKind(service) : null;
-  const isTelegramService = requestedSmmkings && service && /telegram/i.test(String(service.category || ''));
-  const isTg = !!isTelegramService;
+  const isTg = !!tgKind;
   if (sErr || !service) {
     return res.status(404).json({ success: false, message: 'Service not found or unavailable' });
   }

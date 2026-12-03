@@ -6,6 +6,7 @@
 <title>Telegram Premium &amp; Stars | MJ HUB</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/mj-page-loader.js"></script>
 <style>
 :root {
   --bg:#0b1220; --card:#121a2b; --card2:#182234; --line:rgba(148,163,184,.14);
@@ -28,7 +29,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
 .hero h2{margin:0 0 8px;font-size:20px;line-height:1.25}
 .hero p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.45}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:14px}
-.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;background:var(--card2);padding:6px;border-radius:14px;margin-bottom:16px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--card2);padding:6px;border-radius:14px;margin-bottom:16px}
 .tab{border:0;background:transparent;color:var(--muted);padding:12px 8px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
 .tab.on{background:var(--blue);color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.35)}
 .lbl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
@@ -83,17 +84,10 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     <div class="tabs" role="tablist">
       <button type="button" class="tab on" data-k="premium"><i class="fa-solid fa-certificate"></i> Premium</button>
       <button type="button" class="tab" data-k="stars"><i class="fa-solid fa-star"></i> Stars</button>
-      <button type="button" class="tab" data-k="services"><i class="fa-solid fa-layer-group"></i> All services</button>
     </div>
 
     <p class="lbl" id="packLabel">Subscription duration</p>
     <div class="pills" id="packPills"><div class="empty">Loading packages…</div></div>
-    <div id="genericControls" hidden>
-      <div class="field"><label for="tgCategory">Service category</label><select class="input" id="tgCategory"></select></div>
-      <div class="field"><label for="tgService">Available service</label><select class="input" id="tgService"></select></div>
-      <div class="field"><label for="tgQuantity">Quantity</label><input class="input" id="tgQuantity" type="number" min="1" step="1" value="1"/></div>
-      <p id="tgRate" style="margin:0 0 12px;color:var(--muted);font-size:12px"></p>
-    </div>
 
     <div class="field">
       <label for="username" id="targetLabel">Telegram username or profile link</label>
@@ -161,8 +155,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
   });
 
   let kind = 'premium';
-  let catalog = { premium: [], stars: [], services: [] };
-  let genericSelected = null;
+  let catalog = { premium: [], stars: [] };
   let selected = null;
   let starsQty = 50;
   let busy = false;
@@ -189,11 +182,6 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
   }
 
   function totalNow(){
-    if(kind==='services'){
-      if(!genericSelected)return 0;
-      const q=Math.max(1,Number(document.getElementById('tgQuantity').value)||1);
-      return Math.ceil(Number(genericSelected.price_ngn)/1000*q);
-    }
     if (!selected) return 0;
     if (kind === 'premium' || selected.pricing === 'fixed') {
       return Math.ceil(Number(selected.price_ngn) || 0);
@@ -254,35 +242,6 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     document.getElementById('btnBuy').disabled = false;
   }
 
-  function paintGeneric(){
-    const cats=[...new Set(catalog.services.map(s=>s.category||'Telegram services'))].sort();
-    const ce=document.getElementById('tgCategory'),se=document.getElementById('tgService');
-    const oldCat=ce.value,oldId=se.value;
-    ce.replaceChildren(...cats.map(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;return o;}));
-    if(cats.includes(oldCat))ce.value=oldCat;
-    const rows=catalog.services.filter(s=>(s.category||'Telegram services')===ce.value);
-    se.replaceChildren(...rows.map(s=>{const o=document.createElement('option');o.value=String(s.service_id);o.textContent=s.name;return o;}));
-    if(rows.some(s=>String(s.service_id)===oldId))se.value=oldId;
-    genericSelected=rows.find(s=>String(s.service_id)===se.value)||rows[0]||null;
-    const q=document.getElementById('tgQuantity');
-    if(genericSelected){
-      const min=Math.max(1,Number(genericSelected.min_quantity)||1),max=Math.max(min,Number(genericSelected.max_quantity)||min);
-      q.min=String(min);q.max=String(max);if(!q.value||Number(q.value)<min||Number(q.value)>max)q.value=String(min);
-      document.getElementById('tgRate').textContent='Rate '+fmt(genericSelected.price_ngn)+' per 1,000. Quantity '+min.toLocaleString()+' to '+max.toLocaleString()+'.';
-    }else document.getElementById('tgRate').textContent='No sellable services in this category.';
-    document.getElementById('totalPrice').textContent=fmt(totalNow());document.getElementById('btnBuy').disabled=!genericSelected;
-  }
-  function setKind(k){
-    kind=k;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.getAttribute('data-k')===k));
-    const g=k==='services';document.getElementById('genericControls').hidden=!g;
-    document.getElementById('packLabel').hidden=g;document.getElementById('packPills').hidden=g;
-    document.getElementById('targetLabel').textContent=g?'Telegram post, channel, group or bot link':'Telegram username or profile link';
-    document.getElementById('username').placeholder=g?'https://t.me/channel/123 or https://t.me/channel':'@username or https://t.me/username';
-    if(g)paintGeneric();else paintPills();
-  }
-  document.getElementById('tgCategory').addEventListener('change',paintGeneric);
-  document.getElementById('tgService').addEventListener('change',paintGeneric);
-  document.getElementById('tgQuantity').addEventListener('input',()=>document.getElementById('totalPrice').textContent=fmt(totalNow()));
   document.querySelectorAll('.tab').forEach(t => { t.onclick = () => setKind(t.getAttribute('data-k')); });
 
   // Always produce https://t.me/username, whatever the user typed:
@@ -309,7 +268,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
   }
 
   async function loadShop(){
-    const groups = { premium: [], stars: [], services: [] };
+    const groups = { premium: [], stars: [] };
     try {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) return;
@@ -323,7 +282,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
           const res = await fetch('/api/owlet?action=telegram_shop', { headers: h });
           const data = await res.json().catch(()=>({}));
           if (res.ok && data.success && data.data) {
-            for (const key of ['premium','stars','services']) {
+            for (const key of ['premium','stars']) {
               for (const row of (data.data[key] || [])) {
                 if (row && row.service_id != null) groups[key].push(row);
               }
@@ -332,16 +291,23 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
         }
       } catch (_) {}
 
-      // Always reconcile against all available Telegram service rows. This
-      // recovers packages omitted by a partial/stale API response.
+      // Reconcile the API catalogue with direct database reads. The targeted
+      // Premium query ensures every subscription duration is included.
       const { data: rows, error } = await sb
         .from('booster_services')
         .select('service_id,name,category,price_ngn,min_quantity,max_quantity,is_available')
         .eq('source', 'smmkings')
         .limit(2000);
+      const { data: premiumRows } = await sb
+        .from('booster_services')
+        .select('service_id,name,category,price_ngn,min_quantity,max_quantity,is_available')
+        .eq('source', 'smmkings')
+        .ilike('category', '%Telegram Premium to any%')
+        .limit(100);
+      const catalogRows = [...(rows || []), ...(premiumRows || [])];
 
       if (!error) {
-        for (const s of (rows || [])) {
+        for (const s of catalogRows) {
           if (s.is_available === false) continue;
           const price = Math.ceil(Number(s.price_ngn) || 0);
           if (price <= 0) continue;
@@ -365,9 +331,6 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
           }
           if (key && item && !groups[key].some(r => String(r.service_id) === item.service_id)) {
             groups[key].push(item);
-          } else if (!key && /telegram/i.test(cat)) {
-            const generic={service_id:String(s.service_id),name:String(s.name||'Telegram service'),category:cat,min_quantity:Math.max(1,Number(s.min_quantity)||1),max_quantity:Math.max(1,Number(s.max_quantity)||1000000),price_ngn:price,pricing:'per_1k',kind:'service'};
-            if(!groups.services.some(r=>r.service_id===generic.service_id))groups.services.push(generic);
           }
         }
       }
@@ -378,11 +341,10 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
         String(a.service_id).localeCompare(String(b.service_id))
       );
       groups.stars.sort((a,b) => a.price_ngn - b.price_ngn);
-      groups.services.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));
       catalog = groups;
       paintPills();
     } catch(e) {
-      document.getElementById('packPills').textContent='Could not load Telegram services. Pull down to refresh or try again.';
+      document.getElementById('packPills').textContent='Could not load Premium and Stars packages. Pull down to refresh or try again.';
     }
   }
 
@@ -416,11 +378,12 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     if (busy || !selected) return;
     const err = document.getElementById('err');
     err.textContent = '';
-    const rawTarget=document.getElementById('username').value.trim();
-    const link=kind==='services'?rawTarget:normalizeTelegramLink(rawTarget);
-    if(!link){err.textContent=kind==='services'?'Enter the Telegram target link for this service.':'Enter a valid Telegram username (e.g. @username)';return;}
-    const qty=kind==='premium'?1:kind==='stars'?starsQty:Math.max(1,Number(document.getElementById('tgQuantity').value)||0);
-    if(kind==='services'&&(!genericSelected||qty<Number(genericSelected.min_quantity)||qty>Number(genericSelected.max_quantity))){err.textContent='Quantity must be between '+Number(genericSelected?.min_quantity||1).toLocaleString()+' and '+Number(genericSelected?.max_quantity||1).toLocaleString();return;}
+    const link = normalizeTelegramLink(document.getElementById('username').value);
+    if (!link) {
+      err.textContent = 'Enter a valid Telegram username (e.g. @username)';
+      return;
+    }
+    const qty = kind === 'premium' ? 1 : starsQty;
     busy = true;
     const btn = document.getElementById('btnBuy');
     btn.disabled = true; btn.textContent = 'Processing…';
@@ -432,7 +395,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
         headers: h,
         body: JSON.stringify({
           source: 'smmkings',
-          service_id: kind==='services'?genericSelected.service_id:selected.service_id,
+          service_id: selected.service_id,
           link: link,
           quantity: qty
         })
@@ -458,20 +421,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     }
   };
 
-  let refreshing=false,touchStartY=0,pullDistance=0;
-  const hint=document.createElement('div');
-  hint.textContent='↓ Pull down to refresh';
-  hint.style.cssText='position:fixed;top:62px;left:50%;transform:translate(-50%,-60px);z-index:8;padding:9px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--muted);font-size:12px;font-weight:700;transition:transform .15s;pointer-events:none';
-  document.body.appendChild(hint);
-  async function refreshShop(){
-    if(refreshing)return;refreshing=true;hint.textContent='↻ Refreshing Telegram services…';hint.style.transform='translate(-50%,8px)';
-    try{await Promise.all([loadShop(),loadRecent()]);}
-    finally{refreshing=false;hint.textContent='↓ Pull down to refresh';hint.style.transform='translate(-50%,-60px)';}
-  }
-  document.addEventListener('touchstart',e=>{touchStartY=window.scrollY<=0&&e.touches.length===1?e.touches[0].clientY:0;},{passive:true});
-  document.addEventListener('touchmove',e=>{if(!touchStartY||refreshing||window.scrollY>0||e.touches.length!==1)return;pullDistance=Math.max(0,e.touches[0].clientY-touchStartY);if(pullDistance>12)hint.style.transform='translate(-50%,'+Math.min(8,pullDistance*.18-12)+'px)';},{passive:true});
-  document.addEventListener('touchend',()=>{if(touchStartY&&pullDistance>=75)refreshShop();else hint.style.transform='translate(-50%,-60px)';touchStartY=0;pullDistance=0;},{passive:true});
-  loadShop();
+    loadShop();
   loadRecent();
 })();
 </script>
