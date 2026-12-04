@@ -735,6 +735,9 @@ async function handleBulkmailOrderPoll(req, res) {
 
   for (const order of pendingOrders || []) {
     if (String(order.status || '').toLowerCase() === 'completed') {
+      // Only retry notices for orders completed by this polling workflow; do not
+      // send retroactive emails for historical completed orders.
+      if (!order.bulkmail_last_polled_at) continue;
       if (!order.bulkmail_completion_email_sent_at) {
         const { data: profile } = await supabase.from('profiles')
           .select('email, full_name').eq('id', order.user_id).maybeSingle();
