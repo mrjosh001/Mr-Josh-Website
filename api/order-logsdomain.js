@@ -773,15 +773,18 @@ async function handleBulkmailOrderPoll(req, res) {
           } catch (_) {}
         }
         if (recipient) {
-          const productName = String(order.product_name || 'your BulkMail order').trim();
+          const productName = String(order.product_name || 'BulkMail purchase').trim();
+          const customerOrderId = String(order.order_id || '').trim();
+          const orderQuantity = Math.max(1, Number(order.quantity || 1));
+          const completedAt = new Date().toISOString();
           const displayName = String(profile?.full_name || 'there').trim();
           try {
             await sendEmailWithFallback({
-              from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ HUB <onboarding@resend.dev>',
+              from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ HUB <noreply@mjhub.store>',
               to: recipient,
-              subject: 'Your MJ HUB order has been completed',
-              html: '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Your order is ready</h2><p>Hello ' + escapeHtml(displayName) + ',</p><p>Your order for <strong>' + escapeHtml(productName) + '</strong> has been completed successfully.</p><p>Log in to MJ HUB and open <strong>My Orders</strong> to view your credentials.</p><p><a href="https://app.mjhub.store/my-orders.html">View My Orders</a></p><p style="color:#667085;font-size:13px">For security, credentials are not included in this email.</p><p>MJ HUB Support</p></div>',
-              text: 'Your MJ HUB order has been completed. Log in and open My Orders to view your delivery details: https://app.mjhub.store/my-orders.html'
+              subject: 'Completed: ' + productName + ' | MJ HUB order ' + customerOrderId,
+              html: '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Your order is ready</h2><p>Hello ' + escapeHtml(displayName) + ',</p><p>Your MJ HUB purchase has been completed successfully.</p><table style="width:100%;border-collapse:collapse;margin:18px 0"><tr><td style="padding:8px;border-bottom:1px solid #eee;color:#667085">Order ID</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right"><strong>' + escapeHtml(customerOrderId) + '</strong></td></tr><tr><td style="padding:8px;border-bottom:1px solid #eee;color:#667085">Product</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right"><strong>' + escapeHtml(productName) + '</strong></td></tr><tr><td style="padding:8px;border-bottom:1px solid #eee;color:#667085">Quantity</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right"><strong>' + orderQuantity + '</strong></td></tr><tr><td style="padding:8px;color:#667085">Status</td><td style="padding:8px;text-align:right"><strong>Completed</strong></td></tr></table><p>Completed on: ' + escapeHtml(completedAt) + '</p><p>Log in to MJ HUB and open <strong>My Orders</strong> to view your delivery details.</p><p><a href="https://app.mjhub.store/my-orders.html" style="display:inline-block;padding:12px 18px;background:#155eef;color:#fff;text-decoration:none;border-radius:8px">View My Orders</a></p><p style="color:#667085;font-size:13px">For security, delivery details are available only inside your MJ HUB account.</p><p>MJ HUB Support</p></div>',
+              text: 'Your MJ HUB order has been completed.\nOrder ID: ' + customerOrderId + '\nProduct: ' + productName + '\nQuantity: ' + orderQuantity + '\nStatus: Completed\nCompleted on: ' + completedAt + '\nView your delivery details in My Orders: https://app.mjhub.store/my-orders.html'
             }, { context: 'bulkmail-order-completion' });
             const { error: markError } = await supabase.from('orders')
               .update({ bulkmail_completion_email_sent_at: new Date().toISOString() })
@@ -840,7 +843,7 @@ async function handleBulkmailOrderPoll(req, res) {
         })
         .eq('id', order.id)
         .in('status', ['pending', 'processing', 'pending_review', 'awaiting_delivery'])
-        .select('id, order_id, user_id, product_name')
+        .select('id, order_id, user_id, product_name, quantity')
         .maybeSingle();
       if (updateError || !updatedOrder) {
         failures.push({ order_id: order.order_id, reason: updateError?.message || 'order_completion_race' });
@@ -869,14 +872,24 @@ async function handleBulkmailOrderPoll(req, res) {
 
       if (recipient && !order.bulkmail_completion_email_sent_at) {
         const displayName = String(profile?.full_name || 'there').trim();
-        const subject = 'Your MJ HUB order has been completed';
+        const customerOrderId = String(updatedOrder.order_id || order.order_id || '').trim();
+        const customerProductName = String(updatedOrder.product_name || order.product_name || 'BulkMail purchase').trim();
+        const orderQuantity = Math.max(1, Number(updatedOrder.quantity || order.quantity || 1));
+        const completedAt = new Date().toISOString();
+        const subject = 'Completed: ' + customerProductName + ' | MJ HUB order ' + customerOrderId;
         const html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6">' +
           '<h2 style="margin-bottom:8px">Your order is ready</h2>' +
           '<p>Hello ' + escapeHtml(displayName) + ',</p>' +
-          '<p>Your MJ HUB order has been completed successfully.</p>' +
+          '<p>Your MJ HUB purchase has been completed successfully.</p>' +
+          '<table style="width:100%;border-collapse:collapse;margin:18px 0">' +
+          '<tr><td style="padding:8px;border-bottom:1px solid #eee;color:#667085">Order ID</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right"><strong>' + escapeHtml(customerOrderId) + '</strong></td></tr>' +
+          '<tr><td style="padding:8px;border-bottom:1px solid #eee;color:#667085">Product</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right"><strong>' + escapeHtml(customerProductName) + '</strong></td></tr>' +
+          '<tr><td style="padding:8px;border-bottom:1px solid #eee;color:#667085">Quantity</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right"><strong>' + orderQuantity + '</strong></td></tr>' +
+          '<tr><td style="padding:8px;color:#667085">Status</td><td style="padding:8px;text-align:right"><strong>Completed</strong></td></tr></table>' +
+          '<p>Completed on: ' + escapeHtml(completedAt) + '</p>' +
           '<p>Log in to your MJ HUB account and open <strong>My Orders</strong> to view your delivery details.</p>' +
           '<p><a href="https://app.mjhub.store/my-orders.html" style="display:inline-block;padding:12px 18px;background:#155eef;color:#fff;text-decoration:none;border-radius:8px">View My Orders</a></p>' +
-          '<p style="color:#667085;font-size:13px">For security, your delivery details are available inside your account and are not included in this email.</p>' +
+          '<p style="color:#667085;font-size:13px">For security, your delivery details are available only inside your MJ HUB account.</p>' +
           '<p>MJ HUB Support</p></div>';
         try {
           await sendEmailWithFallback({
@@ -884,7 +897,7 @@ async function handleBulkmailOrderPoll(req, res) {
             to: recipient,
             subject,
             html,
-            text: 'Your MJ HUB order for ' + productName + ' has been completed. Log in and open My Orders to view your credentials: https://app.mjhub.store/my-orders.html'
+            text: 'Your MJ HUB order has been completed.\nOrder ID: ' + customerOrderId + '\nProduct: ' + customerProductName + '\nQuantity: ' + orderQuantity + '\nStatus: Completed\nCompleted on: ' + completedAt + '\nView your delivery details in My Orders: https://app.mjhub.store/my-orders.html'
           }, { context: 'bulkmail-order-completion' });
           const { error: emailMarkError } = await supabase.from('orders')
             .update({ bulkmail_completion_email_sent_at: new Date().toISOString() })
