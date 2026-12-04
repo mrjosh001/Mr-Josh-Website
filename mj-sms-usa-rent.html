@@ -408,24 +408,20 @@ async function refreshVirtualSmsCatalog(shouldRender){
    return false;
   }
   vsRentPlans=j.data.filter(function(p){return String(p.country_code||'US').toUpperCase()==='US';});
+  allServices=dedupeServices(allServices);
   var byName={};
   allServices.forEach(function(s){var k=normSvcName(s.name);if(k&&!byName[k])byName[k]=s;});
   var byId={};
   vsRentPlans.forEach(function(p){
    var sid=String(p.service_id||'').trim(),name=String(p.service_name||'').trim(),k=normSvcName(name);
    if(!sid||!name)return;
-   var svc=byId[sid]||allServices.find(function(x){return String(x.vs_service_id||'')===sid;});
+   var svc=byId[sid]||allServices.find(function(x){return (x.vs_service_ids||[]).indexOf(sid)>=0||String(x.vs_service_id||'')===sid;});
    if(!svc&&k)svc=byName[k];
-   if(svc){
-    svc.vs_service_id=sid;
-    if(svc.gotsms_id===undefined)svc.gotsms_id=svc.id&&String(svc.id).indexOf('vs:')===0?null:svc.id;
-   }else{
-    svc={id:'vs:'+sid,name:name,logo:null,gotsms_id:null,vs_service_id:sid};
-    allServices.push(svc);
-   }
-   byId[sid]=svc;
-   if(k&&!byName[k])byName[k]=svc;
+   if(!svc){svc={id:'vs:'+sid,name:name,logo:null,gotsms_id:null,vs_service_id:sid,gotsms_ids:[],vs_service_ids:[sid]};allServices.push(svc);}
+   else{svc.vs_service_ids=Array.isArray(svc.vs_service_ids)?svc.vs_service_ids:[];if(svc.vs_service_ids.indexOf(sid)<0)svc.vs_service_ids.push(sid);svc.vs_service_id=svc.vs_service_ids[0]||sid;}
+   byId[sid]=svc;if(k&&!byName[k])byName[k]=svc;
   });
+  allServices=dedupeServices(allServices);
   sortServices();writeCache(allServices,false);if(shouldRender)renderServices();
   var note=document.getElementById('cacheNote');
   if(note)note.textContent='Services updated.';
@@ -451,12 +447,19 @@ function writeCache(services,refreshTtl){
 }
 
 function dedupeServices(list){
-  var seen={}, out=[];
+  var byName={},out=[];
   (list||[]).forEach(function(s){
-    var id=String(s&&s.id||'');
-    if(!id||seen[id])return;
-    seen[id]=1;
-    out.push({id:id,name:s.name||s.service_name||'Service',logo:s.logo||null,gotsms_id:(s.gotsms_id!==undefined?s.gotsms_id:id),vs_service_id:s.vs_service_id||null});
+    if(!s)return;
+    var id=String(s.id||''),name=String(s.name||s.service_name||'Service').trim(),key=normSvcName(name)||id;
+    if(!key)return;
+    var row=byName[key];
+    if(!row){row={id:id||('svc:'+key),name:name,logo:s.logo||null,gotsms_id:null,vs_service_id:null,gotsms_ids:[],vs_service_ids:[]};byName[key]=row;out.push(row);}
+    var gotIds=Array.isArray(s.gotsms_ids)?s.gotsms_ids:(s.gotsms_id!=null?[s.gotsms_id]:(id&&id.indexOf('vs:')!==0?[id]:[]));
+    var vsIds=Array.isArray(s.vs_service_ids)?s.vs_service_ids:(s.vs_service_id!=null?[s.vs_service_id]:[]);
+    gotIds.forEach(function(v){var x=String(v||'').trim();if(x&&row.gotsms_ids.indexOf(x)<0)row.gotsms_ids.push(x);});
+    vsIds.forEach(function(v){var x=String(v||'').trim();if(x&&row.vs_service_ids.indexOf(x)<0)row.vs_service_ids.push(x);});
+    row.gotsms_id=row.gotsms_ids[0]||null;row.vs_service_id=row.vs_service_ids[0]||null;
+    if(!row.logo&&s.logo)row.logo=s.logo;if(row.id.indexOf('vs:')===0&&row.gotsms_id)row.id=row.gotsms_id;
   });
   return out;
 }
@@ -476,9 +479,9 @@ async function fetchAllServices(search){
   if(last>100)return{ok:false,message:'The service catalogue is larger than the supported page limit. No partial list was cached.'};
   // Fetch every supplier page. A failed page invalidates the entire refresh,
   // so an incomplete catalogue is never saved as a complete seven-day cache.
-  for(var base=2;base<=last;base+=4){
+  for(var base=2;base<=last;base+=8{
     var tasks=[];
-    for(var page=base;page<Math.min(base+4,last+1);page++){
+    for(var page=base;page<Math.min(base+8,last+1);page++){
       tasks.push(api('services',{query:pageQuery(page)}).catch(function(e){return{success:false,message:e&&e.message||'Page request failed'};}));
     }
     var pages=await Promise.all(tasks);
@@ -742,24 +745,21 @@ async function loadPlans(){
   try{
     // The combined GotSMS + VirtualSMS catalogue is cached for seven days.
     // Selecting a service must not refetch the full VirtualSMS catalogue.
+    var gotIds=Array.isArray(selectedService.gotsms_ids)&&selectedService.gotsms_ids.length?selectedService.gotsms_ids:(selectedService.gotsms_id?[String(selectedService.gotsms_id)]:[]);
     var results=await Promise.all([
-      selectedService.gotsms_id
-        ? api('plans',{query:'service_id='+encodeURIComponent(selectedService.gotsms_id)+'&per_page=100&include_unavailable=1'}).catch(function(e){return{success:false,message:e&&e.message||'GotSMS plans unavailable'};})
-        : Promise.resolve({success:true,data:[]}),
-      selectedService.gotsms_id ? loadCarriers().catch(function(){return null;}) : Promise.resolve()
+      Promise.all(gotIds.map(function(gotId){return api('plans',{query:'service_id='+encodeURIComponent(gotId)+'&per_page=100&include_unavailable=1'}).catch(function(e){return{success:false,message:e&&e.message||'GotSMS plans unavailable'};});})),
+      gotIds.length?loadCarriers().catch(function(){return null;}):Promise.resolve()
     ]);
-    j=results[0];
-  }catch(err){
-    gotPlansError=String(err&&err.message||err||'GotSMS plans unavailable');
-  }
+    j={success:true,data:[],errors:[]};
+    results[0].forEach(function(result){if(result&&result.success&&Array.isArray(result.data))j.data=j.data.concat(result.data);else if(result&&result.message)j.errors.push(result.message);});
+    if(!j.data.length&&j.errors.length)j.success=false;
+  }catch(err){gotPlansError=String(err&&err.message||err||'GotSMS plans unavailable');}
   plans=(j&&j.success&&Array.isArray(j.data)?j.data:[]).map(function(p){return Object.assign({source:'gotsms'},p);});
-  if(j&&j.success===false)gotPlansError=String(j.message||'GotSMS plans unavailable');
+  if(j&&j.success===false)gotPlansError=String(j.errors&&j.errors.join('; ')||j.message||'GotSMS plans unavailable');
   if(!multiMode){
-    var vsCode=String(selectedService.vs_service_id||'');
+    var vsCodes=Array.isArray(selectedService.vs_service_ids)&&selectedService.vs_service_ids.length?selectedService.vs_service_ids:(selectedService.vs_service_id?[String(selectedService.vs_service_id)]:[]);
     var vsName=normSvcName(selectedService.name);
-    // Match by the supplier's stable service ID first. Fall back to normalized
-    // name for older cached GotSMS tiles that predate the VirtualSMS mapping.
-    var matchedVs=vsCode?vsRentPlans.filter(function(p){return String(p.service_id)===vsCode;}):[];
+    var matchedVs=vsRentPlans.filter(function(p){return vsCodes.indexOf(String(p.service_id))>=0;});
     if(!matchedVs.length&&vsName)matchedVs=vsRentPlans.filter(function(p){return normSvcName(p.service_name)===vsName;});
     matchedVs.forEach(function(p){
       plans.push({id:'vsrent:'+p.id,db_id:p.id,source:'virtualsms_rent',service_id:p.service_id,duration_hours:Number(p.duration_hours),country_code:'US',duration_type:'day',duration_in_type:Number(p.duration_hours)/24,duration_translation:p.duration_label||({24:'1 day',72:'3 days',168:'7 days'}[Number(p.duration_hours)]),price_ngn:Number(p.price_ngn||0),price_usd:Number(p.supplier_price_usd||0),supplier_price_usd:Number(p.supplier_price_usd||0),is_available:p.is_available!==false,service_name:p.service_name});
