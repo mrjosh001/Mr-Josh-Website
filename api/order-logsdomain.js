@@ -169,15 +169,21 @@ async function bmFetch(path, opts) {
   try {
     const res = await fetch(BM_BASE + path, {
       method: opts.method || 'GET',
-      headers: { 'X-API-Key': BM_KEY, Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: {
+        'X-API-Key': BM_KEY,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'User-Agent': 'MJ-HUB/1.0 (+https://app.mjhub.store)'
+      },
+      cache: 'no-store',
       body: opts.body != null ? JSON.stringify(opts.body) : undefined
     });
     const rawBody = await res.text();
     let data = {};
-    try { data = rawBody ? JSON.parse(rawBody) : {}; } catch (_) { data = { raw_response: rawBody }; }
+    try { data = rawBody ? JSON.parse(rawBody) : {}; } catch (_) { data = { raw_response: rawBody.slice(0, 1000) }; }
     return { ok: res.ok, status: res.status, data, rawBody };
   } catch (e) {
-    return { ok: false, status: 502, data: { error: e.message } };
+    return { ok: false, status: 502, data: { error: e.message || 'Network request failed' }, networkError: true };
   }
 }
 
@@ -474,7 +480,7 @@ async function handleBulkmailProductOrder(req, res, body) {
 
   const productKey = String(body.product_key || '');
   const productMatch = productKey.match(/^bm_(\d+)$/i);
-  if (!productMatch) return res.status(400).json({ success: false, message: 'Invalid BulkMail product key' });
+  if (!productMatch) return res.status(400).json({ success: false, message: 'Invalid product selection' });
   const productId = Number(productMatch[1]);
   const quantity = Number(body.quantity || 1);
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
@@ -515,21 +521,46 @@ async function handleBulkmailProductOrder(req, res, body) {
       .select('id, product_key, name, price, stock_quantity, source, is_available, admin_hidden, description, display_description')
       .eq('product_key', productKey).maybeSingle();
     if (productError || !localProduct || String(localProduct.source || '').toLowerCase() !== 'bulkmail') {
-      return res.status(404).json({ success: false, message: 'BulkMail product not found' });
+      return res.status(404).json({ success: false, message: 'This product is no longer available. Refresh the page and try again.' });
     }
     if (localProduct.is_available !== true || localProduct.admin_hidden === true) {
       return res.status(409).json({ success: false, message: 'This product is currently unavailable' });
     }
 
-    // Confirm current supplier stock and pack rules before taking customer funds.
+    // Verify live supplier stock before taking customer funds. Supplier diagnostics stay server-side.
     const supplierProductResponse = await bmFetch('/products/' + productId);
-    if (!supplierProductResponse.ok || !supplierProductResponse.data || supplierProductResponse.data.success === false) {
-      return res.status(supplierProductResponse.status || 502).json({ success: false, message: 'Could not verify BulkMail product availability. No funds were taken.' });
+    const supplierPayload = supplierProductResponse.data || {};
+    let supplierProduct = supplierPayload.data || supplierPayload.product || null;
+    if (Array.isArray(supplierProduct)) {
+      supplierProduct = supplierProduct.find((item) => Number(item && item.id) === productId) || null;
     }
-    const supplierProduct = supplierProductResponse.data.data || {};
-    const stock = Math.max(0, Number(supplierProduct.stock_quantity || 0));
+    if (!supplierProductResponse.ok || supplierPayload.success === false ||
+        !supplierProduct || typeof supplierProduct !== 'object') {
+      console.error('[bulkmail availability] verification failed', {
+        product_key: productKey,
+        http_status: supplierProductResponse.status,
+        network_error: Boolean(supplierProductResponse.networkError),
+        supplier_error: String(supplierPayload.error || supplierPayload.message || '').slice(0, 240),
+        response_shape: Object.keys(supplierPayload).slice(0, 20)
+      });
+      return res.status(503).json({
+        success: false,
+        code: 'PRODUCT_AVAILABILITY_UNVERIFIED',
+        message: 'We couldn’t verify this product’s availability right now. No funds were taken. Please try again shortly.'
+      });
+    }
+    const stock = readSupplierStock(supplierProduct);
     if (stock < quantity || supplierProduct.in_stock === false) {
-      return res.status(409).json({ success: false, message: 'BulkMail does not have enough stock for this quantity. Refresh the product.' });
+      console.info('[bulkmail availability] insufficient stock', {
+        product_key: productKey,
+        requested_quantity: quantity,
+        available_quantity: stock
+      });
+      return res.status(409).json({
+        success: false,
+        code: 'INSUFFICIENT_STOCK',
+        message: 'This product is currently unavailable in the selected quantity. Refresh the page and try again.'
+      });
     }
     if (Array.isArray(supplierProduct.allowed_quantities) && supplierProduct.allowed_quantities.length &&
         !supplierProduct.allowed_quantities.map(Number).includes(quantity)) {
@@ -593,7 +624,7 @@ async function handleBulkmailProductOrder(req, res, body) {
         external_reference: orderRef, notes: 'BulkMail request outcome uncertain; manual reconciliation required.'
       });
       supplierAccepted = true;
-      return res.status(202).json({ success: true, pending: true, message: 'BulkMail is confirming this purchase. Do not purchase again. Contact support with reference ' + orderRef, order_id: orderRef });
+      return res.status(202).json({ success: true, pending: true, message: 'Your purchase is being confirmed. Do not submit it again. Contact support with reference ' + orderRef, order_id: orderRef });
     }
 
     const supplierData = supplierResponse.data || {};
@@ -697,7 +728,7 @@ async function handleBulkmailProductOrder(req, res, body) {
           console.error('[bulkmail purchase] completion email failed', orderRef, emailError.message);
         }
       }
-      return res.status(200).json({ success: true, message: 'BulkMail order fulfilled successfully',
+      return res.status(200).json({ success: true, message: 'Your order has been fulfilled successfully',
         data: { items: lines.map((details) => ({ details })), total_amount: total,
           new_balance: debit.balance_ngn, new_balance_usd: debit.balance_usd,
           wallet_debit_id: debitId, order_id: orderRef, supplier_order_id: supplierOrderId, source: 'bulkmail' } });
@@ -709,7 +740,7 @@ async function handleBulkmailProductOrder(req, res, body) {
       url: '/admin.html', type: 'admin_review'
     }); } catch (_) {}
     return res.status(202).json({ success: true, pending: true, delivery_pending_review: true,
-      message: 'BulkMail accepted your purchase. Delivery is being confirmed. Do not purchase again.',
+      message: 'Your purchase was accepted and delivery is being confirmed. Do not purchase again.',
       order_id: orderRef, total_amount: total });
   } catch (error) {
     console.error('[bulkmail purchase]', error);
@@ -726,7 +757,7 @@ async function handleBulkmailProductOrder(req, res, body) {
     return res.status(supplierAccepted ? 202 : 500).json({
       success: false, pending: supplierAccepted,
       message: supplierAccepted ? 'Supplier accepted the order. Delivery is being reconciled. Do not purchase again. Reference: ' + orderRef
-        : (debited ? 'Purchase failed. Your wallet refund is being processed.' : (error.message || 'BulkMail purchase failed.'))
+        : (debited ? 'Purchase failed. Your wallet refund is being processed.' : 'Purchase could not be completed. Please contact support if the issue continues.')
     });
   }
 }
