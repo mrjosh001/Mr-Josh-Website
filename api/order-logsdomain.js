@@ -952,7 +952,8 @@ export default async function handler(req, res) {
   } catch (e) {}
   const action = String(q.action || '').toLowerCase();
 
-  if (req.method === 'GET' && action === 'bulkmail_poll') {
+  // Supabase pg_net cron is configured to POST; accept GET as well for safe manual checks.
+  if ((req.method === 'GET' || req.method === 'POST') && action === 'bulkmail_poll') {
     const cronGate = requireCron(req);
     if (cronGate.error) return res.status(cronGate.error.status).json({ success: false, message: cronGate.error.message });
     return handleBulkmailOrderPoll(req, res);
