@@ -190,6 +190,40 @@ async function bmFetch(path, opts) {
 // Some BulkMail catalogue items are not available through GET /products/{id}
 // even though they are present in the paginated catalogue. Fall back to the
 // canonical catalogue response before treating a listed product as missing.
+function bmCatalogueProducts(payload) {
+  const root = payload && typeof payload === 'object' ? payload : {};
+  const queue = [root, root.data, root.result, root.catalogue, root.catalog];
+  const seen = new Set();
+  while (queue.length) {
+    const node = queue.shift();
+    if (!node || typeof node !== 'object' || seen.has(node)) continue;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      if (node.some((item) => item && typeof item === 'object' && (item.id != null || item.product_id != null || item.productId != null))) return node;
+      continue;
+    }
+    for (const key of ['products', 'items', 'results', 'records', 'data']) {
+      if (node[key] != null) queue.push(node[key]);
+    }
+  }
+  return [];
+}
+
+function bmCatalogueLastPage(payload) {
+  const root = payload && typeof payload === 'object' ? payload : {};
+  const queue = [root, root.meta, root.pagination, root.data, root.data && root.data.meta, root.data && root.data.pagination];
+  const seen = new Set();
+  while (queue.length) {
+    const node = queue.shift();
+    if (!node || typeof node !== 'object' || seen.has(node)) continue;
+    seen.add(node);
+    const value = Number(node.total_pages || node.last_page || node.lastPage || node.last_page_number || 0);
+    if (value > 0) return value;
+    for (const key of ['meta', 'pagination', 'data']) if (node[key] && typeof node[key] === 'object') queue.push(node[key]);
+  }
+  return 0;
+}
+
 async function bmFindProductInCatalog(productId) {
   const targetId = String(productId);
   for (let page = 1; page <= 50; page++) {
@@ -197,29 +231,15 @@ async function bmFindProductInCatalog(productId) {
     if (!response.ok || !response.data || response.data.success === false) {
       return { ok: false, status: response.status || 502, product: null };
     }
-
-    const root = response.data;
-    const payload = root.data;
-    const nested = payload && !Array.isArray(payload) && typeof payload === 'object' ? payload : null;
-    const candidates = [
-      Array.isArray(payload) ? payload : null,
-      Array.isArray(root.products) ? root.products : null,
-      nested && Array.isArray(nested.data) ? nested.data : null,
-      nested && Array.isArray(nested.products) ? nested.products : null
-    ];
-    const batch = candidates.find(Array.isArray) || [];
+    const batch = bmCatalogueProducts(response.data);
     const found = batch.find((item) =>
       item && String(item.id ?? item.product_id ?? item.productId ?? '') === targetId
     );
     if (found) return { ok: true, status: 200, product: found };
-
-    const meta = root.meta || (nested && nested.meta) || {};
-    const declaredLastPage = Number(meta.total_pages || meta.last_page || meta.lastPage || 0);
-    // Do not assume page 1 is the whole catalogue when pagination metadata is absent.
-    // Continue until an empty/short page, with a hard ceiling to avoid runaway requests.
-    if (!batch.length) break;
-    if (declaredLastPage > 0) {
-      if (page >= declaredLastPage) break;
+    const lastPage = bmCatalogueLastPage(response.data);
+    if (!batch.length) return { ok: false, status: 502, product: null, reason: 'unrecognized_catalogue_response' };
+    if (lastPage > 0) {
+      if (page >= lastPage) break;
     } else if (batch.length < 100) {
       break;
     }
@@ -299,16 +319,28 @@ async function handleBulkmailSync(req, res) {
   try {
     if (!BM_KEY) return res.status(503).json({ success: false, message: 'BULKMAIL_API_KEY not configured' });
     const all = [];
-    let page = 1, lastPage = 1;
-    do {
+    let page = 1;
+    for (;;) {
       const g = await bmFetch('/products?page=' + page + '&per_page=100');
       if (!g.ok) return res.status(g.status || 400).json({ success: false, message: (g.data && (g.data.error || g.data.message)) || 'BulkMail products failed' });
-      const batch = Array.isArray(g.data && g.data.data) ? g.data.data : (Array.isArray(g.data) ? g.data : []);
+      const batch = bmCatalogueProducts(g.data);
+      if (!batch.length) {
+        if (page === 1) {
+          console.error('[bulkmail sync] unrecognized catalogue response', {
+            http_status: g.status,
+            top_level_keys: Object.keys(g.data || {}).slice(0, 25),
+            data_type: Array.isArray(g.data && g.data.data) ? 'array' : typeof (g.data && g.data.data)
+          });
+          return res.status(502).json({ success: false, message: 'Supplier catalogue response could not be read. Existing product availability was left unchanged.' });
+        }
+        break;
+      }
       all.push.apply(all, batch);
-      lastPage = Number((g.data && g.data.meta && (g.data.meta.total_pages || g.data.meta.last_page)) || 1);
-      if (!batch.length) break;
+      const lastPage = bmCatalogueLastPage(g.data);
+      if (lastPage > 0 ? page >= lastPage : batch.length < 100) break;
       page += 1;
-    } while (page <= lastPage && page <= 50);
+      if (page > 50) break;
+    }
 
     let totalNew = 0, totalUpdated = 0, writeErrors = 0;
     const errorSamples = [];
@@ -579,13 +611,17 @@ async function handleBulkmailProductOrder(req, res, body) {
         supplierPayload = supplierProductResponse.data;
         supplierProduct = catalogueMatch.product;
       } else if (catalogueMatch.ok && !catalogueMatch.product) {
-        await supabase.from('products').update({
-          stock_quantity: 0, is_available: false, updated_at: new Date().toISOString()
-        }).eq('product_key', productKey);
-        return res.status(409).json({
+        // A missing match is not proof of delisting unless the supplier catalogue
+        // response has been positively recognized and fully traversed. Never
+        // overwrite local stock/visibility from an uncertain lookup.
+        console.warn('[bulkmail availability] product not found in recognized catalogue', {
+          product_key: productKey,
+          supplier_product_id: productId
+        });
+        return res.status(503).json({
           success: false,
-          code: 'PRODUCT_NO_LONGER_LISTED',
-          message: 'This product is no longer available. Refresh the catalogue and choose another product.'
+          code: 'PRODUCT_AVAILABILITY_UNVERIFIED',
+          message: 'We couldn’t verify this product’s availability right now. No funds were taken. Please try again shortly.'
         });
       } else {
         supplierProductResponse = { ...supplierProductResponse, catalogueLookupFailed: true };
