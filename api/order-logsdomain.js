@@ -2,10 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 import { debitWallet, refundWalletDebit } from '../lib/wallet.js';
 import { sendPushToUser, sendPushToAdmins } from '../lib/push.js';
 import { quoteCoupon, redeemCoupon } from '../lib/coupons.js';
-import { applyApiCors, handleOptions, requireUser, requireAdminOrCron } from '../lib/secure.js';
+import { applyApiCors, handleOptions, requireUser, requireAdminOrCron, requireCron } from '../lib/secure.js';
 import { formatCredentials } from '../lib/formatCredentials.js';
 import { claimLogPurchaseCooldown } from '../lib/logPurchaseProtection.js';
 import { handleBulkmailProxyAction } from '../lib/bulkmailProxy.js';
+import { sendEmailWithFallback } from '../lib/email-provider.js';
 import { readSupplierStock } from '../lib/supplierStock.js';
 
 /**
@@ -708,6 +709,164 @@ async function handleBulkmailProductOrder(req, res, body) {
   }
 }
 
+
+
+async function handleBulkmailOrderPoll(req, res) {
+  if (!BM_KEY) return res.status(503).json({ success: false, message: 'BULKMAIL_API_KEY not configured' });
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const staleBefore = new Date(now.getTime() - 9 * 60 * 1000).toISOString();
+  const { data: pendingOrders, error: queryError } = await supabase.from('orders')
+    .select('id, order_id, user_id, product_name, product_code, quantity, status, supplier_ref, bulkmail_last_polled_at, bulkmail_completion_email_sent_at')
+    .like('product_code', 'bm_%')
+    .in('status', ['pending', 'processing', 'pending_review', 'awaiting_delivery'])
+    .not('supplier_ref', 'is', null)
+    .limit(100);
+  if (queryError) {
+    console.error('[bulkmail poll] pending-order query failed', queryError.message);
+    return res.status(500).json({ success: false, message: 'Could not load pending BulkMail orders' });
+  }
+
+  let checked = 0;
+  let completed = 0;
+  let emailSent = 0;
+  let deferred = 0;
+  const failures = [];
+
+  for (const order of pendingOrders || []) {
+    const supplierOrderId = String(order.supplier_ref || '').trim();
+    if (!supplierOrderId || supplierOrderId === String(order.order_id)) { deferred++; continue; }
+    const lastPoll = order.bulkmail_last_polled_at ? new Date(order.bulkmail_last_polled_at).getTime() : 0;
+    if (lastPoll && lastPoll > new Date(staleBefore).getTime()) { deferred++; continue; }
+
+    // Claim this order for this polling run. A second overlapping run will see
+    // the fresh timestamp and leave it alone.
+    const claim = await supabase.from('orders')
+      .update({ bulkmail_last_polled_at: nowIso })
+      .eq('id', order.id)
+      .in('status', ['pending', 'processing', 'pending_review', 'awaiting_delivery'])
+      .or('bulkmail_last_polled_at.is.null,bulkmail_last_polled_at.lt.' + staleBefore)
+      .select('id')
+      .maybeSingle();
+    if (claim.error || !claim.data) { deferred++; continue; }
+
+    checked++;
+    try {
+      const detail = await bmFetch('/orders/' + encodeURIComponent(supplierOrderId));
+      if (!detail.ok || !detail.data || detail.data.success === false) {
+        failures.push({ order_id: order.order_id, reason: 'supplier_status_unavailable' });
+        continue;
+      }
+      const supplierOrder = detail.data.data || {};
+      const supplierStatus = String(supplierOrder.status || '').toLowerCase();
+      const items = Array.isArray(supplierOrder.items) ? supplierOrder.items : [];
+      const lines = items.map((item) => {
+        if (typeof item === 'string') return item.trim();
+        if (item && typeof item.data === 'string') return item.data.trim();
+        if (item && typeof item.details === 'string') return item.details.trim();
+        return '';
+      }).filter(Boolean);
+      const quantity = Math.max(1, Number(order.quantity || 1));
+      const supplierCompleted = /complete|success|delivered/.test(supplierStatus);
+      const manualDelivery = isBulkmailManualDelivery(items, supplierStatus);
+      if (!supplierCompleted || manualDelivery || lines.length < quantity) continue;
+
+      const credentials = lines.join('\n\n');
+      const { data: updatedOrder, error: updateError } = await supabase.from('orders')
+        .update({
+          status: 'completed',
+          login_credentials: credentials
+        })
+        .eq('id', order.id)
+        .in('status', ['pending', 'processing', 'pending_review', 'awaiting_delivery'])
+        .select('id, order_id, user_id, product_name')
+        .maybeSingle();
+      if (updateError || !updatedOrder) {
+        failures.push({ order_id: order.order_id, reason: updateError?.message || 'order_completion_race' });
+        continue;
+      }
+      completed++;
+
+      await supabase.from('transactions')
+        .update({ status: 'completed', product_details: credentials })
+        .eq('external_reference', order.order_id)
+        .eq('user_id', order.user_id);
+
+      // Customer APIs expose login_credentials but continue stripping supplier_ref
+      // and login_credentials_raw. The raw supplier payload is intentionally untouched.
+      const { data: profile } = await supabase.from('profiles')
+        .select('email, full_name')
+        .eq('id', order.user_id)
+        .maybeSingle();
+      let recipient = String(profile?.email || '').trim();
+      if (!recipient) {
+        try {
+          const authUser = await supabase.auth.admin.getUserById(order.user_id);
+          recipient = String(authUser?.data?.user?.email || '').trim();
+        } catch (_) {}
+      }
+
+      if (recipient && !order.bulkmail_completion_email_sent_at) {
+        const displayName = String(profile?.full_name || 'there').trim();
+        const productName = String(order.product_name || 'your BulkMail order').trim();
+        const subject = 'Your MJ HUB order has been completed';
+        const html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6">' +
+          '<h2 style="margin-bottom:8px">Your order is ready</h2>' +
+          '<p>Hello ' + escapeHtml(displayName) + ',</p>' +
+          '<p>Your order for <strong>' + escapeHtml(productName) + '</strong> has been completed successfully.</p>' +
+          '<p>Log in to your MJ HUB account and open <strong>My Orders</strong> to view your credentials.</p>' +
+          '<p><a href="https://app.mjhub.store/my-orders.html" style="display:inline-block;padding:12px 18px;background:#155eef;color:#fff;text-decoration:none;border-radius:8px">View My Orders</a></p>' +
+          '<p style="color:#667085;font-size:13px">For security, your credentials are available inside your account and are not included in this email.</p>' +
+          '<p>MJ HUB Support</p></div>';
+        try {
+          await sendEmailWithFallback({
+            from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ HUB <noreply@mjhub.store>',
+            to: recipient,
+            subject,
+            html,
+            text: 'Your MJ HUB order for ' + productName + ' has been completed. Log in and open My Orders to view your credentials: https://app.mjhub.store/my-orders.html'
+          }, { context: 'bulkmail-order-completion' });
+          const { error: emailMarkError } = await supabase.from('orders')
+            .update({ bulkmail_completion_email_sent_at: new Date().toISOString() })
+            .eq('id', order.id)
+            .is('bulkmail_completion_email_sent_at', null);
+          if (!emailMarkError) emailSent++;
+        } catch (emailError) {
+          console.error('[bulkmail poll] completion email failed', order.order_id, emailError.message);
+          failures.push({ order_id: order.order_id, reason: 'completion_email_failed' });
+        }
+      }
+
+      try {
+        await sendPushToUser(supabase, order.user_id, {
+          title: 'Your order is completed',
+          body: productName + ' is ready. Open My Orders to view your credentials.',
+          url: '/my-orders.html',
+          type: 'purchase'
+        });
+      } catch (_) {}
+    } catch (error) {
+      console.error('[bulkmail poll] order check failed', order.order_id, error.message);
+      failures.push({ order_id: order.order_id, reason: 'poll_exception' });
+    }
+  }
+
+  return res.status(200).json({
+    success: true,
+    checked,
+    completed,
+    emails_sent: emailSent,
+    deferred,
+    failures
+  });
+}
+
+function escapeHtml(value) {
+  return String(value || '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[char]));
+}
+
 export default async function handler(req, res) {
   applyApiCors(req, res, { methods: 'GET, POST, OPTIONS' });
   res.setHeader('Content-Type', 'application/json');
@@ -719,6 +878,12 @@ export default async function handler(req, res) {
     u.searchParams.forEach(function (v, k) { if (q[k] == null || q[k] === '') q[k] = v; });
   } catch (e) {}
   const action = String(q.action || '').toLowerCase();
+
+  if (req.method === 'GET' && action === 'bulkmail_poll') {
+    const cronGate = requireCron(req);
+    if (cronGate.error) return res.status(cronGate.error.status).json({ success: false, message: cronGate.error.message });
+    return handleBulkmailOrderPoll(req, res);
+  }
 
   // Residential Proxy routes share this existing serverless function to stay within Vercel Hobby's 12-function cap.
   if (req.method === 'GET' && action === 'bulkmail_proxy_variants') {
