@@ -538,7 +538,7 @@ async function handleBulkmailProductOrder(req, res, body) {
 
     product = localProduct;
     const { data: profile, error: profileError } = await supabase.from('profiles')
-      .select('balance, balance_usd, customer_id').eq('id', userId).single();
+      .select('balance, balance_usd, customer_id, email, full_name').eq('id', userId).single();
     if (profileError || !profile) return res.status(400).json({ success: false, message: 'User profile not found' });
     customerId = profile.customer_id;
     total = Number(product.price || 0) * quantity;
@@ -675,6 +675,28 @@ async function handleBulkmailProductOrder(req, res, body) {
         title: 'BulkMail order completed', body: product.name + ' is ready. Open My Orders to view details.',
         url: '/my-orders.html', type: 'purchase'
       }); } catch (_) {}
+      let completionEmail = String(profile.email || '').trim();
+      if (!completionEmail) {
+        try {
+          const authUser = await supabase.auth.admin.getUserById(userId);
+          completionEmail = String(authUser?.data?.user?.email || '').trim();
+        } catch (_) {}
+      }
+      if (completionEmail) {
+        try {
+          await sendEmailWithFallback({
+            from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ HUB <onboarding@resend.dev>',
+            to: completionEmail,
+            subject: 'Your MJ HUB order has been completed',
+            html: '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Your order is ready</h2><p>Hello ' + escapeHtml(profile.full_name || 'there') + ',</p><p>Your order for <strong>' + escapeHtml(product.name) + '</strong> has been completed successfully.</p><p>Log in to MJ HUB and open <strong>My Orders</strong> to view your credentials.</p><p><a href="https://app.mjhub.store/my-orders.html">View My Orders</a></p><p style="color:#667085;font-size:13px">For security, credentials are not included in this email.</p><p>MJ HUB Support</p></div>',
+            text: 'Your MJ HUB order for ' + product.name + ' has been completed. Log in and open My Orders to view your credentials: https://app.mjhub.store/my-orders.html'
+          }, { context: 'bulkmail-order-completion' });
+          await supabase.from('orders').update({ bulkmail_completion_email_sent_at: new Date().toISOString() })
+            .eq('order_id', orderRef).eq('user_id', userId);
+        } catch (emailError) {
+          console.error('[bulkmail purchase] completion email failed', orderRef, emailError.message);
+        }
+      }
       return res.status(200).json({ success: true, message: 'BulkMail order fulfilled successfully',
         data: { items: lines.map((details) => ({ details })), total_amount: total,
           new_balance: debit.balance_ngn, new_balance_usd: debit.balance_usd,
