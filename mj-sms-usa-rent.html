@@ -479,7 +479,7 @@ async function fetchAllServices(search){
   if(last>100)return{ok:false,message:'The service catalogue is larger than the supported page limit. No partial list was cached.'};
   // Fetch every supplier page. A failed page invalidates the entire refresh,
   // so an incomplete catalogue is never saved as a complete seven-day cache.
-  for(var base=2;base<=last;base+=8{
+  for(var base=2;base<=last;base+=8){
     var tasks=[];
     for(var page=base;page<Math.min(base+8,last+1);page++){
       tasks.push(api('services',{query:pageQuery(page)}).catch(function(e){return{success:false,message:e&&e.message||'Page request failed'};}));
