@@ -721,6 +721,8 @@ async function handleBulkmailOrderPoll(req, res) {
     .like('product_code', 'bm_%')
     .in('status', ['pending', 'processing', 'pending_review', 'awaiting_delivery', 'completed'])
     .not('supplier_ref', 'is', null)
+    .or('status.neq.completed,and(status.eq.completed,bulkmail_last_polled_at.not.is.null)')
+    .order('created_at', { ascending: true })
     .limit(100);
   if (queryError) {
     console.error('[bulkmail poll] pending-order query failed', queryError.message);
