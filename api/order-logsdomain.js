@@ -781,7 +781,7 @@ async function handleBulkmailOrderPoll(req, res) {
               to: recipient,
               subject: 'Your MJ HUB order has been completed',
               html: '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Your order is ready</h2><p>Hello ' + escapeHtml(displayName) + ',</p><p>Your order for <strong>' + escapeHtml(productName) + '</strong> has been completed successfully.</p><p>Log in to MJ HUB and open <strong>My Orders</strong> to view your credentials.</p><p><a href="https://app.mjhub.store/my-orders.html">View My Orders</a></p><p style="color:#667085;font-size:13px">For security, credentials are not included in this email.</p><p>MJ HUB Support</p></div>',
-              text: 'Your MJ HUB order for ' + productName + ' has been completed. Log in and open My Orders to view your credentials: https://app.mjhub.store/my-orders.html'
+              text: 'Your MJ HUB order has been completed. Log in and open My Orders to view your delivery details: https://app.mjhub.store/my-orders.html'
             }, { context: 'bulkmail-order-completion' });
             const { error: markError } = await supabase.from('orders')
               .update({ bulkmail_completion_email_sent_at: new Date().toISOString() })
@@ -869,15 +869,14 @@ async function handleBulkmailOrderPoll(req, res) {
 
       if (recipient && !order.bulkmail_completion_email_sent_at) {
         const displayName = String(profile?.full_name || 'there').trim();
-        const productName = String(order.product_name || 'your BulkMail order').trim();
         const subject = 'Your MJ HUB order has been completed';
         const html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6">' +
           '<h2 style="margin-bottom:8px">Your order is ready</h2>' +
           '<p>Hello ' + escapeHtml(displayName) + ',</p>' +
-          '<p>Your order for <strong>' + escapeHtml(productName) + '</strong> has been completed successfully.</p>' +
-          '<p>Log in to your MJ HUB account and open <strong>My Orders</strong> to view your credentials.</p>' +
+          '<p>Your MJ HUB order has been completed successfully.</p>' +
+          '<p>Log in to your MJ HUB account and open <strong>My Orders</strong> to view your delivery details.</p>' +
           '<p><a href="https://app.mjhub.store/my-orders.html" style="display:inline-block;padding:12px 18px;background:#155eef;color:#fff;text-decoration:none;border-radius:8px">View My Orders</a></p>' +
-          '<p style="color:#667085;font-size:13px">For security, your credentials are available inside your account and are not included in this email.</p>' +
+          '<p style="color:#667085;font-size:13px">For security, your delivery details are available inside your account and are not included in this email.</p>' +
           '<p>MJ HUB Support</p></div>';
         try {
           await sendEmailWithFallback({
