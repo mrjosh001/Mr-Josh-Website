@@ -750,7 +750,7 @@ async function handleBulkmailOrderPoll(req, res) {
           const displayName = String(profile?.full_name || 'there').trim();
           try {
             await sendEmailWithFallback({
-              from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ HUB <noreply@mjhub.store>',
+              from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ HUB <onboarding@resend.dev>',
               to: recipient,
               subject: 'Your MJ HUB order has been completed',
               html: '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Your order is ready</h2><p>Hello ' + escapeHtml(displayName) + ',</p><p>Your order for <strong>' + escapeHtml(productName) + '</strong> has been completed successfully.</p><p>Log in to MJ HUB and open <strong>My Orders</strong> to view your credentials.</p><p><a href="https://app.mjhub.store/my-orders.html">View My Orders</a></p><p style="color:#667085;font-size:13px">For security, credentials are not included in this email.</p><p>MJ HUB Support</p></div>',
