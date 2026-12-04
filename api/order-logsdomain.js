@@ -187,6 +187,26 @@ async function bmFetch(path, opts) {
   }
 }
 
+// Some BulkMail catalogue items are not available through GET /products/{id}
+// even though they are present in the paginated catalogue. Fall back to the
+// canonical catalogue response before treating a listed product as missing.
+async function bmFindProductInCatalog(productId) {
+  for (let page = 1; page <= 50; page++) {
+    const response = await bmFetch('/products?page=' + page + '&per_page=100');
+    if (!response.ok || !response.data || response.data.success === false) {
+      return { ok: false, status: response.status || 502, product: null };
+    }
+    const payload = response.data.data;
+    const batch = Array.isArray(payload) ? payload : (Array.isArray(response.data.products) ? response.data.products : []);
+    const found = batch.find((item) => Number(item && (item.id ?? item.product_id)) === Number(productId));
+    if (found) return { ok: true, status: 200, product: found };
+    const meta = response.data.meta || (payload && payload.meta) || {};
+    const lastPage = Number(meta.total_pages || meta.last_page || 1);
+    if (!batch.length || page >= lastPage) break;
+  }
+  return { ok: true, status: 404, product: null };
+}
+
 function bmSellPriceNgn(usd) {
   const rate = 1450;
   const supplierNgn = Number(usd || 0) * rate;
@@ -527,19 +547,41 @@ async function handleBulkmailProductOrder(req, res, body) {
       return res.status(409).json({ success: false, message: 'This product is currently unavailable' });
     }
 
-    // Verify live supplier stock before taking customer funds. Supplier diagnostics stay server-side.
-    const supplierProductResponse = await bmFetch('/products/' + productId);
-    const supplierPayload = supplierProductResponse.data || {};
+    // Verify live supplier stock before taking customer funds.
+    let supplierProductResponse = await bmFetch('/products/' + productId);
+    let supplierPayload = supplierProductResponse.data || {};
     let supplierProduct = supplierPayload.data || supplierPayload.product || null;
-    if (Array.isArray(supplierProduct)) {
-      supplierProduct = supplierProduct.find((item) => Number(item && item.id) === productId) || null;
+    if ((!supplierProductResponse.ok || !supplierProduct || supplierPayload.success === false) &&
+        supplierProductResponse.status === 404) {
+      const catalogueMatch = await bmFindProductInCatalog(productId);
+      if (catalogueMatch.ok && catalogueMatch.product) {
+        supplierProductResponse = { ok: true, status: 200, data: { success: true, data: catalogueMatch.product }, source: 'catalogue_fallback' };
+        supplierPayload = supplierProductResponse.data;
+        supplierProduct = catalogueMatch.product;
+      } else if (catalogueMatch.ok && !catalogueMatch.product) {
+        await supabase.from('products').update({
+          stock_quantity: 0, is_available: false, updated_at: new Date().toISOString()
+        }).eq('product_key', productKey);
+        return res.status(409).json({
+          success: false,
+          code: 'PRODUCT_NO_LONGER_LISTED',
+          message: 'This product is no longer available. Refresh the catalogue and choose another product.'
+        });
+      } else {
+        supplierProductResponse = { ...supplierProductResponse, catalogueLookupFailed: true };
+      }
     }
-    if (!supplierProductResponse.ok || supplierPayload.success === false ||
-        !supplierProduct || typeof supplierProduct !== 'object') {
+    if (supplierProduct && typeof supplierProduct === 'object' && supplierProduct.data &&
+        typeof supplierProduct.data === 'object' && !Array.isArray(supplierProduct.data)) {
+      supplierProduct = supplierProduct.data;
+    }
+    if (!supplierProductResponse.ok || !supplierProduct || typeof supplierProduct !== 'object' ||
+        supplierPayload.success === false) {
       console.error('[bulkmail availability] verification failed', {
         product_key: productKey,
         http_status: supplierProductResponse.status,
         network_error: Boolean(supplierProductResponse.networkError),
+        catalogue_lookup_failed: Boolean(supplierProductResponse.catalogueLookupFailed),
         supplier_error: String(supplierPayload.error || supplierPayload.message || '').slice(0, 240),
         response_shape: Object.keys(supplierPayload).slice(0, 20)
       });
