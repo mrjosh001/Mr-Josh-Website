@@ -191,18 +191,38 @@ async function bmFetch(path, opts) {
 // even though they are present in the paginated catalogue. Fall back to the
 // canonical catalogue response before treating a listed product as missing.
 async function bmFindProductInCatalog(productId) {
+  const targetId = String(productId);
   for (let page = 1; page <= 50; page++) {
     const response = await bmFetch('/products?page=' + page + '&per_page=100');
     if (!response.ok || !response.data || response.data.success === false) {
       return { ok: false, status: response.status || 502, product: null };
     }
-    const payload = response.data.data;
-    const batch = Array.isArray(payload) ? payload : (Array.isArray(response.data.products) ? response.data.products : []);
-    const found = batch.find((item) => Number(item && (item.id ?? item.product_id)) === Number(productId));
+
+    const root = response.data;
+    const payload = root.data;
+    const nested = payload && !Array.isArray(payload) && typeof payload === 'object' ? payload : null;
+    const candidates = [
+      Array.isArray(payload) ? payload : null,
+      Array.isArray(root.products) ? root.products : null,
+      nested && Array.isArray(nested.data) ? nested.data : null,
+      nested && Array.isArray(nested.products) ? nested.products : null
+    ];
+    const batch = candidates.find(Array.isArray) || [];
+    const found = batch.find((item) =>
+      item && String(item.id ?? item.product_id ?? item.productId ?? '') === targetId
+    );
     if (found) return { ok: true, status: 200, product: found };
-    const meta = response.data.meta || (payload && payload.meta) || {};
-    const lastPage = Number(meta.total_pages || meta.last_page || 1);
-    if (!batch.length || page >= lastPage) break;
+
+    const meta = root.meta || (nested && nested.meta) || {};
+    const declaredLastPage = Number(meta.total_pages || meta.last_page || meta.lastPage || 0);
+    // Do not assume page 1 is the whole catalogue when pagination metadata is absent.
+    // Continue until an empty/short page, with a hard ceiling to avoid runaway requests.
+    if (!batch.length) break;
+    if (declaredLastPage > 0) {
+      if (page >= declaredLastPage) break;
+    } else if (batch.length < 100) {
+      break;
+    }
   }
   return { ok: true, status: 404, product: null };
 }
