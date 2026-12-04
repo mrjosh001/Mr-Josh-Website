@@ -759,8 +759,12 @@ async function loadPlans(){
   if(!multiMode){
     var vsCodes=Array.isArray(selectedService.vs_service_ids)&&selectedService.vs_service_ids.length?selectedService.vs_service_ids:(selectedService.vs_service_id?[String(selectedService.vs_service_id)]:[]);
     var vsName=normSvcName(selectedService.name);
+    // Match provider IDs first, then normalized service names with common suffix variations.
     var matchedVs=vsRentPlans.filter(function(p){return vsCodes.indexOf(String(p.service_id))>=0;});
-    if(!matchedVs.length&&vsName)matchedVs=vsRentPlans.filter(function(p){return normSvcName(p.service_name)===vsName;});
+    if(!matchedVs.length&&vsName)matchedVs=vsRentPlans.filter(function(p){
+      var pn=normSvcName(p.service_name);
+      return pn===vsName || (pn.length>=5&&vsName.length>=5&&(pn.indexOf(vsName)>=0||vsName.indexOf(pn)>=0));
+    });
     matchedVs.forEach(function(p){
       plans.push({id:'vsrent:'+p.id,db_id:p.id,source:'virtualsms_rent',service_id:p.service_id,duration_hours:Number(p.duration_hours),country_code:'US',duration_type:'day',duration_in_type:Number(p.duration_hours)/24,duration_translation:p.duration_label||({24:'1 day',72:'3 days',168:'7 days'}[Number(p.duration_hours)]),price_ngn:Number(p.price_ngn||0),price_usd:Number(p.supplier_price_usd||0),supplier_price_usd:Number(p.supplier_price_usd||0),is_available:p.is_available!==false,service_name:p.service_name});
     });
