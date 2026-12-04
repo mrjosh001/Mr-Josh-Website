@@ -719,7 +719,7 @@ async function handleBulkmailOrderPoll(req, res) {
   const { data: pendingOrders, error: queryError } = await supabase.from('orders')
     .select('id, order_id, user_id, product_name, product_code, quantity, status, supplier_ref, bulkmail_last_polled_at, bulkmail_completion_email_sent_at')
     .like('product_code', 'bm_%')
-    .in('status', ['pending', 'processing', 'pending_review', 'awaiting_delivery'])
+    .in('status', ['pending', 'processing', 'pending_review', 'awaiting_delivery', 'completed'])
     .not('supplier_ref', 'is', null)
     .limit(100);
   if (queryError) {
@@ -734,6 +734,40 @@ async function handleBulkmailOrderPoll(req, res) {
   const failures = [];
 
   for (const order of pendingOrders || []) {
+    if (String(order.status || '').toLowerCase() === 'completed') {
+      if (!order.bulkmail_completion_email_sent_at) {
+        const { data: profile } = await supabase.from('profiles')
+          .select('email, full_name').eq('id', order.user_id).maybeSingle();
+        let recipient = String(profile?.email || '').trim();
+        if (!recipient) {
+          try {
+            const authUser = await supabase.auth.admin.getUserById(order.user_id);
+            recipient = String(authUser?.data?.user?.email || '').trim();
+          } catch (_) {}
+        }
+        if (recipient) {
+          const productName = String(order.product_name || 'your BulkMail order').trim();
+          const displayName = String(profile?.full_name || 'there').trim();
+          try {
+            await sendEmailWithFallback({
+              from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ HUB <noreply@mjhub.store>',
+              to: recipient,
+              subject: 'Your MJ HUB order has been completed',
+              html: '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Your order is ready</h2><p>Hello ' + escapeHtml(displayName) + ',</p><p>Your order for <strong>' + escapeHtml(productName) + '</strong> has been completed successfully.</p><p>Log in to MJ HUB and open <strong>My Orders</strong> to view your credentials.</p><p><a href="https://app.mjhub.store/my-orders.html">View My Orders</a></p><p style="color:#667085;font-size:13px">For security, credentials are not included in this email.</p><p>MJ HUB Support</p></div>',
+              text: 'Your MJ HUB order for ' + productName + ' has been completed. Log in and open My Orders to view your credentials: https://app.mjhub.store/my-orders.html'
+            }, { context: 'bulkmail-order-completion' });
+            const { error: markError } = await supabase.from('orders')
+              .update({ bulkmail_completion_email_sent_at: new Date().toISOString() })
+              .eq('id', order.id).is('bulkmail_completion_email_sent_at', null);
+            if (!markError) emailSent++;
+          } catch (emailError) {
+            console.error('[bulkmail poll] completion email retry failed', order.order_id, emailError.message);
+            failures.push({ order_id: order.order_id, reason: 'completion_email_failed' });
+          }
+        }
+      }
+      continue;
+    }
     const supplierOrderId = String(order.supplier_ref || '').trim();
     if (!supplierOrderId || supplierOrderId === String(order.order_id)) { deferred++; continue; }
     const lastPoll = order.bulkmail_last_polled_at ? new Date(order.bulkmail_last_polled_at).getTime() : 0;
