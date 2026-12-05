@@ -322,7 +322,7 @@ function buildQuotedTotalNgn(){
 }
 
 const POPULAR=['whatsapp','telegram','google','facebook','instagram','tiktok','twitter','x','discord','paypal','amazon','apple','microsoft'];
-const CACHE_KEY='mj_usa_rent_services_v4';
+const CACHE_KEY='mj_usa_rent_services_v5';
 const CACHE_TTL_MS=7*24*60*60*1000;
 
 const SERVICE_DOMAIN={
@@ -409,17 +409,28 @@ async function refreshVirtualSmsCatalog(shouldRender){
   }
   vsRentPlans=j.data.filter(function(p){return String(p.country_code||'US').toUpperCase()==='US';});
   allServices=dedupeServices(allServices);
-  var byName={};
-  allServices.forEach(function(s){var k=normSvcName(s.name);if(k&&!byName[k])byName[k]=s;});
+  var byName={},byDomain={};
+  allServices.forEach(function(s){
+   var k=normSvcName(s.name),d=canonicalServiceDomain(s.name);
+   if(k&&!byName[k])byName[k]=s;
+   if(d&&!byDomain[d])byDomain[d]=s;
+  });
   var byId={};
   vsRentPlans.forEach(function(p){
-   var sid=String(p.service_id||'').trim(),name=String(p.service_name||'').trim(),k=normSvcName(name);
+   var sid=String(p.service_id||'').trim(),name=String(p.service_name||'').trim(),k=normSvcName(name),d=canonicalServiceDomain(name);
    if(!sid||!name)return;
    var svc=byId[sid]||allServices.find(function(x){return (x.vs_service_ids||[]).indexOf(sid)>=0||String(x.vs_service_id||'')===sid;});
    if(!svc&&k)svc=byName[k];
+   // Supplier labels often differ (for example, app name vs. app + verification).
+   // Use the known app/domain registry as a conservative cross-supplier alias.
+   if(!svc&&d)svc=byDomain[d];
    if(!svc){svc={id:'vs:'+sid,name:name,logo:null,gotsms_id:null,vs_service_id:sid,gotsms_ids:[],vs_service_ids:[sid]};allServices.push(svc);}
-   else{svc.vs_service_ids=Array.isArray(svc.vs_service_ids)?svc.vs_service_ids:[];if(svc.vs_service_ids.indexOf(sid)<0)svc.vs_service_ids.push(sid);svc.vs_service_id=svc.vs_service_ids[0]||sid;}
-   byId[sid]=svc;if(k&&!byName[k])byName[k]=svc;
+   else{
+    svc.vs_service_ids=Array.isArray(svc.vs_service_ids)?svc.vs_service_ids:[];
+    if(svc.vs_service_ids.indexOf(sid)<0)svc.vs_service_ids.push(sid);
+    svc.vs_service_id=svc.vs_service_ids[0]||sid;
+   }
+   byId[sid]=svc;if(k&&!byName[k])byName[k]=svc;if(d&&!byDomain[d])byDomain[d]=svc;
   });
   allServices=dedupeServices(allServices);
   sortServices();writeCache(allServices,false);if(shouldRender)renderServices();
@@ -446,20 +457,35 @@ function writeCache(services,refreshTtl){
  }catch(e){console.warn('[MJ services cache] Could not save local cache',e&&e.message||e);}
 }
 
+function canonicalServiceDomain(name){
+  var n=normSvcName(name);
+  if(!n)return null;
+  var keys=Object.keys(SERVICE_DOMAIN).sort(function(a,b){return b.length-a.length;});
+  for(var i=0;i<keys.length;i++){
+    var key=keys[i];
+    if(key.length>=4&&n.indexOf(key)>=0)return SERVICE_DOMAIN[key];
+  }
+  return null;
+}
 function dedupeServices(list){
   var byName={},out=[];
   (list||[]).forEach(function(s){
     if(!s)return;
-    var id=String(s.id||''),name=String(s.name||s.service_name||'Service').trim(),key=normSvcName(name)||id;
-    if(!key)return;
+    var id=String(s.id||''),name=String(s.name||s.service_name||'Service').trim();
+    var normalized=normSvcName(name)||id,domain=canonicalServiceDomain(name);
+    var key=domain?'domain:'+domain:'name:'+normalized;
+    if(!normalized)return;
     var row=byName[key];
-    if(!row){row={id:id||('svc:'+key),name:name,logo:s.logo||null,gotsms_id:null,vs_service_id:null,gotsms_ids:[],vs_service_ids:[]};byName[key]=row;out.push(row);}
+    if(!row){row={id:id||('svc:'+normalized),name:name,logo:s.logo||null,gotsms_id:null,vs_service_id:null,gotsms_ids:[],vs_service_ids:[]};byName[key]=row;out.push(row);}
     var gotIds=Array.isArray(s.gotsms_ids)?s.gotsms_ids:(s.gotsms_id!=null?[s.gotsms_id]:(id&&id.indexOf('vs:')!==0?[id]:[]));
     var vsIds=Array.isArray(s.vs_service_ids)?s.vs_service_ids:(s.vs_service_id!=null?[s.vs_service_id]:[]);
     gotIds.forEach(function(v){var x=String(v||'').trim();if(x&&row.gotsms_ids.indexOf(x)<0)row.gotsms_ids.push(x);});
     vsIds.forEach(function(v){var x=String(v||'').trim();if(x&&row.vs_service_ids.indexOf(x)<0)row.vs_service_ids.push(x);});
     row.gotsms_id=row.gotsms_ids[0]||null;row.vs_service_id=row.vs_service_ids[0]||null;
-    if(!row.logo&&s.logo)row.logo=s.logo;if(row.id.indexOf('vs:')===0&&row.gotsms_id)row.id=row.gotsms_id;
+    if(!row.logo&&s.logo)row.logo=s.logo;
+    if(row.id.indexOf('vs:')===0&&row.gotsms_id)row.id=row.gotsms_id;
+    // Prefer the GotSMS catalogue's customer-facing service label when available.
+    if(row.id===id&&id.indexOf('vs:')!==0&&name)row.name=name;
   });
   return out;
 }
