@@ -808,7 +808,7 @@ async function fetchFreshLogProduct(selected){
   const freshPrice = Number(data.price);
   if (!Number.isFinite(freshPrice) || freshPrice < 0) throw new Error('Product price is invalid');
   const stock = Number(data.stock_quantity);
-  if (Number.isFinite(stock) && stock <= 0 && !isMadeToOrderProduct(data)) {
+  if (Number.isFinite(stock) && stock <= 0 && !isBulkmailMadeToOrder(data)) {
     showToast('This product is now out of stock.', 'error');
     return null;
   }
@@ -882,7 +882,7 @@ const price=parseFloat(p.price)||0;
 const stock=parseInt(p.stock_quantity,10);
 const hasStock=!Number.isNaN(stock);
 const madeToOrder=isMadeToOrderProduct(p);
-const inStock=madeToOrder?true:(hasStock?stock>0:true);
+const inStock=isBulkmailMadeToOrder(p)?true:(hasStock?stock>0:true);
 const cat=escapeHtml(hideCloneWord(p.category||''));
 const inCart=cart.some(i=>(p.id&&i.product_id===p.id)||i.title===displayProductName(p));
 html+='<div class="product-card">';
@@ -891,7 +891,7 @@ if(isResidentialProxyProduct(p)) html+='<div class="proxy-plan-hint"><i class="f
 if(descHtml) html+='<details><summary class="product-description-toggle">Description</summary><div class="product-description-body">'+descHtml+'</div></details>';
 html+='<div class="product-badges">';
 if(cat) html+='<span class="badge badge-cat">'+cat+'</span>';
-if(isAdminManualFulfillment(p)) html+='<span class="badge badge-manual">Admin delivery · 10–30 minutes</span>';
+if(isAdminManualFulfillment(p)) html+='<span class="badge badge-manual">Admin delivery · 10–30 minutes · '+(hasStock?Math.max(0,stock):0)+' available</span>';
 else if(madeToOrder) html+='<span class="badge badge-manual">Made to order · Manual fulfilment</span>';
 else if(hasStock) html+=inStock?'<span class="badge badge-stock">In Stock ('+stock+')</span>':'<span class="badge badge-out">Out of Stock</span>';
 html+='</div><div class="product-actions">';
