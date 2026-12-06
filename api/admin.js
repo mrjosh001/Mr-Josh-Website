@@ -441,9 +441,8 @@ async function vendorCategoriesList() {
 async function vendorProductUpsert(body, staff) {
   const fields = body.fields || body;
   const productKey = (fields.product_key || body.product_key || '').toString().trim();
-  if (!productKey && !body.id) {
-    return { status: 400, body: { success: false, message: 'product_key or id required' } };
-  }
+  // New products receive a generated manual_ key when the editor has no existing key.
+  // Existing products are resolved by id or product_key below.
 
   // Load existing if any
   let existing = null;
