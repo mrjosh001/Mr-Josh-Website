@@ -567,7 +567,10 @@ const BRAND_DOMAIN = {
   deepseek:'deepseek.com', openai:'openai.com', onlyfans:'onlyfans.com', canva:'canva.com', quora:'quora.com', prime:'primevideo.com', ipvanish:'ipvanish.com', pia:'privateinternetaccess.com', purevpn:'purevpn.com', avast:'avast.com', hma:'hidemyass.com', hotmail:'hotmail.com', mailru:'mail.ru', mailcom:'mail.com', pof:'pof.com', badoo:'badoo.com', nordvpn:'nordvpn.com', surfshark:'surfshark.com', expressvpn:'expressvpn.com', proton:'protonvpn.com', cyberghost:'cyberghostvpn.com', windscribe:'windscribe.com', '9proxy':'9proxy.com', talkatone:'talkatone.com', googlevoice:'google.com', textplus:'textplus.com', texplus:'textplus.com', textnow:'textnow.com',
   outlook:'outlook.com', yahoo:'yahoo.com', rambler:'rambler.ru', pinterest:'pinterest.com',
   threads:'threads.com', crunchyroll:'crunchyroll.com',
-  truthsocial:'truthsocial.com', 'truth social':'truthsocial.com'
+  truthsocial:'truthsocial.com', 'truth social':'truthsocial.com',
+  notion:'notion.so', ilovepdf:'ilovepdf.com', 'i love pdf':'ilovepdf.com',
+  adobe:'adobe.com', 'adobe express':'adobe.com', microsoft:'microsoft.com', windows:'microsoft.com',
+  railway:'railway.com', grok:'x.ai', xai:'x.ai', kling:'klingai.com'
 };
 function brandfetchUrl(domain){
   return 'https://cdn.brandfetch.io/'+domain+'/w/128/h/128/theme/light/type/icon.png';
@@ -609,7 +612,10 @@ const LOG_ICON_KEYWORDS = [
   ['textnow','textnow','#D52B1E'],['outlook','outlook','#0078D4'],
   ['yahoo','yahoo','#6001D2'],['rambler','rambler','#315EFB'],
   ['pinterest','pinterest','#E60023'],['threads','threads','#000000'],
-  ['crunchyroll','crunchyroll','#F47521'],['hulu','hulu','#1CE783']
+  ['crunchyroll','crunchyroll','#F47521'],['hulu','hulu','#1CE783'],
+  ['notion','notion','#000000'],['ilovepdf','ilovepdf','#E5322D'],['i love pdf','ilovepdf','#E5322D'],
+  ['adobe express','adobe','#FF0000'],['adobe','adobe','#FF0000'],['windows','microsoft','#00A4EF'],
+  ['railway','railway','#8B5CF6'],['grok','grok','#000000'],['kling','kling','#2D6BFF']
 ];
 const GENERIC_KEYWORDS = [
   ['proxy','fa-solid fa-shield-halved','#0ea5e9'],['vpn','fa-solid fa-shield-halved','#0ea5e9'],
@@ -642,7 +648,10 @@ function logIcon(category, name){
   for(const [key, cls, color] of GENERIC_KEYWORDS){
     if(cat.includes(key) || n.includes(key)) return cls==='__dual__' ? {dual:true} : {solid:cls, color};
   }
-  return null;
+  // Every unmatched product still receives a product-specific monogram mark.
+  const words = String(name || category || 'MJ').trim().split(/[^A-Za-z0-9]+/).filter(Boolean);
+  const monogram = (words.length > 1 ? words[0].charAt(0) + words[1].charAt(0) : (words[0] || 'MJ').slice(0, 2)).toUpperCase().slice(0, 2);
+  return {monogram: monogram || 'MJ', color:'#3b82f6'};
 }
 function logotypUrl(slug){
   const file = ({x:'x', twitter:'x', googlevoice:'google', textplus:'textplus', texplus:'textplus'}[slug] || slug);
@@ -657,6 +666,10 @@ function brandSvg(slug){
   return null;
 }
 function logIconInnerHtml(icon){
+  if(icon.monogram){
+    const label = String(icon.monogram).replace(/[^A-Z0-9]/g,'').slice(0,2) || 'MJ';
+    return '<svg viewBox="0 0 40 40" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+label+'"><rect width="40" height="40" rx="11" fill="'+(icon.color||'#3b82f6')+'"/><text x="20" y="25" text-anchor="middle" font-size="15" font-weight="800" fill="#fff" font-family="Arial,sans-serif">'+label+'</text></svg>';
+  }
   if(icon.dual) return '<i class="fa-solid fa-screwdriver-wrench"></i><i class="fa-solid fa-arrows-rotate"></i>';
   if(icon.brand){
     const baked = brandSvg(icon.brand);
