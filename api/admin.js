@@ -1063,6 +1063,18 @@ async function productUpdate(body) {
   if (fields.description !== undefined) payload.description = fields.description;
   if (fields.display_description !== undefined) payload.display_description = fields.display_description;
   if (fields.price !== undefined) payload.price = Number(fields.price);
+  if (fields.fulfillment_mode !== undefined) {
+    const mode = String(fields.fulfillment_mode).trim().toLowerCase();
+    if (!['stock', 'admin'].includes(mode)) return { status: 400, body: { success: false, message: 'Invalid fulfilment method.' } };
+    payload.fulfillment_mode = mode;
+    if (mode === 'admin') {
+      payload.source = 'manual';
+      payload.is_available = fields.is_available === undefined ? true : !!fields.is_available;
+      payload.stock_quantity = 0;
+      payload.is_shared = false;
+      payload.shared_credential = null;
+    }
+  }
   if (fields.stock_quantity !== undefined) payload.stock_quantity = Number(fields.stock_quantity);
   // Admin visibility is an explicit override for supplier-managed products.
   // Sujan sync respects admin_hidden, so update both flags atomically or an
@@ -1108,12 +1120,13 @@ async function productInsert(body) {
     display_description: fields.display_description || fields.description || null,
     price: Number(fields.price) || 0,
     supplier_price: Number(fields.supplier_price) || 0,
-    stock_quantity: (fields.is_shared && fields.is_available !== false) ? 99999 : (Number(fields.stock_quantity) || 0),
+    stock_quantity: fields.fulfillment_mode === 'admin' ? 0 : ((fields.is_shared && fields.is_available !== false) ? 99999 : (Number(fields.stock_quantity) || 0)),
     is_available: fields.is_available !== false,
     is_shared: !!fields.is_shared,
     shared_credential: fields.shared_credential || null,
     product_key: productKey,
-    source: String(productKey).startsWith('manual_') ? 'manual' : (fields.source || null),
+    fulfillment_mode: fields.fulfillment_mode === 'admin' ? 'admin' : 'stock',
+    source: (fields.fulfillment_mode === 'admin' || String(productKey).startsWith('manual_')) ? 'manual' : (fields.source || null),
     updated_at: new Date().toISOString()
   };
 
