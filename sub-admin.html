@@ -175,6 +175,10 @@ td{padding:12px;border-top:1px solid var(--border);vertical-align:middle}
       <label>Product description &amp; login format</label>
       <input id="pformat" placeholder="Describe the product and login format, e.g. Username:pass:2fa:email:emailpass"/>
 
+      <label>Fulfilment method</label>
+      <select id="pfulfilment"><option value="stock">Instant delivery from uploaded stock</option><option value="admin">Manual delivery by MJ HUB admin (10–30 minutes)</option></select>
+      <p class="sub" id="fulfilmentHint">Uploaded credentials are allocated automatically after purchase.</p>
+
       <label id="credsLabel">Credentials (one account per line)</label>
       <textarea id="pcreds" rows="8" placeholder="user1:pass1:token1&#10;user2:pass2:token2&#10;user3:pass3:token3"></textarea>
       <p class="sub" id="stockHint" style="margin-top:8px"></p>
@@ -306,6 +310,22 @@ async function loadCategories() {
   }
 }
 
+function updateFulfilmentFields(){
+  const mode = document.getElementById('pfulfilment')?.value || 'stock';
+  const manual = mode === 'admin';
+  const creds = document.getElementById('pcreds');
+  const label = document.getElementById('credsLabel');
+  const hint = document.getElementById('fulfilmentHint');
+  const stockHint = document.getElementById('stockHint');
+  if (creds) { creds.disabled = manual; creds.placeholder = manual ? 'Not required for admin fulfilment' : 'user1:pass1:token1\nuser2:pass2:token2'; }
+  if (label) label.textContent = manual ? 'Uploaded credentials (not used in this mode)' : 'Credentials (one account per line)';
+  if (hint) hint.textContent = manual
+    ? 'Customers pay normally. Their orders enter the admin fulfilment queue. Admins submit delivery details from the main dashboard.'
+    : 'Uploaded credentials are allocated automatically after purchase.';
+  if (stockHint && manual) stockHint.textContent = 'No stock upload required. Orders are fulfilled by MJ HUB admins.';
+}
+document.getElementById('pfulfilment')?.addEventListener('change', updateFulfilmentFields);
+
 async function openProduct(p, mode) {
   // mode: 'edit' | 'restock'
   document.getElementById('formTitle').textContent = mode === 'restock' ? 'Restock product' : 'Edit product';
@@ -317,6 +337,8 @@ async function openProduct(p, mode) {
   document.getElementById('pname').value = p.name || '';
   document.getElementById('pprice').value = p.price || '';
   document.getElementById('pformat').value = p.display_description || p.description || '';
+  document.getElementById('pfulfilment').value = p.fulfillment_mode === 'admin' ? 'admin' : 'stock';
+  updateFulfilmentFields();
   document.getElementById('pcreds').value = '';
   document.getElementById('credsLabel').textContent = mode === 'restock'
     ? 'Add more credentials (one per line)'
@@ -382,10 +404,10 @@ async function refresh() {
         '<td><strong>'+esc(p.name)+'</strong><div style="color:var(--muted);font-size:11px;margin-top:2px">'+esc(p.category||'')+'</div></td>' +
         '<td><span class="badge">'+(p.admin_hidden === true ? 'HIDDEN' : (p.is_available === true ? 'ACTIVE' : 'UNAVAILABLE'))+'</span></td>' +
         '<td>'+money(p.price)+'</td>' +
-        '<td><span class="badge">'+(p.stock_quantity!=null?p.stock_quantity:'—')+' left</span></td>' +
+        '<td>'+(p.fulfillment_mode === 'admin' ? '<span class="badge">Admin fulfilment</span>' : '<span class="badge">'+(p.stock_quantity!=null?p.stock_quantity:'—')+' left</span>')+'</td>' +
         '<td class="actions">' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="edit" data-p="'+payload+'">Edit</button>' +
-          '<button type="button" class="btn btn-primary btn-sm" data-act="restock" data-p="'+payload+'">Add stock</button>' +
+          (p.fulfillment_mode === 'admin' ? '' : '<button type="button" class="btn btn-primary btn-sm" data-act="restock" data-p="'+payload+'">Add stock</button>') +
         '</td></tr>';
     }).join('') + '</tbody></table></div>';
 
@@ -475,6 +497,7 @@ document.getElementById('saveBtn').onclick = async () => {
         category,
         display_description: format || null,
         description: format || null,
+        fulfillment_mode: document.getElementById('pfulfilment').value,
         is_available: true
       }
     });
@@ -484,6 +507,9 @@ document.getElementById('saveBtn').onclick = async () => {
 
     let invNote = '';
     const lines = creds.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (document.getElementById('pfulfilment').value === 'admin' && lines.length) {
+      throw new Error('Admin-fulfilled products do not use uploaded stock. Clear the credentials box and save again.');
+    }
     if (lines.length) {
       const inv = await api({
         resource: 'vendor',
@@ -514,6 +540,8 @@ document.getElementById('resetBtn').onclick = () => {
   document.getElementById('pname').value = '';
   document.getElementById('pprice').value = '';
   document.getElementById('pformat').value = '';
+  document.getElementById('pfulfilment').value = 'stock';
+  updateFulfilmentFields();
   document.getElementById('pcreds').value = '';
   document.getElementById('credsLabel').textContent = 'Credentials (one account per line)';
   document.getElementById('pcreds').placeholder = 'user1:pass1:token1\nuser2:pass2:token2';
