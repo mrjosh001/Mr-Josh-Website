@@ -1048,7 +1048,7 @@ async function productUpdate(body) {
 
   // BulkMail stock is supplier-owned. Admin product edits may change price,
   // description and visibility, but only the BulkMail sync may change stock.
-  let currentProductQuery = supabase.from('products').select('id, product_key, source, stock_quantity');
+  let currentProductQuery = supabase.from('products').select('id, product_key, source, stock_quantity, fulfillment_mode');
   if (id) currentProductQuery = currentProductQuery.eq('id', id);
   else currentProductQuery = currentProductQuery.eq('product_key', product_key);
   const { data: currentProduct, error: currentProductError } = await currentProductQuery.maybeSingle();
@@ -1075,7 +1075,8 @@ async function productUpdate(body) {
       payload.shared_credential = null;
     }
   }
-  if (fields.stock_quantity !== undefined) payload.stock_quantity = Number(fields.stock_quantity);
+
+  if (fields.stock_quantity !== undefined && String(fields.fulfillment_mode || currentProduct?.fulfillment_mode || 'stock') !== 'admin') payload.stock_quantity = Number(fields.stock_quantity);
   // Admin visibility is an explicit override for supplier-managed products.
   // Sujan sync respects admin_hidden, so update both flags atomically or an
   // admin "Enable" action can leave the product permanently hidden.
