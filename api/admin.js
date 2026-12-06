@@ -266,7 +266,7 @@ async function vendorProductsList(staff) {
   const ownerId = staff.userId;
   let q = supabase
     .from('products')
-    .select('id, product_key, name, description, display_description, price, supplier_price, stock_quantity, is_available, category, source, owner_id, updated_at')
+    .select('id, product_key, name, description, display_description, price, supplier_price, stock_quantity, is_available, category, source, fulfillment_mode, owner_id, updated_at')
     // Keep customer-visible products at the top; hidden/unavailable rows remain below.
     .order('is_available', { ascending: false })
     .order('updated_at', { ascending: false })
@@ -288,7 +288,7 @@ async function vendorProductsList(staff) {
 async function assertVendorOwnsProduct(staff, productKey) {
   const { data: product, error } = await supabase
     .from('products')
-    .select('id, product_key, name, owner_id, source, is_shared')
+    .select('id, product_key, name, owner_id, source, is_shared, fulfillment_mode')
     .eq('product_key', productKey)
     .maybeSingle();
   if (error || !product) {
@@ -327,7 +327,7 @@ async function vendorInventory(body, staff) {
       .from('products')
       .update({
         stock_quantity: available || 0,
-        is_available: (available || 0) > 0,
+        is_available: String(product.fulfillment_mode || 'stock') === 'admin' ? true : (available || 0) > 0,
         is_shared: false,
         source: 'manual',
         updated_at: new Date().toISOString()
@@ -468,6 +468,12 @@ async function vendorProductUpsert(body, staff) {
   if (fields.display_description != null) payload.display_description = fields.display_description;
   if (fields.price != null) payload.price = Number(fields.price) || 0;
   if (fields.stock_quantity != null) payload.stock_quantity = Number(fields.stock_quantity) || 0;
+  if (fields.fulfillment_mode != null) {
+    const mode = String(fields.fulfillment_mode).trim().toLowerCase();
+    if (!['stock', 'admin'].includes(mode)) return { status: 400, body: { success: false, message: 'Invalid fulfilment method.' } };
+    payload.fulfillment_mode = mode;
+    if (mode === 'admin' && fields.is_available == null) payload.is_available = true;
+  }
   if (fields.is_available != null) { payload.is_available = !!fields.is_available; payload.admin_hidden = !payload.is_available; }
   if (fields.category != null) {
     const cat = String(fields.category).trim();
@@ -498,6 +504,7 @@ async function vendorProductUpsert(body, staff) {
       price: payload.price != null ? payload.price : 1000,
       supplier_price: 0,
       stock_quantity: payload.stock_quantity != null ? payload.stock_quantity : 0,
+      fulfillment_mode: payload.fulfillment_mode || 'stock',
       is_available: payload.is_available != null ? payload.is_available : true,
       category: payload.category || 'MANUAL',
       source: 'manual',
