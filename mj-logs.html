@@ -408,6 +408,13 @@ function isBulkmailMadeToOrder(p){
     .filter(Boolean).join(' ');
   return /made\\s*[-_]?\\s*to\\s*[-_]?\\s*order/i.test(text);
 }
+function isAdminManualFulfillment(p){
+  return !!p && String(p.source || '').toLowerCase() === 'manual' &&
+    String(p.fulfillment_mode || 'stock').toLowerCase() === 'admin';
+}
+function isMadeToOrderProduct(p){
+  return isBulkmailMadeToOrder(p) || isAdminManualFulfillment(p);
+}
 function isBulkmailTikTokProduct(p){
   const name=String(p && p.name || '');
   return String(p && p.source || '').toLowerCase()==='bulkmail' &&
@@ -710,6 +717,7 @@ const key = p.product_key || null;
 const source = p.source || (String(key || '').startsWith('ld_') ? 'logsdomain' : 'fadded');
 return {
 product_id: p.id || null,
+fulfillment_mode: p.fulfillment_mode || 'stock',
 product_key: key,
 product_code: p.product_code || p.code || p.sku || key || null,
 title: displayProductName(p),
@@ -767,7 +775,7 @@ if(!sbClient) sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANO
 });
 const sb = sbClient;
 setStatus('Fetching products...');
-const {data:products,error} = await sb.from('products').select('id, product_key, name, category, price, stock_quantity, is_available, source, description, display_description').eq('is_available',true).order('category',{ascending:true});
+const {data:products,error} = await sb.from('products').select('id, product_key, name, category, price, stock_quantity, is_available, source, fulfillment_mode, description, display_description').eq('is_available',true).order('category',{ascending:true});
 if(error){showError('Database error: '+error.message);return}
 if(!products||!products.length){
 productGrid.innerHTML='<div class="empty-state"><div class="empty-state-icon">📦</div><h4>No Products</h4><p>Check back later</p></div>';
@@ -789,7 +797,7 @@ if (productGrid) productGrid.dataset.skelReady = '1';
 async function fetchFreshLogProduct(selected){
   if (!sbClient) throw new Error('Database connection is not ready');
   let query = sbClient.from('products')
-    .select('id, product_key, name, category, price, stock_quantity, is_available, source, description, display_description')
+    .select('id, product_key, name, category, price, stock_quantity, is_available, source, fulfillment_mode, description, display_description')
     .eq('is_available', true);
   if (selected && selected.id) query = query.eq('id', selected.id);
   else if (selected && selected.product_key) query = query.eq('product_key', selected.product_key);
@@ -800,7 +808,7 @@ async function fetchFreshLogProduct(selected){
   const freshPrice = Number(data.price);
   if (!Number.isFinite(freshPrice) || freshPrice < 0) throw new Error('Product price is invalid');
   const stock = Number(data.stock_quantity);
-  if (Number.isFinite(stock) && stock <= 0 && !isBulkmailMadeToOrder(data)) {
+  if (Number.isFinite(stock) && stock <= 0 && !isMadeToOrderProduct(data)) {
     showToast('This product is now out of stock.', 'error');
     return null;
   }
@@ -873,7 +881,7 @@ const descHtml=formatDescriptionHtml(p);
 const price=parseFloat(p.price)||0;
 const stock=parseInt(p.stock_quantity,10);
 const hasStock=!Number.isNaN(stock);
-const madeToOrder=isBulkmailMadeToOrder(p);
+const madeToOrder=isMadeToOrderProduct(p);
 const inStock=madeToOrder?true:(hasStock?stock>0:true);
 const cat=escapeHtml(hideCloneWord(p.category||''));
 const inCart=cart.some(i=>(p.id&&i.product_id===p.id)||i.title===displayProductName(p));
@@ -883,7 +891,8 @@ if(isResidentialProxyProduct(p)) html+='<div class="proxy-plan-hint"><i class="f
 if(descHtml) html+='<details><summary class="product-description-toggle">Description</summary><div class="product-description-body">'+descHtml+'</div></details>';
 html+='<div class="product-badges">';
 if(cat) html+='<span class="badge badge-cat">'+cat+'</span>';
-if(madeToOrder) html+='<span class="badge badge-manual">Made to order · Manual fulfilment</span>';
+if(isAdminManualFulfillment(p)) html+='<span class="badge badge-manual">Admin delivery · 10–30 minutes</span>';
+else if(madeToOrder) html+='<span class="badge badge-manual">Made to order · Manual fulfilment</span>';
 else if(hasStock) html+=inStock?'<span class="badge badge-stock">In Stock ('+stock+')</span>':'<span class="badge badge-out">Out of Stock</span>';
 html+='</div><div class="product-actions">';
 if(inStock){
