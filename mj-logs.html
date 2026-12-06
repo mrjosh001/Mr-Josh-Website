@@ -1533,7 +1533,11 @@ if(data.data && data.data.new_balance != null){
 currentBalanceNgn = Number(data.data.new_balance);
 }
 const items = (data.data && data.data.items) ? data.data.items : [];
-var creds = (data.data && data.data.login_credentials) || items.map(function(it){ return it.details; }).filter(Boolean).join('\n\n') || 'Delivered — see My Orders for details';
+const responseData = data.data || {};
+const receiptIsProcessing = data.pending === true || String(responseData.status || '').toLowerCase() === 'processing' || isAdminManualFulfillment(purchasedProduct);
+var creds = receiptIsProcessing
+  ? (data.message || 'Your order has been received and is now being processed by our Admins. Delivery usually takes 10–30 minutes.')
+  : ((responseData.login_credentials) || items.map(function(it){ return it.details; }).filter(Boolean).join('\n\n') || 'Delivered — see My Orders for details');
 // Use the synchronous, local formatter here. Do not dynamically import a
 // module during a confirmed checkout, where a browser URL parsing error
 // could otherwise make a completed purchase look like a failed one.
@@ -1543,7 +1547,7 @@ try {
   const desc = getDisplayDescription(purchasedProduct);
   const purchasedQty = qtyRequested;
   closePurchaseModal();
-  openReceiptModal(purchasedProduct, desc, creds, purchasedQty, data.data && data.data.order_id);
+  openReceiptModal(purchasedProduct, desc, creds, purchasedQty, responseData.order_id, receiptIsProcessing ? 'Processing' : (responseData.status === 'completed' ? 'Delivered' : undefined));
   showToast('Purchase successful!','success');
   const stock = parseInt(purchasedProduct.stock_quantity,10);
   if(!Number.isNaN(stock)) purchasedProduct.stock_quantity = Math.max(0, stock - purchasedQty);
@@ -1728,14 +1732,16 @@ async function refreshResidentialProxyOrder(){
 document.getElementById('rcRefreshBtn')&&document.getElementById('rcRefreshBtn').addEventListener('click',refreshResidentialProxyOrder);
 
 function openReceiptModal(p, desc, creds, qty, orderId, receiptStatus){
+const isProcessingReceipt=String(receiptStatus||'').toLowerCase()==='processing';
+document.querySelector('#receiptModal .ps-header span').textContent=isProcessingReceipt?'Order Received':'Purchase Complete';
 document.getElementById('rcName').textContent = displayProductName(p);
 const receiptBadge=document.querySelector('#receiptModal .ps-pill');
-if(receiptBadge) receiptBadge.textContent=receiptStatus||'Delivered';
+if(receiptBadge) receiptBadge.textContent=isProcessingReceipt?'Being processed':(receiptStatus||'Delivered');
 const refreshBtn=document.getElementById('rcRefreshBtn');
 if(refreshBtn) refreshBtn.style.display=isResidentialProxyProduct(p)&&receiptStatus==='Processing'?'inline-flex':'none';
 if(!isResidentialProxyProduct(p)||receiptStatus!=='Processing') currentProxyPendingOrderRef=null;
 const receiptFormatTitle=document.querySelector('#receiptModal .ps-format-title');
-if(receiptFormatTitle) receiptFormatTitle.innerHTML=isResidentialProxyProduct(p)?'<i class="fa-solid fa-key"></i> Your proxy details':'<i class="fa-solid fa-key"></i> Your logs';
+if(receiptFormatTitle) receiptFormatTitle.innerHTML=isProcessingReceipt?'<i class="fa-solid fa-clock"></i> Order status':(isResidentialProxyProduct(p)?'<i class="fa-solid fa-key"></i> Your proxy details':'<i class="fa-solid fa-key"></i> Your logs');
 document.getElementById('rcIcon').textContent = (displayProductName(p).charAt(0)||'M').toUpperCase();
 var metaWrap = document.getElementById('rcMetaWrap');
 var metaEl = document.getElementById('rcMeta');
@@ -1752,10 +1758,14 @@ else { descWrap.style.display='none'; }
 // Ensure multi-line credentials stay readable on the hero receipt card
 var text = formatReceiptCredentials(String(creds || '').trim()) || 'Delivered — open My Orders to view your logs.';
 document.getElementById('rcCreds').textContent = text;
-document.getElementById('rcCopyBtn').onclick = function(){
-navigator.clipboard.writeText(text);
-showToast('Copied all logs!','success');
-};
+const copyBtn=document.getElementById('rcCopyBtn');
+if(copyBtn){
+  copyBtn.style.display=isProcessingReceipt?'none':'inline-flex';
+  copyBtn.onclick = function(){
+    navigator.clipboard.writeText(text);
+    showToast('Copied all logs!','success');
+  };
+}
 document.getElementById('receiptModal').classList.add('active');
 }
 document.getElementById('receiptCloseBtn').addEventListener('click', function(){
