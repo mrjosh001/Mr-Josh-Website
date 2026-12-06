@@ -573,7 +573,7 @@ const BRAND_DOMAIN = {
   truthsocial:'truthsocial.com', 'truth social':'truthsocial.com',
   notion:'notion.so', ilovepdf:'ilovepdf.com', 'i love pdf':'ilovepdf.com',
   adobe:'adobe.com', 'adobe express':'adobe.com', microsoft:'microsoft.com', windows:'microsoft.com',
-  railway:'railway.com', grok:'x.ai', xai:'x.ai', kling:'klingai.com'
+  railway:'railway.com', grok:'x.ai', xai:'x.ai', kling:'klingai.com', capcut:'capcut.com'
 };
 function brandfetchUrl(domain){
   return 'https://cdn.brandfetch.io/'+domain+'/w/128/h/128/theme/light/type/icon.png';
@@ -621,7 +621,7 @@ const LOG_ICON_KEYWORDS = [
   ['crunchyroll','crunchyroll','#F47521'],['hulu','hulu','#1CE783'],
   ['notion','notion','#000000'],['ilovepdf','ilovepdf','#E5322D'],['i love pdf','ilovepdf','#E5322D'],
   ['adobe express','adobe','#FF0000'],['adobe','adobe','#FF0000'],['windows','microsoft','#00A4EF'],
-  ['railway','railway','#8B5CF6'],['grok','grok','#000000'],['kling','kling','#2D6BFF']
+  ['railway','railway','#8B5CF6'],['grok','grok','#000000'],['kling','kling','#2D6BFF'],['capcut pro','capcut','#111111'],['capcut','capcut','#111111']
 ];
 const GENERIC_KEYWORDS = [
   ['proxy','fa-solid fa-shield-halved','#0ea5e9'],['vpn','fa-solid fa-shield-halved','#0ea5e9'],
@@ -671,7 +671,6 @@ function logotypUrl(slug){
 function brandSvg(slug){
   if(slug==='gpm') return '<svg viewBox="0 0 40 40" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="40" rx="11" fill="#4285F4"/><text x="20" y="25" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" font-family="Arial,sans-serif">GPM</text></svg>';
   if(slug==='applemusic') return '<svg viewBox="0 0 40 40" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="40" rx="11" fill="#FA243C"/><path fill="#fff" d="M27.5 8.5v19.1a4.2 4.2 0 1 1-2.5-3.8V14l-9 2v13a4.2 4.2 0 1 1-2.5-3.8V14l14-5.5z"/></svg>';
-  if(slug==='9proxy') return '<svg viewBox="0 0 40 40" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="40" rx="11" fill="#0084FF"/><text x="20" y="29" text-anchor="middle" font-size="24" font-weight="800" fill="#fff" font-family="Arial,sans-serif">9</text></svg>';
   if(slug==='x') return '<svg viewBox="0 0 40 40" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="40" rx="11" fill="#000"/><path fill="#fff" d="M10.2 10.2h6.1l4.2 5.9 4.8-5.9H31l-8.2 9.7L31.4 29.8h-6.1l-4.6-6.4-5.3 6.4H8.6l8.8-10.2-7.2-9.4z"/></svg>';
   if(slug==='facebook') return '<svg viewBox="0 0 40 40" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="40" rx="11" fill="#1877F2"/><path fill="#fff" d="M22.4 29.5v-8.2h2.8l.4-3.1h-3.2v-2c0-.9.3-1.5 1.6-1.5H26V12c-.3 0-1.4-.1-2.7-.1-2.7 0-4.5 1.6-4.5 4.6v2.6H16v3.1h2.8v8.3h3.6z"/></svg>';
   // Truth Social app icon — primary #5448EE, white T with split bar + green accent (truthsocial.com brand)
