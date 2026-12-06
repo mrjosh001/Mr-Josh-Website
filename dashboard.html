@@ -8378,7 +8378,10 @@ function renderOrders() {
     list.innerHTML = userOrderGroups.map((o, i) => {
         const date = o.created_at ? new Date(o.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
         const qty = o.quantity || 1;
-        const status = (o.status === 'delivered' || o.status === 'completed' || !o.status) ? 'Completed' : o.status;
+        const rawStatus = String(o.status || '').toLowerCase();
+        const status = (rawStatus === 'delivered' || rawStatus === 'completed' || !rawStatus) ? 'Completed' : (rawStatus === 'processing' ? 'Processing' : rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1));
+        const isProcessing = rawStatus === 'processing';
+        const isManualProduct = String(o.product_type || '') === 'manual_product';
         const initial = (o.product_name || 'P').charAt(0).toUpperCase();
         // NOTE: login_credentials is intentionally never rendered here — it is
         // only shown inside the View Log modal (showOrderReceipt).
@@ -8390,13 +8393,14 @@ function renderOrders() {
                         <div class="order-card-title">${escapeHtml(o.product_name || 'Product')}</div>
                         <span class="order-status-pill">${escapeHtml(status)}</span>
                     </div>
-                    <div class="order-card-qty"><i class="fa-solid fa-cube"></i> ${qty} log${qty > 1 ? 's' : ''} purchased</div>
+                    <div class="order-card-qty"><i class="fa-solid fa-cube"></i> ${qty} ${isManualProduct ? 'item' : 'log'}${qty > 1 ? 's' : ''} purchased</div>
+                    ${isProcessing ? '<div style="font-size:12px;color:#b7791f;margin-top:5px;">Your order is being processed by our Admins. Delivery usually takes 10–30 minutes.</div>' : ''}
                     <div class="order-card-bottom">
                         <div>
                             <div class="order-card-price">₦${Number(o.amount || 0).toLocaleString()}</div>
                             <div class="order-card-date">${escapeHtml(date)}</div>
                         </div>
-                        <button class="order-view-btn" onclick="openOrderReceiptFromIndex(${i})"><i class="fa-regular fa-eye"></i> View Log</button>
+                        <button class="order-view-btn" onclick="openOrderReceiptFromIndex(${i})"><i class="fa-regular fa-eye"></i> ${isProcessing ? 'View Order' : (isManualProduct ? 'View Product' : 'View Log')}</button>
                     </div>
                 </div>
             </div>
