@@ -681,7 +681,7 @@ function logIconInnerHtml(icon){
     const simple = 'https://cdn.simpleicons.org/'+icon.brand+'/'+glyphColor;
     const bf = brandfetchUrl(domain);
     const gico = 'https://www.google.com/s2/favicons?sz=128&domain='+encodeURIComponent(domain);
-    const brandLabel = String(slug).replace(/[^a-z0-9]/gi,'').slice(0,2).toUpperCase() || 'MJ';
+    const brandLabel = String(icon.brand).replace(/[^a-z0-9]/gi,'').slice(0,2).toUpperCase() || 'MJ';
     return '<span class="log-icon-brand-fallback">'+brandLabel+'</span><img src="'+bf+'" alt="" '
       + 'onerror="if(!this.dataset.gi){this.dataset.gi=1;this.src=\''+gico+'\';}else if(!this.dataset.si){this.dataset.si=1;this.src=\''+simple+'\';}else{this.style.display=\'none\';}" />';
   }
