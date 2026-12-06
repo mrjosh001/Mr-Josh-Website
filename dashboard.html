@@ -8454,6 +8454,14 @@ function showOrderReceipt(items, isViewOnly = false) {
         const label = lastReceiptItems.length > 1
             ? `${idx + 1}. ${it.product_name ? escapeHtml(it.product_name) : ''}`
             : (it.product_name ? escapeHtml(it.product_name) : `Item #${idx+1}`);
+        if (String(it.status || '').toLowerCase() === 'processing') {
+            return `
+                <div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:8px;padding-bottom:4px;border-bottom:1px dashed #e2e8f0;">${label}</div>
+                <div class="receipt-cred-row">
+                    <span class="receipt-cred-label">ORDER STATUS</span>
+                    <span class="receipt-cred-val" style="white-space:pre-wrap;">${escapeHtml(credVal)}</span>
+                </div>`;
+        }
         return `
             <div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:8px;padding-bottom:4px;border-bottom:1px dashed #e2e8f0;">
                 ${label}
