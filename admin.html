@@ -2098,6 +2098,14 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  <input type="number" id="pPrice" min="0" step="1" />
  <div class="price-note">This is what customers see.</div>
  </div>
+ <div class="field">
+ <label>Fulfilment Method</label>
+ <select id="pFulfillmentMode" onchange="handleMainFulfillmentModeChange()">
+ <option value="stock">Instant delivery from uploaded stock</option>
+ <option value="admin">Manual delivery by MJ HUB admin</option>
+ </select>
+ <div class="price-note">Choose Admin delivery when your team will fulfil each order manually. No stock upload is required. Customers will see this product under the category selected above in MJ Logs.</div>
+ </div>
  <div class="field"><label>Stock Quantity</label><input type="number" id="pStock" min="0" step="1" /></div>
  <div class="field">
  <label>Available</label>
@@ -5404,6 +5412,9 @@ function openProductModal(product) {
  if (proxyPriceNote) proxyPriceNote.textContent = isResidentialProxy ? 'This is the starting price shown to customers. Use the Plans button in Product Catalog to edit each plan price.' : 'This is what customers see.';
  const stockInput = document.getElementById('pStock');
  stockInput.value = product.stock_quantity ?? '';
+ const fulfilmentSelect = document.getElementById('pFulfillmentMode');
+ if (fulfilmentSelect) fulfilmentSelect.value = product.fulfillment_mode === 'admin' ? 'admin' : 'stock';
+ handleMainFulfillmentModeChange();
  const isBulkMailProduct = String(product.source || '').toLowerCase() === 'bulkmail';
  stockInput.disabled = isBulkMailProduct;
  stockInput.title = isBulkMailProduct ? 'BulkMail stock is updated only by supplier sync.' : '';
@@ -5433,6 +5444,9 @@ function openProductModal(product) {
  const defaultPriceNote = document.getElementById('pPrice').closest('.field')?.querySelector('.price-note');
  if (defaultPriceNote) defaultPriceNote.textContent = 'This is what customers see.';
  document.getElementById('pStock').value = '';
+ const fulfilmentSelect = document.getElementById('pFulfillmentMode');
+ if (fulfilmentSelect) fulfilmentSelect.value = 'stock';
+ handleMainFulfillmentModeChange();
  document.getElementById('pStock').disabled = false;
  document.getElementById('pStock').title = '';
  const stockField = document.getElementById('pStock').closest('.field');
@@ -5446,6 +5460,25 @@ function openProductModal(product) {
  if (typeof toggleSharedFields === 'function') toggleSharedFields();
  }
  document.getElementById('productModal').classList.remove('hidden');
+}
+function handleMainFulfillmentModeChange() {
+ const mode = document.getElementById('pFulfillmentMode')?.value || 'stock';
+ const stockInput = document.getElementById('pStock');
+ const stockField = stockInput?.closest('.field');
+ if (stockInput) {
+   stockInput.disabled = mode === 'admin';
+   if (mode === 'admin') stockInput.value = '0';
+ }
+ const note = stockField?.querySelector('.price-note');
+ if (note) note.textContent = mode === 'admin'
+   ? 'Not required. MJ HUB admin delivers each order manually.'
+   : 'Update the available stock quantity for instant delivery.';
+ const shared = document.getElementById('pIsShared');
+ if (mode === 'admin' && shared?.checked) {
+   shared.checked = false;
+   if (typeof toggleSharedFields === 'function') toggleSharedFields();
+ }
+ if (shared) shared.disabled = mode === 'admin';
 }
 function closeProductModal() { document.getElementById('productModal').classList.add('hidden'); }
 function editProduct(id) {
@@ -5543,6 +5576,7 @@ async function saveProduct() {
  : null;
 
  const isBulkMailProduct = !!existing && String(existing.source || '').toLowerCase() === 'bulkmail';
+ const fulfillment_mode = document.getElementById('pFulfillmentMode')?.value === 'admin' ? 'admin' : 'stock';
  const body = {
  resource: 'product',
  action: id ? 'update' : 'insert',
@@ -5553,7 +5587,8 @@ async function saveProduct() {
  description: description || null,
  display_description: description || null,
  price,
- ...(isBulkMailProduct ? {} : { stock_quantity: isNaN(stock_quantity) ? 0 : stock_quantity }),
+ ...(isBulkMailProduct || fulfillment_mode === 'admin' ? {} : { stock_quantity: isNaN(stock_quantity) ? 0 : stock_quantity }),
+ fulfillment_mode,
  is_available,
  is_shared: document.getElementById('pIsShared')?.checked === true,
  shared_credential: (document.getElementById('pSharedCredential')?.value || '').trim() || null,
