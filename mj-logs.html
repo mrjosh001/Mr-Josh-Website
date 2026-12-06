@@ -787,7 +787,7 @@ source: source
    Category order is preserved; products are price-sorted within each category. */
 function getFilteredProducts(){
 const c = categoryFilter.value;
-let list = c==='all' ? allProducts : allProducts.filter(p=>(p.category||'').trim()===c);
+let list = c==='all' ? allProducts : allProducts.filter(p=>(p.category||'').split('|').map(v=>v.trim()).includes(c));
 if(searchQuery){
 const q = searchQuery.toLowerCase();
 list = list.filter(p=>
@@ -834,10 +834,10 @@ categoryFilter.innerHTML='<option value="all">No categories</option>';
 return;
 }
 allProducts = products;
-const categories = [...new Set(products.map(p=>(p.category||'').trim()).filter(Boolean))].sort((a,b)=>{const rank=v=>/9\s*proxy/i.test(v)?0:/^residential\s+proxy$/i.test(v)?1:2;return rank(a)-rank(b)||a.localeCompare(b);});
+const categories = [...new Set(products.flatMap(p=>(p.category||'').split('|').map(v=>v.trim()).filter(Boolean)))].sort((a,b)=>{const rank=v=>/9\s*proxy/i.test(v)?0:/^residential\s+proxy$/i.test(v)?1:2;return rank(a)-rank(b)||a.localeCompare(b);});
 categoryFilter.innerHTML='<option value="all">All Categories ('+products.length+')</option>';
 categories.forEach(cat=>{
-const count=products.filter(p=>(p.category||'').trim()===cat).length;
+const count=products.filter(p=>(p.category||'').split('|').map(v=>v.trim()).includes(cat)).length;
 const opt=document.createElement('option');opt.value=cat;opt.textContent=cat+' ('+count+')';categoryFilter.appendChild(opt);
 });
 renderProducts(getFilteredProducts());
