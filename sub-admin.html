@@ -353,20 +353,24 @@ async function openProduct(p, mode) {
   }
   if (cat) sel.value = cat;
   document.getElementById('msg').textContent = '';
-  document.getElementById('stockHint').textContent = 'Loading stock…';
-  try {
-    if (p.product_key) {
-      const inv = await api({
-        resource: 'vendor', action: 'inventory',
-        inventory_action: 'stock_count', product_key: p.product_key
-      });
-      const x = inv.data || {};
-      document.getElementById('stockHint').textContent =
-        'Available now: ' + (x.available||0) + ' · Already sold: ' + (x.sold||0) +
-        (mode === 'restock' ? ' · Paste more lines below to refill.' : '');
+  if (p.fulfillment_mode === 'admin') {
+    document.getElementById('stockHint').textContent = 'No uploaded stock required. Customer orders enter the main admin fulfilment queue.';
+  } else {
+    document.getElementById('stockHint').textContent = 'Loading stock…';
+    try {
+      if (p.product_key) {
+        const inv = await api({
+          resource: 'vendor', action: 'inventory',
+          inventory_action: 'stock_count', product_key: p.product_key
+        });
+        const x = inv.data || {};
+        document.getElementById('stockHint').textContent =
+          'Available now: ' + (x.available||0) + ' · Already sold: ' + (x.sold||0) +
+          (mode === 'restock' ? ' · Paste more lines below to refill.' : '');
+      }
+    } catch (e) {
+      document.getElementById('stockHint').textContent = e.message || '';
     }
-  } catch (e) {
-    document.getElementById('stockHint').textContent = e.message || '';
   }
   document.getElementById('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
   if (mode === 'restock') document.getElementById('pcreds').focus();
