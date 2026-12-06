@@ -6633,7 +6633,7 @@ function openOrderModal(index) {
 window.openOrderModal = openOrderModal;
 window.completeManualProductOrder = async function(button) {
   if (!button || button.disabled) return;
-  const panel = button.closest('[data-order-id]');
+  const panel = button.parentElement;
   const orderId = button.getAttribute('data-order-id') || '';
   const textarea = panel && panel.querySelector('[data-manual-delivery]');
   const message = panel && panel.querySelector('[data-manual-delivery-message]');
