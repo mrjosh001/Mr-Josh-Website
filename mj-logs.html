@@ -598,7 +598,7 @@ const LOG_ICON_KEYWORDS = [
   ['plenty of fish','pof','#1A7F3D'],[' pof ','pof','#1A7F3D'],['pof accounts','pof','#1A7F3D'],
   ['badoo','badoo','#783BF9'],
 
-  ['adguard vpn','adguard','#68B82B'],['avira phantom','avira','#D71920'],['avg vpn','avg','#F15A24'],['bebra vpn','bebra','#5B4BDB'],['betternet','betternet','#00AEEF'],['bitdefender','bitdefender','#ED1C24'],['cool vpn','coolvpn','#2878FF'],['g data vpn','gdata','#D71920'],['goose vpn','goosevpn','#00AEEF'],['hotspot shield','hotspotshield','#F58220'],['iflip vpn','iflip','#6C5CE7'],['mysterium','mysterium','#FF5C35'],['norton vpn','norton','#FFC20E'],['octohide','octohide','#6B5CE7'],['panda vpn','panda','#00AEEF'],['potato vpn','potato','#E6B422'],['privacy vpn','privacyvpn','#64748B'],['quark vpn','quarkvpn','#4C6FFF'],['sky vpn','skyvpn','#2196F3'],['tunnelbear','tunnelbear','#F5C542'],['turbo vpn','turbovpn','#F58220'],['ultra vpn','ultravpn','#4B65D1'],['vpn 360','vpn360','#3B82F6'],['vpn proxy master','vpnproxymaster','#2563EB'],['vypr vpn','vypr','#00AEEF'],['x-vpn','xvpn','#2D9CDB'],['zong vpn','zongvpn','#2563EB'],
+  ['adguard vpn','adguard','#68B82B'],['avaira phantom','avira','#D71920'],['avaira','avira','#D71920'],['avira phantom','avira','#D71920'],['avg vpn','avg','#F15A24'],['bebra vpn','bebra','#5B4BDB'],['betternet','betternet','#00AEEF'],['bitdefender','bitdefender','#ED1C24'],['cool vpn','coolvpn','#2878FF'],['g data vpn','gdata','#D71920'],['goose vpn','goosevpn','#00AEEF'],['hotspot shield','hotspotshield','#F58220'],['iflip vpn','iflip','#6C5CE7'],['mysterium','mysterium','#FF5C35'],['norton vpn','norton','#FFC20E'],['octohide','octohide','#6B5CE7'],['panda vpn','panda','#00AEEF'],['potato vpn','potato','#E6B422'],['privacy vpn','privacyvpn','#64748B'],['quark vpn','quarkvpn','#4C6FFF'],['sky vpn','skyvpn','#2196F3'],['tunnelbear','tunnelbear','#F5C542'],['turbo vpn','turbovpn','#F58220'],['ultra vpn','ultravpn','#4B65D1'],['vpn 360','vpn360','#3B82F6'],['vpn proxy master','vpnproxymaster','#2563EB'],['vypr vpn','vypr','#00AEEF'],['x-vpn','xvpn','#2D9CDB'],['zong vpn','zongvpn','#2563EB'],
   ['nordvpn','nordvpn','#4687FF'],['nord vpn','nordvpn','#4687FF'],['surfshark','surfshark','#1EBDFF'],['expressvpn','expressvpn','#DA3940'],['express vpn','expressvpn','#DA3940'],['protonvpn','proton','#6D4AFF'],['proton vpn','proton','#6D4AFF'],['cyberghost','cyberghost','#00B67A'],['windscribe','windscribe','#1BA3E5'],['9proxy','9proxy','#0ea5e9'],['9 proxy','9proxy','#0ea5e9'],['nextplus','nextplus','#00AEEF'],['talkatone','talkatone','#2BB24C'],['textplus','textplus','#00AEEF'],['texplus','textplus','#00AEEF'],
   ['google voice','googlevoice','#4285F4'],['googlevoice','googlevoice','#4285F4'],
   ['truth social','truthsocial','#5448EE'],['truthsocial','truthsocial','#5448EE'],['truthsocial.com','truthsocial','#5448EE'],
@@ -632,6 +632,10 @@ const GENERIC_KEYWORDS = [
 function logIcon(category, name){
   const cat = (category||'').toLowerCase().trim();
   const n = (name||'').toLowerCase();
+  // Facebook and Instagram category identity takes priority for every product
+  // inside those categories, even when the product title contains another term.
+  if (cat.includes('facebook')) return {brand:'facebook', color:'#1877F2'};
+  if (cat.includes('instagram')) return {brand:'instagram', color:'#E1306C', gradient:true};
   if (cat.includes('twitter') || cat === 'x' || cat.startsWith('x /') || cat.includes('x / twitter')) {
     return {brand:'x', color:'#000000'};
   }
