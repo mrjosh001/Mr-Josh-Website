@@ -1506,6 +1506,7 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  <div class="panel-title" style="margin:0;">LOGS Orders</div>
  <div class="search-row" style="display:flex;flex:1;flex-wrap:wrap;gap:8px;align-items:center;min-width:200px;">
  <input type="search" id="logsOrderSearch" placeholder="Search customer ID, order ID, product…" style="flex:1;min-width:180px;" oninput="onLogsOrderSearch()" onkeydown="if(event.key==='Enter'){onLogsOrderSearch()}">
+ <select id="logsOrderTypeFilter" onchange="onLogsOrderSearch()" style="width:auto;"><option value="all">All orders</option><option value="manual_pending">Pending manual delivery</option><option value="manual_all">All manual products</option></select>
  <button type="button" class="btn btn-ghost btn-sm" onclick="clearLogsOrderSearch()" title="Clear filter">Clear</button>
  </div>
  </div>
@@ -3487,7 +3488,7 @@ async function loadProducts() {
  // in stable, bounded pages so products after the first 1,000 are not lost.
  const pageSize = 500;
  const columns = [
-   'id, product_key, name, category, price, supplier_price, stock_quantity, is_available, admin_hidden, is_shared, shared_inventory_ids, source, description, display_description, updated_at',
+   'id, product_key, name, category, price, supplier_price, stock_quantity, is_available, admin_hidden, is_shared, shared_inventory_ids, source, fulfillment_mode, description, display_description, updated_at',
    'id, product_key, name, category, price, stock_quantity, is_available, admin_hidden, is_shared, shared_inventory_ids, source, description, updated_at',
    '*'
  ];
@@ -6405,6 +6406,10 @@ function groupOrdersById(rows) {
  customer: first.customer,
  email: first.email,
  product_name: first.product_name,
+ product_code: first.product_code,
+ product_type: first.product_type,
+ source: first.source,
+ is_manual: items.some(it => !!it.is_manual || String(it.product_type || '').toLowerCase() === 'manual_product' || String(it.product_code || '').startsWith('manual_') || String(it.source || '').toLowerCase() === 'manual'),
  item: first.item,
  service: first.service,
  status: first.status,
@@ -6453,6 +6458,13 @@ function getLogsOrderSearchQ() {
 
 function filterLogsOrdersList(orders) {
   const q = getLogsOrderSearchQ();
+  const typeFilter = document.getElementById('logsOrderTypeFilter')?.value || 'all';
+  orders = (orders || []).filter(o => {
+    const manual = !!(o.is_manual || String(o.product_type || '').toLowerCase() === 'manual_product' || String(o.product_code || '').startsWith('manual_') || String(o.source || '').toLowerCase() === 'manual');
+    if (typeFilter === 'manual_pending') return manual && String(o.status || '').toLowerCase() === 'processing';
+    if (typeFilter === 'manual_all') return manual;
+    return true;
+  });
   if (!q) return orders || [];
   return (orders || []).filter(function (o) {
     const cid = String(o.customer_id || '').toLowerCase();
@@ -6646,7 +6658,7 @@ function openOrderModal(index) {
     rawBlock
   ].join('');
 
-  const isAdminFulfilmentOrder = (o.is_manual || String(o.product_type || '').toLowerCase() === 'manual_product' || String(o.product_code || '').startsWith('manual_') || String(o.source || '').toLowerCase() === 'manual') &&
+  const isAdminFulfilmentOrder = (o.is_manual || (o.items || []).some(it => String(it.product_type || '').toLowerCase() === 'manual_product' || String(it.product_code || '').startsWith('manual_') || String(it.source || '').toLowerCase() === 'manual') || String(o.product_type || '').toLowerCase() === 'manual_product' || String(o.product_code || '').startsWith('manual_') || String(o.source || '').toLowerCase() === 'manual') &&
     String(o.status || '').toLowerCase() === 'processing';
   if (isAdminFulfilmentOrder) {
     body.insertAdjacentHTML('beforeend',
