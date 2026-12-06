@@ -101,6 +101,59 @@ async function syncStockCount(productKey) {
   return available;
 }
 
+async function reserveAdminFulfillmentStock(productId, quantity) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const { data: current, error: readError } = await supabase
+      .from('products')
+      .select('stock_quantity')
+      .eq('id', productId)
+      .maybeSingle();
+    if (readError || !current) throw new Error('Could not verify available stock. Please retry.');
+    const available = Math.max(0, Math.floor(Number(current.stock_quantity) || 0));
+    if (available < quantity) {
+      const err = new Error('Only ' + available + ' unit(s) remain in stock. Please reduce the quantity or try again later.');
+      err.code = 'INSUFFICIENT_MANUAL_STOCK';
+      throw err;
+    }
+    const remaining = available - quantity;
+    const { data: updated, error: updateError } = await supabase
+      .from('products')
+      .update({ stock_quantity: remaining, updated_at: new Date().toISOString() })
+      .eq('id', productId)
+      .eq('stock_quantity', current.stock_quantity)
+      .select('id, stock_quantity')
+      .maybeSingle();
+    if (updateError) throw new Error('Could not reserve product stock: ' + updateError.message);
+    if (updated) return { productId, quantity, remaining };
+  }
+  const err = new Error('Stock is being updated by another order. Please retry.');
+  err.code = 'STOCK_RESERVATION_CONFLICT';
+  throw err;
+}
+
+async function releaseAdminFulfillmentStock(reservation) {
+  if (!reservation) return;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const { data: current, error } = await supabase
+      .from('products')
+      .select('stock_quantity')
+      .eq('id', reservation.productId)
+      .maybeSingle();
+    if (error || !current) throw new Error('Could not reload stock while releasing reservation.');
+    const available = Math.max(0, Math.floor(Number(current.stock_quantity) || 0));
+    const { data: updated, error: updateError } = await supabase
+      .from('products')
+      .update({ stock_quantity: available + reservation.quantity, updated_at: new Date().toISOString() })
+      .eq('id', reservation.productId)
+      .eq('stock_quantity', current.stock_quantity)
+      .select('id')
+      .maybeSingle();
+    if (updateError) throw new Error(updateError.message);
+    if (updated) return;
+  }
+  throw new Error('Stock reservation release conflicted repeatedly.');
+}
+
 async function requireAuthUser(req) {
   const authHeader = req.headers.authorization || req.headers.Authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -236,6 +289,7 @@ async function orderManualHandler(req, res) {
   let walletDebitId = null;
   let debitResult = null;
   let claimedRows = [];
+  let adminStockReservation = null;
 
   try {
     const { data: product, error: prodErr } = await supabase
@@ -252,6 +306,16 @@ async function orderManualHandler(req, res) {
 
     if (!isManualProduct(product)) {
       return res.status(400).json({ success: false, message: 'This product is not a manual product' });
+    }
+
+    if (String(product.fulfillment_mode || 'stock').toLowerCase() === 'admin') {
+      const available = Math.max(0, Math.floor(Number(product.stock_quantity) || 0));
+      if (product.is_available === false) {
+        return res.status(409).json({ success: false, code: 'PRODUCT_UNAVAILABLE', message: 'This product is currently unavailable.' });
+      }
+      if (available < qty) {
+        return res.status(409).json({ success: false, code: 'INSUFFICIENT_MANUAL_STOCK', message: 'Only ' + available + ' unit(s) remain in stock.' });
+      }
     }
 
     const sharedMode = product.is_shared === true || product.is_shared === 'true' || product.is_shared === 1;
@@ -373,6 +437,7 @@ async function orderManualHandler(req, res) {
     // and fulfilled by an authorized MJ HUB admin. Existing stock products
     // continue through the inventory-claim path below unchanged.
     if (String(product.fulfillment_mode || 'stock').toLowerCase() === 'admin') {
+      adminStockReservation = await reserveAdminFulfillmentStock(product.id, qty);
       const processingMessage = 'Your order has been received and is now being processed by our Admins. Delivery usually takes 10–30 minutes.';
       const insertErr = await insertLogOrder({
         order_id: orderRef,
@@ -669,6 +734,15 @@ async function orderManualHandler(req, res) {
         } catch (_) {}
       } catch (refundErr) {
         console.error('CRITICAL: Auto-refund failed; inventory claims are retained to prevent resale', refundErr);
+      }
+    }
+
+    if (refundCompleted && adminStockReservation) {
+      try {
+        await releaseAdminFulfillmentStock(adminStockReservation);
+        adminStockReservation = null;
+      } catch (stockReleaseErr) {
+        console.error('CRITICAL: Manual fulfilment stock release failed after refunded order', stockReleaseErr);
       }
     }
 
