@@ -6610,6 +6610,20 @@ function openOrderModal(index) {
     credentialsBlock,
     rawBlock
   ].join('');
+
+  const isAdminFulfilmentOrder = (o.is_manual || String(o.product_code || '').startsWith('manual_') || String(o.source || '').toLowerCase() === 'manual') &&
+    String(o.status || '').toLowerCase() === 'processing';
+  if (isAdminFulfilmentOrder) {
+    body.insertAdjacentHTML('beforeend',
+      '<div style="border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--bg);display:flex;flex-direction:column;gap:10px;">' +
+      '<div style="font-weight:800;">Manual product fulfilment</div>' +
+      '<div style="font-size:13px;color:var(--muted);">Paste the product, code or account details purchased for this customer. Completing this order updates My Orders and triggers the customer email and push notification.</div>' +
+      '<textarea data-manual-delivery style="min-height:150px;width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);" placeholder="Enter the delivery details for the customer…"></textarea>' +
+      '<div data-manual-delivery-message style="font-size:12px;"></div>' +
+      '<button type="button" class="btn btn-primary" data-order-id="' + escapeHtml(o.order_id || '') + '" onclick="completeManualProductOrder(this)">Complete Order &amp; Deliver</button>' +
+      '</div>'
+    );
+  }
   const modal = document.getElementById('orderModal');
   if (modal) modal.classList.remove('hidden');
   } catch (err) {
@@ -6617,6 +6631,47 @@ function openOrderModal(index) {
   }
 }
 window.openOrderModal = openOrderModal;
+window.completeManualProductOrder = async function(button) {
+  if (!button || button.disabled) return;
+  const panel = button.closest('[data-order-id]');
+  const orderId = button.getAttribute('data-order-id') || '';
+  const textarea = panel && panel.querySelector('[data-manual-delivery]');
+  const message = panel && panel.querySelector('[data-manual-delivery-message]');
+  const delivery = String(textarea && textarea.value || '').trim();
+  if (!delivery) {
+    if (message) { message.style.color = 'var(--danger,#f87171)'; message.textContent = 'Enter the delivery details first.'; }
+    return;
+  }
+  if (!window.confirm('Complete order ' + orderId + ' and make these delivery details visible to the customer?')) return;
+  button.disabled = true;
+  button.textContent = 'Completing…';
+  if (message) { message.style.color = 'var(--muted)'; message.textContent = 'Saving delivery and notifying customer…'; }
+  try {
+    const headers = await authHeaders();
+    headers['Content-Type'] = 'application/json';
+    const response = await fetch('/api/admin', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ resource: 'manual_fulfillment', action: 'complete', order_id: orderId, delivery_details: delivery })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success) throw new Error(result.message || 'Could not complete this order.');
+    if (message) {
+      message.style.color = 'var(--success,#34d399)';
+      message.textContent = 'Order completed. Email ' + (result.data && result.data.email_sent ? 'sent' : 'not confirmed') +
+        '; push accepted by ' + Number(result.data && result.data.push_sent || 0) + ' device(s).';
+    }
+    if (textarea) textarea.disabled = true;
+    button.textContent = 'Order Completed';
+    button.disabled = true;
+    await tryLoadOrders();
+    if (window.showToast) window.showToast('Manual product order completed successfully.', 'success');
+  } catch (error) {
+    if (message) { message.style.color = 'var(--danger,#f87171)'; message.textContent = error.message || 'Completion failed.'; }
+    button.disabled = false;
+    button.textContent = 'Complete Order & Deliver';
+  }
+};
 function closeOrderModal() { document.getElementById('orderModal').classList.add('hidden'); }
 
 window.enableAdminSalePush = async function() {
