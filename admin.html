@@ -5467,12 +5467,13 @@ function handleMainFulfillmentModeChange() {
  const stockInput = document.getElementById('pStock');
  const stockField = stockInput?.closest('.field');
  if (stockInput) {
-   stockInput.disabled = mode === 'admin';
-   if (mode === 'admin') stockInput.value = '0';
+   // Admin fulfilment still has a finite sellable quantity. Only the delivery
+   // method changes; stock is managed separately from uploaded credentials.
+   stockInput.disabled = false;
  }
  const note = stockField?.querySelector('.price-note');
  if (note) note.textContent = mode === 'admin'
-   ? 'Not required. MJ HUB admin delivers each order manually.'
+   ? 'Available units for manual fulfilment. Each paid order reduces this count; add more here when you restock.'
    : 'Update the available stock quantity for instant delivery.';
  const shared = document.getElementById('pIsShared');
  if (mode === 'admin' && shared?.checked) {
@@ -5588,7 +5589,7 @@ async function saveProduct() {
  description: description || null,
  display_description: description || null,
  price,
- ...(isBulkMailProduct || fulfillment_mode === 'admin' ? {} : { stock_quantity: isNaN(stock_quantity) ? 0 : stock_quantity }),
+ ...(isBulkMailProduct ? {} : { stock_quantity: isNaN(stock_quantity) ? 0 : Math.max(0, stock_quantity) }),
  fulfillment_mode,
  is_available,
  is_shared: document.getElementById('pIsShared')?.checked === true,
