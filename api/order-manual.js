@@ -381,7 +381,7 @@ async function orderManualHandler(req, res) {
         product_code: product_key,
         product_name: productName,
         product_type: 'manual_product',
-        description: orderDescription || 'Manual admin fulfilment',
+        description: (product.display_description || product.description || '').trim() || 'Manual admin fulfilment',
         quantity: qty,
         amount: total,
         wallet_debit_id: walletDebitId,
