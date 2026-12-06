@@ -7975,6 +7975,7 @@ window.checkoutCart = async function() {
   }
 
   const delivered = [];
+  const pendingAdminOrders = [];
   let anyError = null;
 
   for (const item of supplierItems) {
@@ -8011,6 +8012,20 @@ window.checkoutCart = async function() {
         showToast(anyError, 'error');
         // stop on first failure (balance already refunded by API if it debited)
         break;
+      }
+
+      // Admin-fulfilled manual products are paid and recorded immediately,
+      // but the product itself is delivered later from the admin dashboard.
+      if (data.pending || String(data.data?.status || '').toLowerCase() === 'processing') {
+        pendingAdminOrders.push({
+          order_id: data.data?.order_id || '',
+          product_name: data.data?.product_name || item.title
+        });
+        if (data.data && data.data.new_balance != null) {
+          currentBalanceNgn = Number(data.data.new_balance);
+          updateBalanceDisplay();
+        }
+        continue;
       }
 
       // Real delivery from Fadded
@@ -8066,15 +8081,22 @@ window.checkoutCart = async function() {
     await fetchUserTransactions(currentUserId);
   }
 
-  if (delivered.length > 0) {
+  if (delivered.length > 0 || pendingAdminOrders.length > 0) {
     cartItems = [];
     saveCart();
     updateCartDisplay();
     renderOrders();
     buildNotificationsFromActivity();
     renderNotifications();
-    showOrderReceipt(delivered);
-    showToast('Order completed successfully', 'success');
+    if (delivered.length > 0) showOrderReceipt(delivered);
+    if (pendingAdminOrders.length > 0) {
+      const pendingMessage = pendingAdminOrders.length === 1
+        ? 'Your order has been received and is now being processed by our Admins. Delivery usually takes 10–30 minutes.'
+        : pendingAdminOrders.length + ' orders have been received and are now being processed by our Admins. Delivery usually takes 10–30 minutes.';
+      showToast(delivered.length > 0 ? 'Some orders are processing. Check My Orders for updates.' : pendingMessage, 'success');
+    } else {
+      showToast('Order completed successfully', 'success');
+    }
   } else if (!anyError) {
     showToast('No items were ordered', 'warning');
   }
