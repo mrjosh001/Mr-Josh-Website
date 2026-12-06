@@ -5,6 +5,7 @@ import { rejectClientSuppliedSecrets, applyApiCors, handleOptions, setNoStore } 
 import { sendError } from '../lib/errors.js';
 import { deleteUserStorageObjects } from '../lib/delete-user-storage.js';
 import { sendPushToUser, sendPushToAdmins } from '../lib/push.js';
+import { sendEmailWithFallback } from '../lib/email-provider.js';
 
 /**
  * POST /api/admin
@@ -521,6 +522,101 @@ async function vendorProductUpsert(body, staff) {
     .maybeSingle();
   if (error) return { status: 500, body: { success: false, message: error.message } };
   return { status: 200, body: { success: true, data, message: 'Product updated' } };
+}
+
+async function completeManualFulfillment(body, admin) {
+  const orderId = String(body.order_id || '').trim();
+  const delivery = String(body.delivery_details || body.login_credentials || '').trim();
+  if (!orderId) return { status: 400, body: { success: false, message: 'order_id is required' } };
+  if (!delivery) return { status: 400, body: { success: false, message: 'Enter the product delivery details before completing this order.' } };
+  if (delivery.length > 20000) return { status: 400, body: { success: false, message: 'Delivery details are too long (maximum 20,000 characters).' } };
+
+  const { data: order, error: orderError } = await supabase
+    .from('orders')
+    .select('id, order_id, user_id, product_code, product_name, amount, quantity, status')
+    .eq('order_id', orderId)
+    .maybeSingle();
+  if (orderError) return { status: 500, body: { success: false, message: 'Could not load order: ' + orderError.message } };
+  if (!order) return { status: 404, body: { success: false, message: 'Order not found' } };
+  if (String(order.status || '').toLowerCase() !== 'processing') {
+    return { status: 409, body: { success: false, message: 'This order is no longer awaiting manual fulfilment.' } };
+  }
+
+  const productKey = String(order.product_code || '').trim();
+  if (!productKey) return { status: 409, body: { success: false, message: 'This order is not linked to a manual product.' } };
+  const { data: product, error: productError } = await supabase
+    .from('products')
+    .select('product_key, source, fulfillment_mode')
+    .eq('product_key', productKey)
+    .maybeSingle();
+  if (productError) return { status: 500, body: { success: false, message: 'Could not verify product fulfilment mode: ' + productError.message } };
+  if (!product || String(product.source || '').toLowerCase() !== 'manual' || String(product.fulfillment_mode || 'stock') !== 'admin') {
+    return { status: 403, body: { success: false, message: 'This order is not an admin-fulfilled manual product.' } };
+  }
+
+  const now = new Date().toISOString();
+  const { data: updated, error: updateError } = await supabase
+    .from('orders')
+    .update({
+      status: 'completed',
+      login_credentials: delivery,
+      login_credentials_raw: delivery,
+      fulfilled_by: admin.adminId,
+      fulfilled_at: now
+    })
+    .eq('id', order.id)
+    .eq('status', 'processing')
+    .select('id, order_id')
+    .maybeSingle();
+  if (updateError) return { status: 500, body: { success: false, message: 'Could not complete order: ' + updateError.message } };
+  if (!updated) return { status: 409, body: { success: false, message: 'Another admin has already updated this order. Refresh the order list.' } };
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('email, full_name')
+    .eq('id', order.user_id)
+    .maybeSingle();
+  const customerName = String(profile?.full_name || 'there').trim();
+  const safe = (value) => String(value || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const email = String(profile?.email || '').trim();
+  let emailSent = false;
+  let emailError = null;
+  if (email) {
+    try {
+      await sendEmailWithFallback({
+        from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ HUB <onboarding@resend.dev>',
+        to: email,
+        subject: 'Your MJ HUB order has been successfully delivered',
+        html: '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Your order is ready</h2><p>Hello ' + safe(customerName) + ',</p><p>Your order for <strong>' + safe(order.product_name || 'your product') + '</strong> has been completed successfully.</p><p><strong>Order ID:</strong> ' + safe(order.order_id) + '</p><p>Log in to MJ HUB and open <strong>My Orders</strong> to view your delivery details.</p><p><a href="https://app.mjhub.store/dashboard.html#orders">View My Orders</a></p><p style="color:#667085;font-size:13px">For security, delivery details are available inside your account and are not included in this email.</p><p>MJ HUB Support</p></div>'
+      }, { context: 'manual-product-completion' });
+      emailSent = true;
+    } catch (e) {
+      emailError = e?.message || String(e);
+      console.error('[manual-fulfilment] completion email failed', { order_id: orderId, error: emailError });
+    }
+  }
+
+  let pushResult = { sent: 0, failed: 0 };
+  try {
+    pushResult = await sendPushToUser(supabase, order.user_id, {
+      title: 'Your order was successful',
+      body: (order.product_name || 'Your product') + ' has been delivered. Open My Orders to view the details.',
+      url: '/dashboard.html#orders',
+      type: 'purchase',
+      tag: 'manual-order-' + orderId
+    });
+  } catch (e) {
+    console.warn('[manual-fulfilment] customer push failed', e?.message || e);
+  }
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      message: 'Order completed and customer account updated.',
+      data: { order_id: orderId, status: 'completed', email_sent: emailSent, email_error: emailError, push_sent: Number(pushResult?.sent || 0) }
+    }
+  };
 }
 
 async function vendorProductDelete(body, staff) {
@@ -3748,7 +3844,9 @@ export default async function handler(req, res) {
     if (!admin.ok) return res.status(admin.status).json({ success: false, message: admin.message });
 
     let result;
-    if (resource === 'sub_admin') {
+    if (resource === 'manual_fulfillment' && action === 'complete') {
+      result = await completeManualFulfillment(body, admin);
+    } else if (resource === 'sub_admin') {
       if (action === 'assign') result = await subAdminAssign(body);
       else if (action === 'revoke') result = await subAdminRevoke(body);
       else if (action === 'list') result = await subAdminList();
