@@ -72,6 +72,7 @@ details[open] .product-description-toggle::before{transform:rotate(90deg);displa
 .product-description-body{font-size:12.5px;color:var(--muted);line-height:1.55;padding-top:8px;border-top:1px solid var(--border);margin-top:4px}
 .product-description-body .desc-line{margin:0 0 8px;white-space:pre-wrap;word-break:break-word}
 .product-description-body .desc-line:last-child{margin-bottom:0}
+.product-description-body a.description-link,#psDesc a.description-link{color:var(--primary);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;cursor:pointer}
 #psDesc{white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:13px}
 .product-badges{display:flex;gap:6px;flex-wrap:wrap}
 .badge{display:inline-block;padding:4px 10px;border-radius:6px;font-size:10px;font-weight:700}
@@ -731,12 +732,30 @@ function getDisplayDescription(p){
   // Apply the same customer-facing cleanup to descriptions from every supplier.
   return value.split('\n').map(hideCloneWord).join('\n');
 }
+function descriptionLineHtml(line){
+  // Linkify only explicit HTTP(S) URLs. Escape all surrounding text and use
+  // safe link attributes so product descriptions cannot inject markup.
+  return String(line || '').split(/(https?:\/\/[^\s<]+)/gi).map(function(part){
+    if (!/^https?:\/\//i.test(part)) return escapeHtml(part);
+    const match = part.match(/^https?:\/\/[^\s<]+/i);
+    if (!match) return escapeHtml(part);
+    let url = match[0];
+    let trailing = '';
+    while (/[),.!?;:]$/.test(url)) {
+      trailing = url.slice(-1) + trailing;
+      url = url.slice(0, -1);
+    }
+    if (!url) return escapeHtml(part);
+    const safeUrl = escapeHtml(url);
+    return '<a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" class="description-link">' + safeUrl + '</a>' + escapeHtml(trailing);
+  }).join('');
+}
 function formatDescriptionHtml(p){
   const text = getDisplayDescription(p);
   if (!text) return '';
   return text.split('\n').map(function(line){
     if (!String(line).trim()) return '<div class="desc-line" style="height:6px;margin:0"></div>';
-    return '<div class="desc-line">' + escapeHtml(line) + '</div>';
+    return '<div class="desc-line">' + descriptionLineHtml(line) + '</div>';
   }).join('');
 }
 function getAccountFormat(p){
@@ -1164,7 +1183,7 @@ psIconEl.className='ps-icon';
 psIconEl.style.background=psIconInfo.color||'#1877f2';
 psIconEl.innerHTML=logIconInnerHtml(psIconInfo);
 }
-document.getElementById('psDesc').textContent=desc||'—';
+document.getElementById('psDesc').innerHTML=desc ? desc.split('\n').map(function(line){return line ? descriptionLineHtml(line) : '<br>';}).join('<br>') : '—';
 document.getElementById('psUnitPrice').textContent=money(price);
 document.getElementById('psQty').textContent='1';
 const stockEl=document.getElementById('psStock');
