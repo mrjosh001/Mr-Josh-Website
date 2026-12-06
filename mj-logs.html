@@ -1736,7 +1736,10 @@ const isProcessingReceipt=String(receiptStatus||'').toLowerCase()==='processing'
 document.querySelector('#receiptModal .ps-header span').textContent=isProcessingReceipt?'Order Received':'Purchase Complete';
 document.getElementById('rcName').textContent = displayProductName(p);
 const receiptBadge=document.querySelector('#receiptModal .ps-pill');
-if(receiptBadge) receiptBadge.textContent=isProcessingReceipt?'Being processed':(receiptStatus||'Delivered');
+if(receiptBadge){
+  receiptBadge.textContent=isProcessingReceipt?'Being processed':(receiptStatus||'Delivered');
+  receiptBadge.className=isProcessingReceipt?'ps-pill ps-pill-manual':'ps-pill ps-pill-stock';
+}
 const refreshBtn=document.getElementById('rcRefreshBtn');
 if(refreshBtn) refreshBtn.style.display=isResidentialProxyProduct(p)&&receiptStatus==='Processing'?'inline-flex':'none';
 if(!isResidentialProxyProduct(p)||receiptStatus!=='Processing') currentProxyPendingOrderRef=null;
@@ -1756,7 +1759,9 @@ const descWrap = document.getElementById('rcDescWrap');
 if(desc){ descWrap.style.display='block'; document.getElementById('rcDesc').textContent = desc; }
 else { descWrap.style.display='none'; }
 // Ensure multi-line credentials stay readable on the hero receipt card
-var text = formatReceiptCredentials(String(creds || '').trim()) || 'Delivered — open My Orders to view your logs.';
+var text = isProcessingReceipt
+  ? (String(creds || '').trim() || 'Your order has been received and is being processed by our team.')
+  : (formatReceiptCredentials(String(creds || '').trim()) || 'Delivered — open My Orders to view your logs.');
 document.getElementById('rcCreds').textContent = text;
 const copyBtn=document.getElementById('rcCopyBtn');
 if(copyBtn){
