@@ -162,7 +162,7 @@ async function insertLogOrder(row) {
     product_name: row.product_name || row.product_code || 'Manual product',
     quantity: row.quantity || 1,
     amount: row.amount || 0,
-    status: 'completed',
+    status: row.status || 'completed',
     login_credentials: row.login_credentials || null,
     created_at: row.created_at || new Date().toISOString()
   };
@@ -241,7 +241,7 @@ async function orderManualHandler(req, res) {
     const { data: product, error: prodErr } = await supabase
       .from('products')
       .select(
-        'id, product_key, name, price, stock_quantity, source, display_description, description, is_shared, shared_credential, shared_inventory_ids, is_available'
+        'id, product_key, name, price, stock_quantity, source, fulfillment_mode, display_description, description, is_shared, shared_credential, shared_inventory_ids, is_available'
       )
       .eq('product_key', product_key)
       .single();
@@ -330,13 +330,13 @@ async function orderManualHandler(req, res) {
         return res.status(200).json({
           success: true,
           replayed: true,
-          message: 'Order already completed',
+          message: String(existing.status || '').toLowerCase() === 'processing' ? 'Your order is being processed by our admins.' : 'Order already completed',
+          pending: String(existing.status || '').toLowerCase() === 'processing',
           data: {
             order_id: existing.order_id,
+            status: existing.status,
             login_credentials: existing.login_credentials,
-            items: existing.login_credentials
-              ? [{ details: existing.login_credentials }]
-              : [],
+            items: String(existing.status || '').toLowerCase() === 'processing' ? [] : (existing.login_credentials ? [{ details: existing.login_credentials }] : []),
             quantity: existing.quantity,
             new_balance: Number(balRow?.balance || 0)
           }
@@ -368,6 +368,86 @@ async function orderManualHandler(req, res) {
     const isShared =
       product.is_shared === true || product.is_shared === 'true' || product.is_shared === 1;
     const sharedCred = (product.shared_credential || '').trim();
+
+    // Made-to-order manual products are paid once, recorded as processing,
+    // and fulfilled by an authorized MJ HUB admin. Existing stock products
+    // continue through the inventory-claim path below unchanged.
+    if (String(product.fulfillment_mode || 'stock').toLowerCase() === 'admin') {
+      const processingMessage = 'Your order has been received and is now being processed by our Admins. Delivery usually takes 10–30 minutes.';
+      const insertErr = await insertLogOrder({
+        order_id: orderRef,
+        user_id,
+        product_id: product.id,
+        product_code: product_key,
+        product_name: productName,
+        product_type: 'manual_product',
+        description: orderDescription || 'Manual admin fulfilment',
+        quantity: qty,
+        amount: total,
+        wallet_debit_id: walletDebitId,
+        status: 'processing',
+        login_credentials: processingMessage,
+        login_credentials_raw: null,
+        supplier_ref: null,
+        guide_url: null,
+        created_at: new Date().toISOString()
+      });
+      if (insertErr) {
+        const verifiedOrder = await findExistingLogOrder(user_id, orderRef);
+        if (!verifiedOrder) throw new Error('Manual fulfilment order could not be recorded: ' + (insertErr.message || 'database error'));
+      }
+
+      const { error: txErr } = await supabase.from('transactions').insert({
+        user_id,
+        customer_id: customerId,
+        type: 'log',
+        category: 'Manual Products',
+        title: productName,
+        subtitle: 'Manual admin fulfilment · Qty: ' + qty,
+        amount: '₦' + total.toLocaleString(),
+        amount_ngn: debitResult.ngn_debited,
+        amount_usd: debitResult.usd_debited,
+        external_reference: String(walletDebitId),
+        status: 'completed'
+      });
+      if (txErr) console.warn('[order-manual] manual fulfilment transaction log failed', txErr.message);
+
+      if (couponQuote && couponQuote.ok && couponQuote.coupon) {
+        try {
+          await redeemCoupon(supabase, {
+            couponId: couponQuote.coupon.id,
+            userId: user_id,
+            orderRef,
+            amountSaved: couponDiscount || 0
+          });
+        } catch (_) {}
+      }
+
+      try {
+        await sendPushToAdmins(supabase, {
+          title: 'Manual product order needs fulfilment',
+          body: productName + ' · ' + orderRef + ' · ₦' + Number(total).toLocaleString(),
+          url: '/admin.html',
+          type: 'manual_fulfilment'
+        });
+      } catch (_) {}
+
+      return res.status(200).json({
+        success: true,
+        pending: true,
+        message: processingMessage,
+        data: {
+          order_id: orderRef,
+          status: 'processing',
+          product_name: productName,
+          amount: total,
+          quantity: qty,
+          new_balance: newBalance,
+          new_balance_usd: newBalanceUsd,
+          wallet_debit_id: walletDebitId
+        }
+      });
+    }
 
     if (isShared) {
       const { data: rotatedRows, error: rotationError } = await supabase
