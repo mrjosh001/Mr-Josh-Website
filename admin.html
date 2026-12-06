@@ -6611,7 +6611,7 @@ function openOrderModal(index) {
     rawBlock
   ].join('');
 
-  const isAdminFulfilmentOrder = (o.is_manual || String(o.product_code || '').startsWith('manual_') || String(o.source || '').toLowerCase() === 'manual') &&
+  const isAdminFulfilmentOrder = (o.is_manual || String(o.product_type || '').toLowerCase() === 'manual_product' || String(o.product_code || '').startsWith('manual_') || String(o.source || '').toLowerCase() === 'manual') &&
     String(o.status || '').toLowerCase() === 'processing';
   if (isAdminFulfilmentOrder) {
     body.insertAdjacentHTML('beforeend',
