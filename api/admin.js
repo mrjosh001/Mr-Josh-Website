@@ -1386,6 +1386,7 @@ async function listOrdersHandle() {
     const code = String(o.product_code || o.product_key || '');
     const isManual =
       String(o.source || '').toLowerCase() === 'manual' ||
+      String(o.product_type || '').toLowerCase() === 'manual_product' ||
       code.startsWith('manual_');
     return {
       ...o,
