@@ -186,7 +186,7 @@ details[open] .product-description-toggle::before{transform:rotate(90deg);displa
   background:rgba(255,255,255,.75)!important;
 }
 
- .log-icon{position:relative}.log-icon-badge{position:absolute;right:-2px;bottom:-2px;font-size:9px;background:#4285F4;color:#fff;border-radius:999px;width:14px;height:14px;display:flex;align-items:center;justify-content:center;border:2px solid #0b1220;}
+ .log-icon{position:relative}.log-icon-brand-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:800;letter-spacing:-.04em;pointer-events:none}.log-icon img{position:absolute;inset:0;z-index:1}.log-icon-badge{position:absolute;right:-2px;bottom:-2px;font-size:9px;background:#4285F4;color:#fff;border-radius:999px;width:14px;height:14px;display:flex;align-items:center;justify-content:center;border:2px solid #0b1220;}
 </style>
 <link rel="stylesheet" href="/css/skeleton.css">
 <link rel="stylesheet" href="/css/mj-motion.css">
@@ -641,14 +641,15 @@ function logIcon(category, name){
     if(key==='facebook' && (n.includes('badoo') || n.includes('pof') || n.includes('plenty of fish'))) continue;
     if(n.includes(key)) return {brand:slug, color, gradient: slug==='instagram', darkGlyph: slug==='snapchat'};
   }
-  if(LOG_ICON_EXACT[cat]) return LOG_ICON_EXACT[cat];
+  if(LOG_ICON_EXACT[cat]){
+    const exact=LOG_ICON_EXACT[cat];
+    if(exact.brand || exact.gradient) return exact;
+  }
   for(const [key, slug, color] of LOG_ICON_KEYWORDS){
     if(cat.includes(key)) return {brand:slug, color, gradient: slug==='instagram', darkGlyph: slug==='snapchat'};
   }
-  for(const [key, cls, color] of GENERIC_KEYWORDS){
-    if(cat.includes(key) || n.includes(key)) return cls==='__dual__' ? {dual:true} : {solid:cls, color};
-  }
-  // Every unmatched product still receives a product-specific monogram mark.
+  // Categories without a single official brand receive a product-specific mark,
+  // not a generic category glyph shared by unrelated products.
   const words = String(name || category || 'MJ').trim().split(/[^A-Za-z0-9]+/).filter(Boolean);
   const monogram = (words.length > 1 ? words[0].charAt(0) + words[1].charAt(0) : (words[0] || 'MJ').slice(0, 2)).toUpperCase().slice(0, 2);
   return {monogram: monogram || 'MJ', color:'#3b82f6'};
@@ -680,8 +681,9 @@ function logIconInnerHtml(icon){
     const simple = 'https://cdn.simpleicons.org/'+icon.brand+'/'+glyphColor;
     const bf = brandfetchUrl(domain);
     const gico = 'https://www.google.com/s2/favicons?sz=128&domain='+encodeURIComponent(domain);
-    return '<img src="'+bf+'" alt="" '
-      + 'onerror="if(!this.dataset.gi){this.dataset.gi=1;this.src=\''+gico+'\';}else if(!this.dataset.si){this.dataset.si=1;this.src=\''+simple+'\';}else{this.replaceWith(Object.assign(document.createElement(\'i\'),{className:\''+fallbackCls+'\'}));}" />';
+    const brandLabel = String(slug).replace(/[^a-z0-9]/gi,'').slice(0,2).toUpperCase() || 'MJ';
+    return '<span class="log-icon-brand-fallback">'+brandLabel+'</span><img src="'+bf+'" alt="" '
+      + 'onerror="if(!this.dataset.gi){this.dataset.gi=1;this.src=\''+gico+'\';}else if(!this.dataset.si){this.dataset.si=1;this.src=\''+simple+'\';}else{this.style.display=\'none\';}" />';
   }
   return '<i class="'+icon.solid+'"></i>';
 }
