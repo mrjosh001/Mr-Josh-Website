@@ -694,7 +694,11 @@ function getDisplayDescription(p){
     if(decoded===value)break;
     value=decoded;
   }
-  value=value.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  // Normalize real line endings, escaped line-ending sequences, and HTML breaks
+  // so descriptions saved by different admin/editor paths render identically.
+  value=value.replace(/<br\s*\/?\s*>/gi, '\n')
+    .replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\\r/g, '\n')
+    .replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   // Apply the same customer-facing cleanup to descriptions from every supplier.
   return value.split('\n').map(hideCloneWord).join('\n');
