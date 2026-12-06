@@ -1070,13 +1070,23 @@ async function productUpdate(body) {
     if (mode === 'admin') {
       payload.source = 'manual';
       payload.is_available = fields.is_available === undefined ? true : !!fields.is_available;
-      payload.stock_quantity = 0;
+      // Manual fulfilment products can still have a finite available-unit count.
+      // Preserve the existing count unless the admin explicitly edits it.
+      if (fields.stock_quantity !== undefined) {
+        const stock = Number(fields.stock_quantity);
+        if (!Number.isInteger(stock) || stock < 0) return { status: 400, body: { success: false, message: 'Stock quantity must be a non-negative whole number.' } };
+        payload.stock_quantity = stock;
+      }
       payload.is_shared = false;
       payload.shared_credential = null;
     }
   }
 
-  if (fields.stock_quantity !== undefined && String(fields.fulfillment_mode || currentProduct?.fulfillment_mode || 'stock') !== 'admin') payload.stock_quantity = Number(fields.stock_quantity);
+  if (fields.stock_quantity !== undefined) {
+    const stock = Number(fields.stock_quantity);
+    if (!Number.isInteger(stock) || stock < 0) return { status: 400, body: { success: false, message: 'Stock quantity must be a non-negative whole number.' } };
+    payload.stock_quantity = stock;
+  }
   // Admin visibility is an explicit override for supplier-managed products.
   // Sujan sync respects admin_hidden, so update both flags atomically or an
   // admin "Enable" action can leave the product permanently hidden.
@@ -1121,7 +1131,7 @@ async function productInsert(body) {
     display_description: fields.display_description || fields.description || null,
     price: Number(fields.price) || 0,
     supplier_price: Number(fields.supplier_price) || 0,
-    stock_quantity: fields.fulfillment_mode === 'admin' ? 0 : ((fields.is_shared && fields.is_available !== false) ? 99999 : (Number(fields.stock_quantity) || 0)),
+    stock_quantity: (fields.is_shared && fields.fulfillment_mode !== 'admin' && fields.is_available !== false) ? 99999 : Math.max(0, Math.floor(Number(fields.stock_quantity) || 0)),
     is_available: fields.is_available !== false,
     is_shared: !!fields.is_shared,
     shared_credential: fields.shared_credential || null,
