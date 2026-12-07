@@ -852,7 +852,7 @@ function startHistoryRealtime(sbClient, userId){
       return;
     }
   } catch (e) { console.warn('history api', e); }
-  const {data,error}=await sb.from('number_orders').select('*').eq('user_id',session.user.id).order('created_at',{ascending:false}).limit(200);
+  const {data,error}=await sb.from('number_orders_customer').select('*').eq('user_id',session.user.id).order('created_at',{ascending:false}).limit(200);
   if(error){listEl.innerHTML='<div class="empty">Failed to load</div>';return}
   allOrders=data||[];
   try { if (typeof writeHistCache==='function') writeHistCache(session.user.id, allOrders); } catch(_w2){}
