@@ -472,7 +472,7 @@ async function boot(){
 
   // Fallback: direct table read
   try{
-    const {data}=await sbClient.from('number_orders').select('*').eq('order_id',orderId).eq('user_id',session.user.id).maybeSingle();
+    const {data}=await sbClient.from('number_orders_customer').select('*').eq('order_id',orderId).eq('user_id',session.user.id).maybeSingle();
     if(data){
       meta=data;orderCreatedAt=data.created_at;
       if(data.status==='completed'&&data.code){renderCompleted(data);return}
