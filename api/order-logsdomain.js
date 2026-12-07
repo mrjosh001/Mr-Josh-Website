@@ -118,11 +118,9 @@ async function handleLdSync(req, res) {
         };
         const previousDescription = String(existing.description || '').trim();
         const previousDisplayDescription = String(existing.display_description || '').trim();
-        if (madeToOrder) {
-          const baseDisplay = (!previousDisplayDescription || previousDisplayDescription === previousDescription)
-            ? supplierDescription : previousDisplayDescription;
-          patch.display_description = [baseDisplay, fulfilmentMarker].filter(Boolean).join('\\n');
-        } else if (!previousDisplayDescription || previousDisplayDescription === previousDescription) {
+        // Logs Domain products are stock-backed. Preserve deliberate display overrides;
+        // only refresh the customer description when it still mirrors the supplier text.
+        if (!previousDisplayDescription || previousDisplayDescription === previousDescription) {
           patch.display_description = description;
         }
         if (stock <= 0) patch.is_available = false;
