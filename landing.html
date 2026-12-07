@@ -2843,7 +2843,7 @@ body {
   try {
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const { data, error } = await sb
-      .from('products')
+      .from('products_public')
       .select('name, stock_quantity')
       .eq('is_available', true)
       .gt('stock_quantity', 0)
