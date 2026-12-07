@@ -305,21 +305,23 @@ function failedLabel(o) {
 }
 
 function planCard(o) {
+  const refunded = String(o.status || '').toLowerCase() === 'refunded';
   const p = planInfo(o);
   const k = statusKey(o.status);
   const failed = k === 'failed';
   const processing = k === 'processing';
   const expired = !failed && !processing && msLeft(o) <= 0;
   const soon = !failed && !processing && !expired && msLeft(o) <= RENEW_WINDOW;
-  const renew = !failed && !processing && (expired || soon);
+  const renew = !refunded && !failed && !processing && (expired || soon);
   const tab = tabState[keyOf(o)] || 'data';
-  const label = failed ? failedLabel(o) : processing ? 'Processing' : expired ? 'Past Plan' : 'Current Plan';
+  const label = refunded ? 'Refunded' : failed ? failedLabel(o) : processing ? 'Processing' : expired ? 'Past Plan' : 'Current Plan';
   const network = carrierLabel(o);
   const planName = cleanPlanName(o);
   const dataText = String(o.data_label || '').trim() || gbText(p.gb);
-  const name = planName + ' · ' + dataText + ' + Unlimited Talk and Text';
-  const planDescription = String(o.plan_description || '').trim();
-  const strip = failed ? 'Plan not activated'
+  const name = refunded ? 'Refunded eSIM order' : planName + ' · ' + dataText + ' + Unlimited Talk and Text';
+  const planDescription = refunded ? '' : String(o.plan_description || '').trim();
+  const strip = refunded ? 'The order was refunded to your MJ HUB wallet'
+              : failed ? 'Plan not activated'
               : processing ? 'Expiry starts after activation'
               : 'Plan ' + (expired ? 'Expired' : 'Expiration') + ' Date: ' + fmtDate(expiryDate(o));
   const tabs = Object.keys(TAB_LABELS).map((t) =>
@@ -327,21 +329,22 @@ function planCard(o) {
   return (
     '<article class="esim" data-key="' + esc(keyOf(o)) + '" data-ref="' + esc(o.order_ref || '') + '">' +
       '<div class="plan-hero"><div class="hero-top">' +
-        '<div class="hero-row"><span>My Plan</span>' +
+        '<div class="hero-row"><span>Order</span>' +
           (renew ? '<button class="renew" type="button" data-renew="' + esc(keyOf(o)) + '">Refill plan</button>' : '') + '</div>' +
-        '<h2><small>' + label + ' | ' + esc(p.period) + '</small>' + esc(name) + '</h2></div>' +
+        '<h2><small>' + (refunded ? 'Refunded' : label + ' | ' + esc(p.period)) + '</small>' + esc(name) + '</h2></div>' +
         '<div class="strip">' + esc(strip) + '</div></div>' +
       (planDescription ? '<div style="padding:11px 16px;border-bottom:1px solid var(--border);font-size:12px;line-height:1.5;color:var(--muted);">' + esc(planDescription) + '</div>' : '') +
       '<div class="usage">' +
-        (failed ? '' :
+        (refunded || failed ? '' :
           '<h3>Usage</h3><div class="tabs" role="tablist">' + tabs + '</div>' +
           '<div class="panel" role="tabpanel">' + panelHtml(o, tab) + '</div>') +
         '<div class="details">' +
           '<div>Reference<b>' + esc(o.order_ref || '—') +
             '<button class="copy-ref" type="button" data-copy="' + esc(o.order_ref || '') + '" aria-label="Copy reference"><i class="fa-regular fa-copy"></i></button></b></div>' +
-          '<div>Network<b>' + esc(network) + '</b></div>' +
-          (o.plan_days ? '<div>Validity<b>' + esc(String(o.plan_days) + ' days') + '</b></div>' : '') +
-          '<div>IMEI<b>' + esc(o.imei || '—') + '</b></div><div>Dedicated number<b>' + esc(o.phone_number || 'Not saved') + '</b></div>' +
+          (refunded ? '' :
+            '<div>Network<b>' + esc(network) + '</b></div>' +
+            (o.plan_days ? '<div>Validity<b>' + esc(String(o.plan_days) + ' days') + '</b></div>' : '') +
+            '<div>IMEI<b>' + esc(o.imei || '—') + '</b></div><div>Dedicated number<b>' + esc(o.phone_number || 'Not saved') + '</b></div>') +
           '<div>Ordered<b>' + esc(fmtDate(o.created_at)) + '</b></div>' +
           '<div>Amount<b>' + esc(ngn(o.wallet_ngn_debited || o.amount_ngn)) + '</b></div>' +
         '</div>' +
