@@ -938,7 +938,9 @@ async function claimGotsmsRefund(orderId) {
     .update({ refunded: true, status: 'refunded' })
     .eq('id', orderId)
     .eq('refunded', false)
-    .neq('status', 'refunded')
+    // The database claim must reject terminal orders even if the caller's
+    // earlier supplier-inbox check raced with a new SMS/webhook event.
+    .in('status', ['active', 'pending', 'waiting', 'processing'])
     .select('id, price, user_id')
     .maybeSingle();
   if (error) {
