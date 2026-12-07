@@ -381,7 +381,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
     try {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) return;
-      const { data, error } = await sb.from('booster_orders')
+      const { data, error } = await sb.from('booster_orders_customer')
         .select('id,service_name,quantity,price_ngn,status,link,created_at,source')
         .eq('user_id', session.user.id)
         .eq('source', 'smmkings')
