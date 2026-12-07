@@ -5744,10 +5744,27 @@ if (method === 'GET' && ga === 'gotsms_messages') {
         if (!debitAdd.ok) return json(res, 400, { success: false, message: debitAdd.message || 'Insufficient wallet balance' });
         const g = await gotsmsFetch(`/api/rents/${encodeURIComponent(rent_id)}/services`, { method: 'POST', body: { service_id } });
         if (!g.ok || !g.data?.success) {
+          const reconciliationRentId = rent_id + '-add-' + service_id.slice(0, 8) + '-' + Date.now().toString(36);
+          const saveReconciliationOrder = async () => {
+            try {
+              await gotsmsSaveOrder({
+                userId: auth.userId, customerId: parentOrder.customer_id,
+                rentId: reconciliationRentId, phone: parentOrder.phone_number,
+                serviceName: svc.name || 'Added service', serviceId,
+                priceNgn: price, supplierUsd: Number(svc.price || 0),
+                status: 'reconciliation_required', activeTill: parentOrder.code || null,
+                planLabel: 'Add-on verification · Parent ' + rent_id,
+                carrierName: null, areaCode: null, walletDebitId: debitAdd.wallet_debit_id
+              });
+            } catch (saveError) {
+              console.error('[gotsms add_service] reconciliation record save failed', saveError?.message || saveError);
+            }
+          };
           const supplierStatus = Number(g.status || 0);
           const ambiguous = !!g.uncertain || supplierStatus === 0 || supplierStatus >= 500 ||
             [408, 425, 429].includes(supplierStatus);
           if (ambiguous) {
+            await saveReconciliationOrder();
             await supabase.from('number_orders').update({
               status: 'reconciliation_required',
               updated_at: new Date().toISOString()
@@ -5768,6 +5785,7 @@ if (method === 'GET' && ga === 'gotsms_messages') {
             console.error('[gotsms add_service] refund failed', refundError?.message || refundError);
           }
           if (!refundOk) {
+            await saveReconciliationOrder();
             await supabase.from('number_orders').update({
               status: 'reconciliation_required',
               updated_at: new Date().toISOString()
@@ -5802,6 +5820,19 @@ if (method === 'GET' && ga === 'gotsms_messages') {
           });
         } catch (e) {
           console.error('[gotsms add_service] supplier accepted but order save failed', e.message || e);
+          try {
+            await gotsmsSaveOrder({
+              userId: auth.userId, customerId: parentOrder.customer_id,
+              rentId: newRentId || (rent_id + '-add-' + service_id.slice(0, 8) + '-' + Date.now().toString(36)),
+              phone: parentOrder.phone_number, serviceName: svc.name || 'Added service',
+              serviceId, priceNgn: price, supplierUsd: Number(svc.price || 0),
+              status: 'reconciliation_required', activeTill: parentOrder.code || null,
+              planLabel: 'Add-on delivery record recovery · Parent ' + rent_id,
+              carrierName: null, areaCode: null, walletDebitId: debitAdd.wallet_debit_id
+            });
+          } catch (recoveryError) {
+            console.error('[gotsms add_service] recovery record failed', recoveryError?.message || recoveryError);
+          }
           await supabase.from('number_orders').update({
             status: 'reconciliation_required',
             updated_at: new Date().toISOString()
@@ -5856,10 +5887,27 @@ if (method === 'GET' && ga === 'gotsms_messages') {
         if (!debit.ok) return json(res, 400, { success: false, message: debit.message || 'Insufficient wallet balance' });
         const g = await gotsmsFetch('/api/rents/' + encodeURIComponent(rent_id) + '/transition', { method: 'POST', body: { plan_id } });
         if (!g.ok || g.data?.success === false) {
+          const reconciliationRentId = rent_id + '-tr-' + plan_id.slice(0, 8) + '-' + Date.now().toString(36);
+          const saveReconciliationOrder = async () => {
+            try {
+              await gotsmsSaveOrder({
+                userId: auth.userId, customerId: order.customer_id,
+                rentId: reconciliationRentId, phone: order.phone_number,
+                serviceName: (order.service_name || 'USA rental').split(' · ')[0],
+                serviceId: order.service_id, priceNgn: price,
+                supplierUsd: Number(plan.price || 0), status: 'reconciliation_required',
+                activeTill: null, planLabel: 'Plan switch verification · ' + (plan.duration_translation || plan_id),
+                carrierName: null, areaCode: null, walletDebitId: debit.wallet_debit_id
+              });
+            } catch (saveError) {
+              console.error('[gotsms transition] reconciliation record save failed', saveError?.message || saveError);
+            }
+          };
           const supplierStatus = Number(g.status || 0);
           const ambiguous = !!g.uncertain || supplierStatus === 0 || supplierStatus >= 500 ||
             [408, 425, 429].includes(supplierStatus);
           if (ambiguous) {
+            await saveReconciliationOrder();
             await supabase.from('number_orders').update({
               status: 'reconciliation_required',
               updated_at: new Date().toISOString()
@@ -5880,6 +5928,7 @@ if (method === 'GET' && ga === 'gotsms_messages') {
             console.error('[gotsms transition] refund failed', refundError?.message || refundError);
           }
           if (!refundOk) {
+            await saveReconciliationOrder();
             await supabase.from('number_orders').update({
               status: 'reconciliation_required',
               updated_at: new Date().toISOString()
@@ -5914,6 +5963,20 @@ if (method === 'GET' && ga === 'gotsms_messages') {
           });
         } catch (e) {
           console.error('[gotsms transition] supplier accepted but order save failed', e.message || e);
+          try {
+            await gotsmsSaveOrder({
+              userId: auth.userId, customerId: order.customer_id,
+              rentId: rent_id + '-tr-' + plan_id.slice(0, 8) + '-' + Date.now().toString(36),
+              phone: order.phone_number,
+              serviceName: (order.service_name || 'USA rental').split(' · ')[0],
+              serviceId: order.service_id, priceNgn: price,
+              supplierUsd: Number(plan.price || 0), status: 'reconciliation_required',
+              activeTill: null, planLabel: 'Plan switch record recovery · ' + (plan.duration_translation || plan_id),
+              carrierName: null, areaCode: null, walletDebitId: debit.wallet_debit_id
+            });
+          } catch (recoveryError) {
+            console.error('[gotsms transition] recovery record failed', recoveryError?.message || recoveryError);
+          }
           await supabase.from('number_orders').update({
             status: 'reconciliation_required',
             updated_at: new Date().toISOString()
