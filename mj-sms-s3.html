@@ -875,44 +875,42 @@ async function loadServiceCatalog(opts){
     __smsCatalogLoading = true;
     if(force){ catalogMap = new Map(); serviceCountryIndex = {}; }
 
-    var PAGE = 1000;       // Supabase's hard cap per request
-    var PARALLEL = 4;      // pages fetched at the same time
-
-    async function fetchPage(from){
-      var base = function(){
-        return sbClient
-          .from('number_services')
-          .select('service_id, service_name, price, available_quantity, country_id, country_name')
-          .eq('source', 'virtualsms')
-          .eq('is_available', true);
-      };
-      var res = await base().gt('price', 0).order('id', { ascending: true }).range(from, from + PAGE - 1);
-      if(res.error){
-        res = await base().order('id', { ascending: true }).range(from, from + PAGE - 1);
-      }
-      return res;
-    }
-
-    var from = 0;
+    // Server 3 currently has a relatively small active catalogue. Use sequential
+    // keyset pagination instead of four concurrent OFFSET scans. This avoids
+    // expensive repeated scans and reduces statement-timeout risk under load.
+    var PAGE = 750;
+    var cursorId = null;
     var finished = false;
     var totalRows = 0;
     var countryIds = new Set();
-    while(!finished && from < 300000){
-      var jobs = [];
-      for(var k = 0; k < PARALLEL; k++) jobs.push(fetchPage(from + k * PAGE));
-      var parts = await Promise.all(jobs);
-      for(var p = 0; p < parts.length; p++){
-        var part = parts[p];
-        if(part.error) throw new Error(part.error.message || 'Could not load Server 3 catalog');
-        var data = part.data || [];
-        totalRows += data.length;
-        data.forEach(function(row){
-          if(row.country_id != null) countryIds.add(String(row.country_id));
-          ingest([row], row.country_id, row.country_name);
-        });
-        if(data.length < PAGE){ finished = true; break; }
+
+    while(!finished && totalRows < 300000){
+      var query = sbClient
+        .from('number_services')
+        .select('id, service_id, service_name, price, available_quantity, country_id, country_name')
+        .eq('source', 'virtualsms')
+        .eq('is_available', true)
+        .gt('price', 0)
+        .order('id', { ascending: true })
+        .limit(PAGE);
+      if(cursorId) query = query.gt('id', cursorId);
+
+      var part = await query;
+      if(part.error){
+        var detail = part.error.message || part.error.details || part.error.hint ||
+          (typeof part.error === 'string' ? part.error : JSON.stringify(part.error));
+        throw new Error('Could not load Server 3 catalog: ' + String(detail || 'Database query failed'));
       }
-      from += PARALLEL * PAGE;
+      var data = part.data || [];
+      if(!data.length){ finished = true; break; }
+
+      totalRows += data.length;
+      data.forEach(function(row){
+        if(row.country_id != null) countryIds.add(String(row.country_id));
+        ingest([row], row.country_id, row.country_name);
+      });
+      cursorId = data[data.length - 1].id;
+      if(data.length < PAGE) finished = true;
       if(catalogMap.size){ paintProgress(); cacheSet(false); }
     }
 
