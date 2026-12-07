@@ -610,7 +610,7 @@ async function loadRecentActivity(){
   if(!area || !sbClient || !currentUserId) return;
   try{
     const { data, error } = await sbClient
-      .from('number_orders')
+      .from('number_orders_customer')
       .select('order_id, service_name, phone_number, status')
       .in('source', smsOtpSources())
       .eq('user_id', currentUserId)
