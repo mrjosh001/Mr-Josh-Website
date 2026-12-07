@@ -832,7 +832,7 @@ export default async function handler(req, res) {
     if (String(body.action || '') === 'my_orders') {
       const { data, error } = await supabase
         .from('esim_orders')
-        .select('id,order_ref,plan_id,plan_name,carrier,amount_ngn,imei,wallet_ngn_debited,wallet_usd_debited,wallet_debit_id,status,created_at,activated_at,customer_email,phone_number,renewed_from_order_id')
+        .select('id,order_ref,plan_id,plan_name,carrier,amount_ngn,imei,wallet_ngn_debited,wallet_usd_debited,status,created_at,activated_at,customer_email,phone_number,renewed_from_order_id')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -840,7 +840,20 @@ export default async function handler(req, res) {
         console.error('[esim my_orders]', error);
         return res.status(500).json({ success: false, message: 'Could not load your eSIM orders.' });
       }
-      return res.status(200).json({ success: true, orders: data || [] });
+      const orders = (data || []).map((order) => {
+        if (String(order.status || '').toLowerCase() !== 'refunded') return order;
+        return {
+          ...order,
+          plan_id: 'refunded',
+          plan_name: 'Refunded eSIM order',
+          carrier: null,
+          imei: null,
+          customer_email: null,
+          phone_number: null,
+          activated_at: null
+        };
+      });
+      return res.status(200).json({ success: true, orders });
     }
 
 
@@ -1117,7 +1130,14 @@ export default async function handler(req, res) {
       });
       const refund = Array.isArray(refundData) ? refundData[0] : refundData;
       if (refundError || refund?.success !== true) {
-        console.error('[esim admin refund] failed:', refundError?.message || refund?.message);
+        const reason = String(refundError?.message || refund?.message || '');
+        console.error('[esim admin refund] failed:', reason);
+        if (/ESIM_ALREADY_DELIVERED/i.test(reason)) {
+          return res.status(409).json({ success: false, message: 'This eSIM has already been delivered or activated. Refund blocked.' });
+        }
+        if (/ESIM_DEBIT_MISSING|ESIM_DEBIT_MISMATCH/i.test(reason)) {
+          return res.status(409).json({ success: false, message: 'The original wallet debit could not be verified. No refund was made; contact support for reconciliation.' });
+        }
         return res.status(409).json({ success: false, message: 'The eSIM refund could not be safely completed. No partial refund was recorded.' });
       }
       if (order.user_id) {
