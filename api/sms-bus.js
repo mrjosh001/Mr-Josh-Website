@@ -1080,20 +1080,33 @@ function gotsmsMetaPayload(payload) {
 
 // The documented GET /api/rents collection is the source of live rental state.
 // Do not call an undocumented GET /api/rents/{id} detail route.
-async function gotsmsLoadRentIndex() {
+async function gotsmsLoadRentIndex(wantedIds = []) {
+  const wanted = new Set((wantedIds || []).map((id) => String(id || '').trim()).filter(Boolean));
+  const found = new Set();
   const rows = [];
-  for (let page = 1; page <= 100; page++) {
-    const g = await gotsmsFetch(`/api/rents?per_page=100&page=${page}`);
+  // Most users have only a small number of active rentals. Stop as soon as
+  // every locally-owned supplier ID is found instead of scanning up to 10,000
+  // global supplier records on every history/renewal request.
+  const maxPages = 10;
+  for (let page = 1; page <= maxPages; page++) {
+    const g = await gotsmsFetch(`/api/rents?per_page=100&page=${page}`, { timeoutMs: 6000, maxAttemptsOverride: 2 });
     if (!g.ok) return { ok: false, status: g.status || 503, rows: [] };
     const chunk = gotsmsListPayload(g.data);
     rows.push(...chunk);
+    for (const row of chunk) {
+      const id = String(row && (row.id ?? row.rent_id) || '').trim();
+      if (wanted.has(id)) found.add(id);
+    }
+    if (wanted.size && found.size === wanted.size) return { ok: true, rows, complete: true };
     const meta = gotsmsMetaPayload(g.data);
     const lastPage = Number(meta.last_page || meta.lastPage || meta.total_pages || meta.pages || 0);
     if (!chunk.length || (lastPage > 0 ? page >= lastPage : chunk.length < 100)) {
-      return { ok: true, rows };
+      return { ok: true, rows, complete: true };
     }
   }
-  return { ok: false, status: 503, rows: [] };
+  // Do not act on a partial supplier index. Ask the caller to retry rather
+  // than risk changing a rental whose live state was not found.
+  return { ok: false, status: 503, rows: [], partial: true };
 }
 
 function gotsmsFindRentInIndex(index, rentId) {
@@ -1137,7 +1150,7 @@ async function gotsmsSetRenewalState(userId, rentId, order, requestedEnabled) {
   const linkedIds = await gotsmsResolveLinkedRentIds(userId, rentId, order);
   if (!linkedIds.length) return { ok: false, status: 404, message: 'Rental not found' };
 
-  const index = await gotsmsLoadRentIndex();
+  const index = await gotsmsLoadRentIndex(linkedIds);
   if (!index.ok) return { ok: false, status: 503, message: 'Could not verify the live rental state. No renewal setting was changed.' };
 
   const liveById = new Map();
@@ -1181,7 +1194,7 @@ async function gotsmsSetRenewalState(userId, rentId, order, requestedEnabled) {
     if (!toggle.ok || toggle.data?.success === false) failed.push(String(id));
   }
 
-  const verify = await gotsmsLoadRentIndex();
+  const verify = await gotsmsLoadRentIndex(linkedIds);
   if (!verify.ok) {
     return {
       ok: false, status: 503, enabled: currentlyOn, partial: true,
@@ -1207,7 +1220,7 @@ async function gotsmsSetRenewalState(userId, rentId, order, requestedEnabled) {
   return { ok: true, enabled: wantOn, renew_price_ngn: renewPrice };
 }
 
-async function gotsmsFetch(path, { method = 'GET', body } = {}) {
+async function gotsmsFetch(path, { method = 'GET', body, timeoutMs = 20000, maxAttemptsOverride } = {}) {
   if (!GOTSMS_TOKEN) {
     return { ok: false, status: 503, data: { success: false, message: 'Service temporarily unavailable. Please try again shortly.' } };
   }
@@ -1225,11 +1238,14 @@ async function gotsmsFetch(path, { method = 'GET', body } = {}) {
 
   // Retry only safe reads. Never automatically retry a POST because the
   // supplier may have processed it before the connection failed.
-  const maxAttempts = method === 'GET' ? 3 : 1;
+  const requestedAttempts = Number(maxAttemptsOverride);
+  const maxAttempts = Number.isInteger(requestedAttempts) && requestedAttempts > 0
+    ? Math.min(3, requestedAttempts)
+    : (method === 'GET' ? 3 : 1);
   let lastError = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const res = await fetch(`${GOTSMS_BASE}${path}`, { ...opts, signal: AbortSignal.timeout(20000) });
+      const res = await fetch(`${GOTSMS_BASE}${path}`, { ...opts, signal: AbortSignal.timeout(Math.max(1000, Number(timeoutMs) || 20000)) });
       const raw = await res.text();
       let data = null;
       try { data = raw ? JSON.parse(raw) : {}; }
@@ -1295,7 +1311,7 @@ async function gotsmsLoadTransitionOptions(rentId, listRent) {
   if (listRent && Array.isArray(listRent.transition_options)) return listRent.transition_options;
   const hit = _gotsmsTransCache.get(rid);
   if (hit && Date.now() - hit.t < 60000) return hit.opts;
-  const index = await gotsmsLoadRentIndex();
+  const index = await gotsmsLoadRentIndex([rid]);
   if (!index.ok) return [];
   const live = gotsmsFindRentInIndex(index, rid);
   const opts = Array.isArray(live?.transition_options) ? live.transition_options : [];
@@ -5511,8 +5527,6 @@ export default async function handler(req, res) {
         const status = url.searchParams.get('status');
         const requestedRentId = String(url.searchParams.get('rent_id') || '').trim();
         const includeTransitions = url.searchParams.get('include_transitions') === '1';
-        const index = await gotsmsLoadRentIndex();
-        if (!index.ok) return json(res, index.status || 503, { success: false, message: 'Could not load the complete rental list from GotSMS. Please retry shortly.' });
         const { data: mine, error: mineError } = await supabase.from('number_orders')
           .select('idempotency_key, notes')
           .eq('user_id', auth.userId).eq('source', 'gotsms').limit(1000);
@@ -5524,6 +5538,13 @@ export default async function handler(req, res) {
           const meta = gotsmsNotesMeta(row.notes);
           for (const linkedId of meta.linked_rent_ids || []) mineRentIds.add(String(linkedId));
         }
+        if (requestedRentId && !mineRentIds.has(requestedRentId)) {
+          return json(res, 404, { success: false, message: 'Rental not found.' });
+        }
+        if (!mineRentIds.size) return json(res, 200, { success: true, data: [], count: 0 });
+        const targetIds = requestedRentId ? [requestedRentId] : Array.from(mineRentIds);
+        const index = await gotsmsLoadRentIndex(targetIds);
+        if (!index.ok) return json(res, index.status || 503, { success: false, message: 'Could not verify all of your rentals with GotSMS. Please retry shortly.' });
         let filtered = index.rows.filter((r) => mineRentIds.has(String(r.id ?? r.rent_id ?? '')));
         if (status) filtered = filtered.filter((r) => String(r.status || '').toLowerCase() === String(status).toLowerCase());
         if (requestedRentId) filtered = filtered.filter((r) => String(r.id ?? r.rent_id ?? '') === requestedRentId);
