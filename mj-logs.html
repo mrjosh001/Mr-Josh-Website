@@ -1274,6 +1274,8 @@ if(activeCoupon&&activeCoupon.code){
   if(activeCoupon.finalTotal!=null) total=Math.max(0, Number(activeCoupon.finalTotal));
   if(saveEl){ saveEl.style.display='block'; saveEl.textContent='You save ₦'+Number(activeCoupon.discount||0).toLocaleString()+' with '+activeCoupon.code; }
 } else if(saveEl){ saveEl.style.display='none'; saveEl.textContent=''; }
+const qtyEl=document.getElementById('psQty');
+if(qtyEl) qtyEl.textContent=String(activeQty);
 const unitEl=document.getElementById('psUnitPrice');
 if(unitEl) unitEl.textContent=isProxy&&!activeProxyVariant?'Select plan':money(price);
 const el=document.getElementById('psTotal');
