@@ -1084,24 +1084,35 @@ async function gotsmsLoadRentIndex(wantedIds = []) {
   const wanted = new Set((wantedIds || []).map((id) => String(id || '').trim()).filter(Boolean));
   const found = new Set();
   const rows = [];
-  // Most users have only a small number of active rentals. Stop as soon as
-  // every locally-owned supplier ID is found instead of scanning up to 10,000
-  // global supplier records on every history/renewal request.
-  const maxPages = 10;
-  for (let page = 1; page <= maxPages; page++) {
-    const g = await gotsmsFetch(`/api/rents?per_page=100&page=${page}`, { timeoutMs: 6000, maxAttemptsOverride: 2 });
-    if (!g.ok) return { ok: false, status: g.status || 503, rows: [] };
-    const chunk = gotsmsListPayload(g.data);
-    rows.push(...chunk);
-    for (const row of chunk) {
-      const id = String(row && (row.id ?? row.rent_id) || '').trim();
-      if (wanted.has(id)) found.add(id);
-    }
-    if (wanted.size && found.size === wanted.size) return { ok: true, rows, complete: true };
-    const meta = gotsmsMetaPayload(g.data);
-    const lastPage = Number(meta.last_page || meta.lastPage || meta.total_pages || meta.pages || 0);
-    if (!chunk.length || (lastPage > 0 ? page >= lastPage : chunk.length < 100)) {
-      return { ok: true, rows, complete: true };
+  // Stop as soon as all locally-owned supplier IDs are found. Fetch small
+  // page batches concurrently so a large supplier account cannot consume the
+  // entire 300-second serverless execution window.
+  const maxPages = 100;
+  const batchSize = 3;
+  for (let firstPage = 1; firstPage <= maxPages; firstPage += batchSize) {
+    const pageNumbers = Array.from(
+      { length: Math.min(batchSize, maxPages - firstPage + 1) },
+      (_, index) => firstPage + index
+    );
+    const results = await Promise.all(pageNumbers.map((page) =>
+      gotsmsFetch(`/api/rents?per_page=100&page=${page}`, { timeoutMs: 3500, maxAttemptsOverride: 2 })
+    ));
+    for (let i = 0; i < results.length; i++) {
+      const g = results[i];
+      const page = pageNumbers[i];
+      if (!g.ok) return { ok: false, status: g.status || 503, rows: [] };
+      const chunk = gotsmsListPayload(g.data);
+      rows.push(...chunk);
+      for (const row of chunk) {
+        const id = String(row && (row.id ?? row.rent_id) || '').trim();
+        if (wanted.has(id)) found.add(id);
+      }
+      if (wanted.size && found.size === wanted.size) return { ok: true, rows, complete: true };
+      const meta = gotsmsMetaPayload(g.data);
+      const lastPage = Number(meta.last_page || meta.lastPage || meta.total_pages || meta.pages || 0);
+      if (!chunk.length || (lastPage > 0 && page >= lastPage) || (!lastPage && chunk.length < 100)) {
+        return { ok: true, rows, complete: true };
+      }
     }
   }
   // Do not act on a partial supplier index. Ask the caller to retry rather
