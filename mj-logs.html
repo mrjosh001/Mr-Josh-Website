@@ -944,7 +944,7 @@ if(isResidentialProxyProduct(p)) html+='<div class="proxy-plan-hint"><i class="f
 if(descHtml) html+='<details><summary class="product-description-toggle">Description</summary><div class="product-description-body">'+descHtml+'</div></details>';
 html+='<div class="product-badges">';
 if(cat) html+='<span class="badge badge-cat">'+cat+'</span>';
-if(isAdminManualFulfillment(p)) html+='<span class="badge badge-manual">Admin delivery · 10–30 minutes · '+(hasStock?Math.max(0,stock):0)+' available</span>';
+if(isAdminManualFulfillment(p)) html+='<span class="badge badge-manual">Made to Order · '+(hasStock?Math.max(0,stock):0)+' available</span>';
 else if(madeToOrder) html+='<span class="badge badge-manual">Made to order · Manual fulfilment</span>';
 else if(hasStock) html+=inStock?'<span class="badge badge-stock">In Stock ('+stock+')</span>':'<span class="badge badge-out">Out of Stock</span>';
 html+='</div><div class="product-actions">';
