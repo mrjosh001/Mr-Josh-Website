@@ -1493,6 +1493,7 @@ const productSource = productKey.startsWith('ld_') ? 'logsdomain'
 : productKey.startsWith('bm_') ? 'bulkmail'
 : productKey.startsWith('sj_') ? 'sujandepartment'
 : productKey.startsWith('ct_') ? 'classy'
+: productKey.startsWith('manual_') ? 'manual'
 : String(purchasedProduct.fulfillment_mode || '').toLowerCase() === 'admin' ? 'manual'
 : 'fadded';
 const orderEndpoint = productSource === 'manual' ? '/api/order-manual'
