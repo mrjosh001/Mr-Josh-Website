@@ -5744,8 +5744,43 @@ if (method === 'GET' && ga === 'gotsms_messages') {
         if (!debitAdd.ok) return json(res, 400, { success: false, message: debitAdd.message || 'Insufficient wallet balance' });
         const g = await gotsmsFetch(`/api/rents/${encodeURIComponent(rent_id)}/services`, { method: 'POST', body: { service_id } });
         if (!g.ok || !g.data?.success) {
-          try { await refundWalletDebit(supabase, auth.userId, debitAdd.wallet_debit_id); } catch (_) {}
-          return json(res, g.status || 400, { success: false, message: gotsmsSafeMsg(g.data?.message, 'Could not add service') });
+          const supplierStatus = Number(g.status || 0);
+          const ambiguous = !!g.uncertain || supplierStatus === 0 || supplierStatus >= 500 ||
+            [408, 425, 429].includes(supplierStatus);
+          if (ambiguous) {
+            await supabase.from('number_orders').update({
+              status: 'reconciliation_required',
+              updated_at: new Date().toISOString()
+            }).eq('id', parentOrder.id).eq('user_id', auth.userId);
+            console.error('[gotsms add_service] supplier outcome unconfirmed', {
+              rent_id, service_id, wallet_debit_id: debitAdd.wallet_debit_id, supplier_status: supplierStatus
+            });
+            return json(res, 202, {
+              success: false, reconciliation_required: true, refunded: false,
+              message: 'The supplier response was inconclusive. Your charge is being held while we verify whether the service was added. Do not retry yet.'
+            });
+          }
+          let refundOk = false;
+          try {
+            const refund = await refundWalletDebit(supabase, auth.userId, debitAdd.wallet_debit_id);
+            refundOk = !!refund?.ok;
+          } catch (refundError) {
+            console.error('[gotsms add_service] refund failed', refundError?.message || refundError);
+          }
+          if (!refundOk) {
+            await supabase.from('number_orders').update({
+              status: 'reconciliation_required',
+              updated_at: new Date().toISOString()
+            }).eq('id', parentOrder.id).eq('user_id', auth.userId);
+            return json(res, 503, {
+              success: false, reconciliation_required: true, refunded: false,
+              message: 'The supplier rejected the add-on, but the wallet refund needs reconciliation. Contact support before retrying.'
+            });
+          }
+          return json(res, g.status || 400, {
+            success: false, refunded: true,
+            message: gotsmsSafeMsg(g.data?.message, 'Could not add service. Your wallet has been refunded.')
+          });
         }
         const newRentId = g.data?.data?.id || null;
         try {
@@ -5766,7 +5801,15 @@ if (method === 'GET' && ga === 'gotsms_messages') {
             walletDebitId: debitAdd.wallet_debit_id
           });
         } catch (e) {
-          console.warn('[gotsms add_service] save order', e.message || e);
+          console.error('[gotsms add_service] supplier accepted but order save failed', e.message || e);
+          await supabase.from('number_orders').update({
+            status: 'reconciliation_required',
+            updated_at: new Date().toISOString()
+          }).eq('id', parentOrder.id).eq('user_id', auth.userId);
+          return json(res, 202, {
+            success: false, reconciliation_required: true, supplier_completed: true, refunded: false,
+            message: 'The supplier accepted the add-on, but its order record needs reconciliation. Do not purchase it again.'
+          });
         }
         try {
           await supabase.from('transactions').insert({
@@ -5813,8 +5856,43 @@ if (method === 'GET' && ga === 'gotsms_messages') {
         if (!debit.ok) return json(res, 400, { success: false, message: debit.message || 'Insufficient wallet balance' });
         const g = await gotsmsFetch('/api/rents/' + encodeURIComponent(rent_id) + '/transition', { method: 'POST', body: { plan_id } });
         if (!g.ok || g.data?.success === false) {
-          try { await refundWalletDebit(supabase, auth.userId, debit.wallet_debit_id); } catch (_) {}
-          return json(res, g.status || 400, { success: false, message: gotsmsSafeMsg(g.data?.message, 'Could not switch plan. Your wallet has been refunded.') });
+          const supplierStatus = Number(g.status || 0);
+          const ambiguous = !!g.uncertain || supplierStatus === 0 || supplierStatus >= 500 ||
+            [408, 425, 429].includes(supplierStatus);
+          if (ambiguous) {
+            await supabase.from('number_orders').update({
+              status: 'reconciliation_required',
+              updated_at: new Date().toISOString()
+            }).eq('id', order.id).eq('user_id', auth.userId);
+            console.error('[gotsms transition] supplier outcome unconfirmed', {
+              rent_id, plan_id, wallet_debit_id: debit.wallet_debit_id, supplier_status: supplierStatus
+            });
+            return json(res, 202, {
+              success: false, reconciliation_required: true, refunded: false,
+              message: 'The supplier response was inconclusive. Your plan change and wallet charge are being verified. Do not retry yet.'
+            });
+          }
+          let refundOk = false;
+          try {
+            const refund = await refundWalletDebit(supabase, auth.userId, debit.wallet_debit_id);
+            refundOk = !!refund?.ok;
+          } catch (refundError) {
+            console.error('[gotsms transition] refund failed', refundError?.message || refundError);
+          }
+          if (!refundOk) {
+            await supabase.from('number_orders').update({
+              status: 'reconciliation_required',
+              updated_at: new Date().toISOString()
+            }).eq('id', order.id).eq('user_id', auth.userId);
+            return json(res, 503, {
+              success: false, reconciliation_required: true, refunded: false,
+              message: 'The supplier rejected the plan change, but the wallet refund needs reconciliation. Contact support before retrying.'
+            });
+          }
+          return json(res, g.status || 400, {
+            success: false, refunded: true,
+            message: gotsmsSafeMsg(g.data?.message, 'Could not switch plan. Your wallet has been refunded.')
+          });
         }
         _gotsmsTransCache.delete(String(rent_id));
         try {
@@ -5834,7 +5912,17 @@ if (method === 'GET' && ga === 'gotsms_messages') {
             areaCode: null,
             walletDebitId: debit.wallet_debit_id
           });
-        } catch (e) { console.warn('[gotsms transition] save', e.message || e); }
+        } catch (e) {
+          console.error('[gotsms transition] supplier accepted but order save failed', e.message || e);
+          await supabase.from('number_orders').update({
+            status: 'reconciliation_required',
+            updated_at: new Date().toISOString()
+          }).eq('id', order.id).eq('user_id', auth.userId);
+          return json(res, 202, {
+            success: false, reconciliation_required: true, supplier_completed: true, refunded: false,
+            message: 'The supplier accepted the plan change, but its order record needs reconciliation. Do not submit it again.'
+          });
+        }
         try {
           await supabase.from('transactions').insert({
             user_id: auth.userId,
