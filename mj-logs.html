@@ -401,24 +401,23 @@ function cleanText(str){
   }
   return value.replace(/\s+/g,' ').trim();
 }
-function isSujanProduct(p){return !!p && (String(p.source||'').toLowerCase()==='sujandepartment' || /^sj_/i.test(String(p.product_key||'')))}
-function isResidentialProxyProduct(p){return !!p && String(p.source||'').toLowerCase()==='bulkmail' && /^bm_proxy_/i.test(String(p.product_key||''))}
+function isSujanProduct(p){return !!p && /^sj_/i.test(String(p.product_key||''))}
+function isResidentialProxyProduct(p){return !!p && /^bm_proxy_/i.test(String(p.product_key||''))}
 function isBulkmailMadeToOrder(p){
-  if(!p || String(p.source || '').toLowerCase() !== 'bulkmail') return false;
+  if(!p || !/^bm_/i.test(String(p.product_key||''))) return false;
   const text=[p.description,p.display_description,p.stock_status,p.availability,p.fulfillment_status,p.fulfilment_status]
     .filter(Boolean).join(' ');
   return /made\\s*[-_]?\\s*to\\s*[-_]?\\s*order/i.test(text);
 }
 function isAdminManualFulfillment(p){
-  return !!p && String(p.source || '').toLowerCase() === 'manual' &&
-    String(p.fulfillment_mode || 'stock').toLowerCase() === 'admin';
+  return !!p && String(p.fulfillment_mode || 'stock').toLowerCase() === 'admin';
 }
 function isMadeToOrderProduct(p){
   return isBulkmailMadeToOrder(p) || isAdminManualFulfillment(p);
 }
 function isBulkmailTikTokProduct(p){
   const name=String(p && p.name || '');
-  return String(p && p.source || '').toLowerCase()==='bulkmail' &&
+  return /^bm_/i.test(String(p && p.product_key || '')) &&
     /tiktok/i.test(name) && !/^(gmail|hotmail|outlook)\b/i.test(name);
 }
 function isBulkmailTikTokClone(p){
@@ -767,7 +766,7 @@ return hideCloneWord(p.account_format || p.accountFormat || p.format || p.delive
 function buildCartItem(p, qty){
 qty = Math.max(1, parseInt(qty,10)||1);
 const key = p.product_key || null;
-const source = p.source || (String(key || '').startsWith('ld_') ? 'logsdomain' : 'fadded');
+const source = String(key || '').startsWith('ld_') ? 'logsdomain' : String(key || '').startsWith('bm_') ? 'bulkmail' : String(key || '').startsWith('sj_') ? 'sujandepartment' : String(key || '').startsWith('ct_') ? 'classy' : String(p.fulfillment_mode || '').toLowerCase()==='admin' ? 'manual' : 'fadded';
 return {
 product_id: p.id || null,
 fulfillment_mode: p.fulfillment_mode || 'stock',
@@ -828,7 +827,7 @@ if(!sbClient) sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANO
 });
 const sb = sbClient;
 setStatus('Fetching products...');
-const {data:products,error} = await sb.from('products').select('id, product_key, name, category, price, stock_quantity, is_available, source, fulfillment_mode, description, display_description').eq('is_available',true).order('category',{ascending:true});
+const {data:products,error} = await sb.from('products_public').select('id, product_key, name, category, price, stock_quantity, is_available, fulfillment_mode, description, display_description').eq('is_available',true).order('category',{ascending:true});
 if(error){showError('Database error: '+error.message);return}
 if(!products||!products.length){
 productGrid.innerHTML='<div class="empty-state"><div class="empty-state-icon">📦</div><h4>No Products</h4><p>Check back later</p></div>';
@@ -849,8 +848,8 @@ if (productGrid) productGrid.dataset.skelReady = '1';
 
 async function fetchFreshLogProduct(selected){
   if (!sbClient) throw new Error('Database connection is not ready');
-  let query = sbClient.from('products')
-    .select('id, product_key, name, category, price, stock_quantity, is_available, source, fulfillment_mode, description, display_description')
+  let query = sbClient.from('products_public')
+    .select('id, product_key, name, category, price, stock_quantity, is_available, fulfillment_mode, description, display_description')
     .eq('is_available', true);
   if (selected && selected.id) query = query.eq('id', selected.id);
   else if (selected && selected.product_key) query = query.eq('product_key', selected.product_key);
@@ -1489,13 +1488,13 @@ try{
 // check can incorrectly reject customers who have sufficient combined funds.
 // Let the purchase endpoint perform the atomic balance check and return its
 // precise insufficient-balance response when the combined wallet is short.
-const productSource = purchasedProduct.source
-|| (String(purchasedProduct.product_key || '').startsWith('ld_') ? 'logsdomain'
-: String(purchasedProduct.product_key || '').startsWith('bm_') ? 'bulkmail'
-: String(purchasedProduct.product_key || '').startsWith('manual_') ? 'manual'
-: String(purchasedProduct.product_key || '').startsWith('sj_') ? 'sujandepartment'
-: String(purchasedProduct.product_key || '').startsWith('ct_') ? 'classy'
-: 'fadded');
+const productKey = String(purchasedProduct.product_key || '');
+const productSource = productKey.startsWith('ld_') ? 'logsdomain'
+: productKey.startsWith('bm_') ? 'bulkmail'
+: productKey.startsWith('sj_') ? 'sujandepartment'
+: productKey.startsWith('ct_') ? 'classy'
+: String(purchasedProduct.fulfillment_mode || '').toLowerCase() === 'admin' ? 'manual'
+: 'fadded';
 const orderEndpoint = productSource === 'manual' ? '/api/order-manual'
 : productSource === 'logsdomain' ? '/api/order-logsdomain'
 : productSource === 'bulkmail' ? '/api/order-logsdomain?supplier=bulkmail'
