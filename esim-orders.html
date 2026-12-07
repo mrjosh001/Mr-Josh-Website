@@ -217,7 +217,9 @@ function showToast(msg) {
 
 function statusKey(v) {
   const s = String(v || 'processing').toLowerCase();
-  if (['success', 'successful', 'paid', 'complete', 'completed', 'delivered'].includes(s)) return 'completed';
+  // Wallet payment is not eSIM activation. Checkout creates a paid order;
+  // the plan timer starts only when admin delivers the eSIM and sets activated_at.
+  if (['success', 'successful', 'complete', 'completed', 'delivered'].includes(s)) return 'completed';
   if (['failed', 'cancelled', 'canceled', 'expired', 'refunded'].includes(s)) return 'failed';
   return 'processing';
 }
@@ -335,7 +337,7 @@ function planCard(o) {
         '<div class="strip">' + esc(strip) + '</div></div>' +
       (planDescription ? '<div style="padding:11px 16px;border-bottom:1px solid var(--border);font-size:12px;line-height:1.5;color:var(--muted);">' + esc(planDescription) + '</div>' : '') +
       '<div class="usage">' +
-        (refunded || failed ? '' :
+        (refunded || failed || processing ? '' :
           '<h3>Usage</h3><div class="tabs" role="tablist">' + tabs + '</div>' +
           '<div class="panel" role="tabpanel">' + panelHtml(o, tab) + '</div>') +
         '<div class="details">' +
