@@ -103,6 +103,10 @@
       "schedule": "30 4 * * *"
     },
     {
+      "path": "/api/sms-bus?action=gotsms_preexpire_sweep&minutes=10",
+      "schedule": "*/1 * * * *"
+    },
+    {
       "path": "/api/order-logsdomain?action=expire_stale",
       "schedule": "0 5 * * *"
     },
