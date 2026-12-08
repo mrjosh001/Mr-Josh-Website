@@ -995,12 +995,12 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
   for (const order of rows) {
     try {
       // Expiry is stored as an ISO timestamp in code for GotSMS rentals.
-      let till = order.code ? Date.parse(String(order.code)) : NaN;
+      const till = order.code ? Date.parse(String(order.code)) : NaN;
       if (!Number.isFinite(till) || till <= 0) {
-        const created = order.created_at ? Date.parse(String(order.created_at)) : NaN;
-        if (Number.isFinite(created)) till = created + 60 * 60 * 1000;
+        skipped += 1;
+        errors.push(`Order ${order.id} has no reliable expiry timestamp; manual review required`);
+        continue;
       }
-      if (!Number.isFinite(till)) { skipped += 1; continue; }
       const left = till - Date.now();
       if (left <= 0 || left > windowMs) { skipped += 1; continue; }
 
