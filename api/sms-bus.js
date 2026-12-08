@@ -1061,11 +1061,15 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
 
         let supplierOk = true;
         for (const rid of linked) {
-          const response = await gotsmsFetch(`/api/rents/${encodeURIComponent(rid)}/refund`, { method: 'POST' });
-          if (!response.ok || !response.data?.success) {
+          try {
+            const response = await gotsmsFetch(`/api/rents/${encodeURIComponent(rid)}/refund`, { method: 'POST' });
+            if (!response.ok || !response.data?.success) {
+              supplierOk = false;
+              errors.push(`Supplier did not confirm cancellation for order ${current.id}`);
+            }
+          } catch (_) {
             supplierOk = false;
-            errors.push(`Supplier did not confirm cancellation for order ${current.id}`);
-            break;
+            errors.push(`Supplier cancellation request failed for order ${current.id}`);
           }
         }
         if (!supplierOk) { skipped += 1; continue; }
