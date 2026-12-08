@@ -956,112 +956,158 @@ async function claimGotsmsRefund(orderId) {
  * GotSMS: refund only if requested (before/within window) and no SMS received.
  * We only credit the wallet when the supplier accepts the refund.
  */
-async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 10 } = {}) {
+async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } = {}) {
   const now = Date.now();
-  const windowMs = Math.max(3, Number(windowMinutes) || 10) * 60 * 1000;
-  let q = supabase
-    .from('number_orders')
-    .select('id, user_id, customer_id, order_id, phone_number, service_name, price, status, notes, code, refunded, idempotency_key, created_at')
-    .eq('source', 'gotsms')
-    .eq('status', 'active')
-    .eq('refunded', false)
-    .gt('price', 0)
-    .order('created_at', { ascending: false })
-    .limit(80);
-  if (userId) q = q.eq('user_id', userId);
-  const { data: rows, error } = await q;
-  if (error) {
-    console.error('[gotsms preexpire]', error.message);
-    return { checked: 0, refunded: 0, skipped: 0, errors: [error.message] };
-  }
-  let checked = 0, refunded = 0, skipped = 0;
-  const errors = [];
-  for (const order of rows || []) {
-    checked += 1;
-    try {
-      const meta = gotsmsNotesMeta(order.notes);
-      const hadSms = /sms\s*received/i.test(String(order.service_name || ''))
-        || order.status === 'completed'
-        || (meta.inbox && meta.inbox.length > 0);
-      if (hadSms) { skipped += 1; continue; }
+  const windowMs = Math.min(30, Math.max(3, Number(windowMinutes) || 15)) * 60 * 1000;
+  const pageSize = 200;
+  const maxPages = 50;
+  const rows = [];
 
-      // Expiry stored in code (ISO) for rentals
+  // Read a complete, stable candidate snapshot before changing any order
+  // statuses. Offset pagination after mutations can otherwise skip rows.
+  for (let page = 0; page < maxPages; page += 1) {
+    let q = supabase
+      .from('number_orders')
+      .select('id, user_id, customer_id, order_id, phone_number, service_name, price, status, notes, code, refunded, idempotency_key, created_at')
+      .eq('source', 'gotsms')
+      .eq('status', 'active')
+      .eq('refunded', false)
+      .gt('price', 0)
+      .order('created_at', { ascending: true })
+      .range(page * pageSize, (page + 1) * pageSize - 1);
+    if (userId) q = q.eq('user_id', userId);
+    const { data, error } = await q;
+    if (error) {
+      console.error('[gotsms preexpire] candidate query failed', error.message);
+      return { checked: 0, refunded: 0, skipped: 0, errors: [error.message] };
+    }
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) break;
+    if (page === maxPages - 1) {
+      const message = 'Candidate scan reached the safety cap; no partial scan will be processed.';
+      console.error('[gotsms preexpire]', message, { pageSize, maxPages });
+      return { checked: 0, refunded: 0, skipped: 0, errors: [message] };
+    }
+  }
+
+  let checked = 0, refunded = 0, skipped = 0, locked = 0;
+  const errors = [];
+  for (const order of rows) {
+    try {
+      // Expiry is stored as an ISO timestamp in code for GotSMS rentals.
       let till = order.code ? Date.parse(String(order.code)) : NaN;
       if (!Number.isFinite(till) || till <= 0) {
-        // fallback: 1 hour from created_at for short packs
         const created = order.created_at ? Date.parse(String(order.created_at)) : NaN;
         if (Number.isFinite(created)) till = created + 60 * 60 * 1000;
       }
       if (!Number.isFinite(till)) { skipped += 1; continue; }
-      const left = till - now;
-      // Only when 1s .. windowMinutes left (not already past)
+      const left = till - Date.now();
       if (left <= 0 || left > windowMs) { skipped += 1; continue; }
 
+      checked += 1;
       const rentId = String(order.idempotency_key || '').replace(/^gotsms-/, '').trim();
       if (!rentId) { skipped += 1; continue; }
 
-      // Double-check live messages on supplier
+      // Per-rental durable lock prevents overlapping minute-cron runs and
+      // customer cancel/renew actions from racing the automatic cancellation.
+      const lockToken = crypto.randomUUID();
+      const lockExpiry = new Date(Date.now() + 6 * 60 * 1000).toISOString();
+      await supabase.from('smsbus_rent_operation_locks')
+        .delete()
+        .eq('rental_order_id', order.id)
+        .lte('expires_at', new Date().toISOString());
+      const { data: lock, error: lockError } = await supabase
+        .from('smsbus_rent_operation_locks')
+        .insert({
+          rental_order_id: order.id,
+          operation: 'cancel',
+          owner_user_id: order.user_id,
+          lock_token: lockToken,
+          expires_at: lockExpiry
+        })
+        .select('rental_order_id')
+        .maybeSingle();
+      if (lockError || !lock) {
+        locked += 1;
+        continue;
+      }
+
       try {
+        // Re-read the order after acquiring the lock. Never act on a stale
+        // candidate that has already received SMS or reached a terminal state.
+        const { data: current, error: currentError } = await supabase
+          .from('number_orders')
+          .select('id, user_id, service_name, status, refunded, notes, price, phone_number')
+          .eq('id', order.id)
+          .eq('source', 'gotsms')
+          .maybeSingle();
+        if (currentError || !current || current.refunded || current.status !== 'active') {
+          skipped += 1;
+          continue;
+        }
+        const meta = gotsmsNotesMeta(current.notes);
+        const hadSms = /sms\\s*received/i.test(String(current.service_name || ''))
+          || (meta.inbox && meta.inbox.length > 0);
+        if (hadSms) { skipped += 1; continue; }
+
+        // Supplier inbox must be reachable and conclusively empty.
         const msgG = await gotsmsFetch(`/api/numbers/${encodeURIComponent(rentId)}/messages`);
         if (!msgG.ok) { skipped += 1; continue; }
         const msgs = (msgG.data && (msgG.data.data || msgG.data.messages || msgG.data)) || [];
         if (!Array.isArray(msgs) || msgs.length > 0) { skipped += 1; continue; }
-      } catch (_) {
-        skipped += 1;
-        continue;
-      }
 
-      // Supplier must approve refund first
-      const linked = await gotsmsResolveLinkedRentIds(order.user_id, rentId, order);
-      let supplierOk = linked.length > 0;
-      let lastMsg = '';
-      for (const rid of linked) {
-        try {
-          const gg = await gotsmsFetch(`/api/rents/${encodeURIComponent(rid)}/refund`, { method: 'POST' });
-          if (!gg.ok || !gg.data?.success) {
+        const linked = await gotsmsResolveLinkedRentIds(current.user_id, rentId, current);
+        if (!linked.length) { skipped += 1; continue; }
+
+        let supplierOk = true;
+        for (const rid of linked) {
+          const response = await gotsmsFetch(`/api/rents/${encodeURIComponent(rid)}/refund`, { method: 'POST' });
+          if (!response.ok || !response.data?.success) {
             supplierOk = false;
-            lastMsg = String(gg.data?.message || lastMsg || '');
+            errors.push(`Supplier did not confirm cancellation for order ${current.id}`);
+            break;
           }
-        } catch (e) {
-          supplierOk = false;
-          lastMsg = e.message || lastMsg;
         }
-      }
-      if (!supplierOk) {
-        skipped += 1;
-        continue;
-      }
+        if (!supplierOk) { skipped += 1; continue; }
 
-      const claimed = await claimGotsmsRefund(order.id);
-      if (!claimed) { skipped += 1; continue; }
-      const amt = Number(claimed.price) || Number(order.price) || 0;
-      if (amt > 0) {
-        await notifyUserPush(
-          order.user_id,
-          'Rental cancelled — refunded',
-          'No SMS arrived. ₦' + amt.toLocaleString() + ' returned to your wallet before the number expired.',
-          '/sms-history.html',
-          'sms_refund'
-        );
-      }
-      // close linked ₦0 rows
-      try {
-        if (order.phone_number) {
+        // Wallet refund is claimed only after supplier confirmation. The
+        // conditional DB update remains the final duplicate-credit guard.
+        const claimed = await claimGotsmsRefund(current.id);
+        if (!claimed) { skipped += 1; continue; }
+        const amt = Number(claimed.price) || Number(current.price) || 0;
+        if (amt > 0) {
+          await notifyUserPush(
+            current.user_id,
+            'Rental cancelled — refunded',
+            'No SMS arrived. ₦' + amt.toLocaleString() + ' returned to your wallet before the number expired.',
+            '/sms-history.html',
+            'sms_refund'
+          );
+        }
+        if (current.phone_number) {
           await supabase.from('number_orders')
             .update({ status: 'refunded', refunded: true })
-            .eq('user_id', order.user_id)
+            .eq('user_id', current.user_id)
             .eq('source', 'gotsms')
-            .eq('phone_number', order.phone_number)
+            .eq('phone_number', current.phone_number)
             .eq('price', 0)
-            .neq('id', order.id);
+            .neq('id', current.id);
         }
-      } catch (_) {}
-      refunded += 1;
+        refunded += 1;
+      } finally {
+        await supabase.from('smsbus_rent_operation_locks')
+          .delete()
+          .eq('rental_order_id', order.id)
+          .eq('lock_token', lockToken);
+      }
     } catch (e) {
       errors.push(String(e.message || e));
     }
   }
-  return { checked, refunded, skipped, errors: errors.slice(0, 5) };
+
+  const result = { checked, refunded, skipped, locked, candidates: rows.length, errors: errors.slice(0, 10) };
+  console.info('[gotsms preexpire] sweep completed', result);
+  return result;
 }
 
 /** Normalize supplier list responses across plain arrays and nested data envelopes. */
