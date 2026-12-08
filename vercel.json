@@ -103,7 +103,7 @@
       "schedule": "30 4 * * *"
     },
     {
-      "path": "/api/sms-bus?action=gotsms_preexpire_sweep&minutes=10",
+      "path": "/api/sms-bus?action=gotsms_preexpire_sweep&minutes=15",
       "schedule": "*/1 * * * *"
     },
     {
