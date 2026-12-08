@@ -1046,7 +1046,7 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
           continue;
         }
         const meta = gotsmsNotesMeta(current.notes);
-        const hadSms = /sms\\s*received/i.test(String(current.service_name || ''))
+        const hadSms = /sms\s*received/i.test(String(current.service_name || ''))
           || (meta.inbox && meta.inbox.length > 0);
         if (hadSms) { skipped += 1; continue; }
 
