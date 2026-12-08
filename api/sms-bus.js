@@ -6234,7 +6234,7 @@ if (method === 'POST' && ga === 'gotsms_toggle_renewal') {
           if (!auth.ok) return json(res, auth.status, { success: false, message: auth.message });
           userId = auth.userId;
         }
-        const windowMinutes = Number((url.searchParams.get('minutes') || '10')) || 10;
+        const windowMinutes = Number((url.searchParams.get('minutes') || '15')) || 15;
         const result = await gotsmsPreExpireCancelSweep({ userId, windowMinutes });
         return json(res, 200, { success: true, message: 'Pre-expire cancel sweep done', data: result });
       }
