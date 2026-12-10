@@ -1040,7 +1040,7 @@ export default async function handler(req, res) {
         const { data: matchingProfiles, error: profileSearchError } = await supabase
           .from('profiles')
           .select('id')
-          .or('full_name.ilike.%' + q + '%,email.ilike.%' + q + '%')
+          .or('full_name.ilike.%' + q + '%,email.ilike.%' + q + '%,phone_number.ilike.%' + q + '%')
           .limit(500);
         if (profileSearchError) {
           console.error('[esim admin] customer search failed:', profileSearchError.message);
@@ -1059,7 +1059,11 @@ export default async function handler(req, res) {
           'customer_email.ilike.%' + q + '%',
           'imei.ilike.%' + q + '%',
           'plan_name.ilike.%' + q + '%',
-          'phone_number.ilike.%' + q + '%'
+          'plan_id.ilike.%' + q + '%',
+          'phone_number.ilike.%' + q + '%',
+          'carrier.ilike.%' + q + '%',
+          'carrier_label.ilike.%' + q + '%',
+          'status.ilike.%' + q + '%'
         ];
         if (matchingUserIds.length) searchTerms.push('user_id.in.(' + matchingUserIds.join(',') + ')');
         query = query.or(searchTerms.join(','));
