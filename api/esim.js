@@ -492,9 +492,10 @@ function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei
     : '';
   const isUkNetwork = /\bUK\b|Lyca Mobile UK/i.test(String(carrier || ''));
   const installSteps = isUkNetwork
-    ? `<li style="margin-bottom:10px">Connect your phone to a stable Wi-Fi network.</li>
+    ? `<li style="margin-bottom:10px">Connect your phone to a stable <strong style="color:#fff">Wi-Fi network</strong>.</li>
+          <li style="margin-bottom:10px">Open <strong style="color:#fff">ExpressVPN</strong>, select a <strong style="color:#fff">United Kingdom (UK) location</strong>, and connect. Keep the VPN connected during installation.</li>
           <li style="margin-bottom:10px">Open <strong style="color:#fff">Settings → Mobile Service / Cellular → Add eSIM</strong>.</li>
-          <li style="margin-bottom:10px">Choose <strong style="color:#fff">Use QR Code</strong> and scan the QR code above.</li>
+          <li style="margin-bottom:10px">Choose <strong style="color:#fff">Use QR Code</strong> and scan the QR code above while connected to the UK VPN location.</li>
           <li style="margin-bottom:10px">Follow the on-screen prompts to install and label your UK line.</li>
           <li style="margin-bottom:10px">When ready to use the line, select it for mobile data and enable data roaming only if your plan instructions require it.</li>
           <li style="margin-bottom:0">Keep the eSIM installed. Contact support if activation does not complete.</li>`
