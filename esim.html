@@ -361,10 +361,10 @@ button{font-family:inherit}
 .country-entry-text small{font-size:12px;line-height:1.4;color:var(--muted)}
 .country-entry-option>i{font-size:14px;color:var(--muted)}
 .country-entry[hidden]{display:none!important}
-.country-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
-.country-option{min-height:42px;padding:9px 10px;border:1px solid var(--border);border-radius:12px;background:var(--input-bg);color:var(--muted);font:700 12px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer}
-.country-option[aria-pressed="true"]{border-color:var(--primary);background:var(--primary-soft);color:var(--text);box-shadow:0 0 0 1px var(--primary)}
+.country-entry-status{min-height:20px;margin:14px 0 0;font-size:12px;line-height:1.5;color:var(--muted);text-align:center}
+.country-entry-option:disabled{opacity:.65;cursor:wait}
 .carrier[hidden]{display:none!important}
+.network-empty{grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);font-size:13px;line-height:1.5}
 </style>
 <link rel="stylesheet" href="/css/mj-motion.css">
 <script src="/js/mj-page-loader.js"></script>
@@ -450,6 +450,7 @@ button{font-family:inherit}
         <span class="country-entry-text"><strong>United Kingdom</strong><small>View Lyca Mobile UK eSIM plans</small></span>
         <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
       </button>
+      <p class="country-entry-status" id="countryEntryStatus" role="status" aria-live="polite"></p>
     </div>
   </div>
 </section>
@@ -480,10 +481,6 @@ button{font-family:inherit}
       </div>
     </div>
     <div class="card">
-      <div class="country-switch" role="group" aria-label="Choose eSIM country">
-        <button type="button" class="country-option" data-country="us" aria-pressed="true">🇺🇸 United States</button>
-        <button type="button" class="country-option" data-country="uk" aria-pressed="false">🇬🇧 United Kingdom</button>
-      </div>
       <p class="method-label" id="networkPrompt">Select your US network</p>
       <div class="carriers" id="carrierGrid" role="group" aria-label="eSIM carrier network">
         <button class="carrier" type="button" data-carrier="tmobile" data-country="us" aria-pressed="false">
@@ -812,38 +809,48 @@ button{font-family:inherit}
     showPlansBlock(false);
     if ($('nextBtn')) $('nextBtn').disabled = true;
   }
+  function applyCountryPresentation(country){
+    selectedCountry = country === 'uk' ? 'uk' : 'us';
+    $('esimHeroTitle').textContent = selectedCountry === 'uk' ? 'Stay connected across the United Kingdom' : 'Stay connected across the United States';
+    $('esimHeroCopy').textContent = selectedCountry === 'uk'
+      ? 'Choose a UK network and plan. Available data, roaming, calls and texts are shown with each plan.'
+      : 'Select your preferred US network and plan duration. Enjoy a US eSIM service with calling and texting, subject to the selected plan’s terms.';
+    $('networkPrompt').textContent = selectedCountry === 'uk' ? 'Select your UK network' : 'Select your US network';
+    $('featureTitle').innerHTML = selectedCountry === 'uk' ? '<i class="fa-solid fa-signal"></i> UK plan allowances' : '<i class="fa-solid fa-signal"></i> Designed for everyday connectivity';
+    $('featureCopy').textContent = selectedCountry === 'uk'
+      ? 'Lyca Mobile UK plans include data, UK calls and texts, international minutes and roaming allowances that vary by plan.'
+      : 'Keep in touch with calls and texts, subject to the selected network and plan allowances.';
+    $('featureChips').innerHTML = selectedCountry === 'uk'
+      ? '<span class="hl"><i class="fa-solid fa-globe"></i> EU roaming</span><span class="hl"><i class="fa-solid fa-phone"></i> UK calls</span><span><i class="fa-solid fa-comment-sms"></i> Text messaging</span><span><i class="fa-solid fa-earth-europe"></i> International minutes</span>'
+      : '<span class="hl"><i class="fa-solid fa-phone"></i> Calling</span><span class="hl"><i class="fa-solid fa-comment-sms"></i> Text messaging</span><span><i class="fa-solid fa-signal"></i> Mobile data</span><span><i class="fa-solid fa-sim-card"></i> eSIM</span>';
+    $('providerFoot').innerHTML = selectedCountry === 'uk'
+      ? '<i class="fa-solid fa-shield-halved"></i> United Kingdom network: Lyca Mobile UK'
+      : '<i class="fa-solid fa-shield-halved"></i> United States networks: T-Mobile · AT&amp;T · Lyca Mobile · Boot by T-Mobile';
+    resetCarrierSelection();
+    filterCarrierVisibility();
+  }
+
   document.querySelectorAll('[data-enter-country]').forEach(function(btn){
-    btn.addEventListener('click', function(){
+    btn.addEventListener('click', async function(){
       var country = btn.getAttribute('data-enter-country') === 'uk' ? 'uk' : 'us';
-      var option = document.querySelector('.country-option[data-country="' + country + '"]');
-      if (!option) return;
-      $('countryEntry').hidden = true;
-      $('esimMainWrap').hidden = false;
-      option.click();
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    });
-  });
-  document.querySelectorAll('.country-option').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      selectedCountry = btn.getAttribute('data-country') === 'uk' ? 'uk' : 'us';
-      document.querySelectorAll('.country-option').forEach(function(b){ b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
-      $('esimHeroTitle').textContent = selectedCountry === 'uk' ? 'Stay connected across the United Kingdom' : 'Stay connected across the United States';
-      $('esimHeroCopy').textContent = selectedCountry === 'uk'
-        ? 'Choose a UK network and plan. Available data, roaming, calls and texts are shown with each plan.'
-        : 'Select your preferred US network and plan duration. Enjoy a US eSIM service with calling and texting, subject to the selected plan’s terms.';
-      $('networkPrompt').textContent = selectedCountry === 'uk' ? 'Select your UK network' : 'Select your US network';
-      $('featureTitle').innerHTML = selectedCountry === 'uk' ? '<i class="fa-solid fa-signal"></i> UK plan allowances' : '<i class="fa-solid fa-signal"></i> Designed for everyday connectivity';
-      $('featureCopy').textContent = selectedCountry === 'uk'
-        ? 'Lyca Mobile UK plans include data, UK calls and texts, international minutes and roaming allowances that vary by plan.'
-        : 'Keep in touch with calls and texts, subject to the selected network and plan allowances.';
-      $('featureChips').innerHTML = selectedCountry === 'uk'
-        ? '<span class="hl"><i class="fa-solid fa-globe"></i> EU roaming</span><span class="hl"><i class="fa-solid fa-phone"></i> UK calls</span><span><i class="fa-solid fa-comment-sms"></i> Text messaging</span><span><i class="fa-solid fa-earth-europe"></i> International minutes</span>'
-        : '<span class="hl"><i class="fa-solid fa-phone"></i> Calling</span><span class="hl"><i class="fa-solid fa-comment-sms"></i> Text messaging</span><span><i class="fa-solid fa-signal"></i> Mobile data</span><span><i class="fa-solid fa-sim-card"></i> eSIM</span>';
-      $('providerFoot').innerHTML = selectedCountry === 'uk'
-        ? '<i class="fa-solid fa-shield-halved"></i> United Kingdom network: Lyca Mobile UK'
-        : '<i class="fa-solid fa-shield-halved"></i> United States networks: T-Mobile · AT&amp;T · Lyca Mobile · Boot by T-Mobile';
-      resetCarrierSelection();
-      filterCarrierVisibility();
+      var buttons = Array.prototype.slice.call(document.querySelectorAll('[data-enter-country]'));
+      buttons.forEach(function(b){ b.disabled = true; });
+      $('countryEntryStatus').textContent = 'Loading available networks and plans…';
+      try {
+        var loaded = await loadCarrierAvailability();
+        if (!loaded) throw new Error('We could not load available networks. Please check your connection and try again.');
+        applyCountryPresentation(country);
+        $('countryEntry').hidden = true;
+        $('esimMainWrap').hidden = false;
+        var visible = document.querySelectorAll('#carrierGrid .carrier:not([hidden])').length;
+        if (!visible) {
+          $('plansGrid').innerHTML = '<div class="network-empty">There are currently no eSIM networks or plans available for this country. Please check back shortly.</div>';
+        }
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } catch (err) {
+        $('countryEntryStatus').textContent = err.message || 'Could not load eSIM options. Please try again.';
+        buttons.forEach(function(b){ b.disabled = false; });
+      }
     });
   });
   function applyCarrierSelection(btn){
@@ -933,10 +940,11 @@ button{font-family:inherit}
         selectedCarrier = null;
         selected = null;
         showPlansBlock(false);
-  loadCarrierAvailability();
       }
+      return true;
     } catch (e) {
-      // Network visibility is also enforced server-side during plan load and checkout.
+      console.error('[eSIM] Could not load carrier availability:', e);
+      return false;
     }
   }
 
