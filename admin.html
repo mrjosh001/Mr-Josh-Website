@@ -7224,7 +7224,9 @@ async function loadTelegramOrders() {
  <span>Page ${tgOrderPage}/${maxPage} · ${data.total||0} orders</span>
  <button class="btn btn-ghost btn-sm" ${tgOrderPage>=maxPage?'disabled':''} onclick="tgOrderPage++;loadTelegramOrders()">Next</button>`;
  } catch (e) {
- if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${escapeHtml(e.message || String(e))}</td></tr>`;
+ const message = escapeHtml(e.message || String(e) || 'Could not search eSIM orders. Please try again.');
+ if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${message}</td></tr>`;
+ if (cards) cards.innerHTML = `<div class="empty-state">${message}</div>`;
  } finally {
  setBtnBusy(btn, false, '<i class="fas fa-sync"></i> Refresh');
  }
