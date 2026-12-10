@@ -406,15 +406,15 @@ button{font-family:inherit}
 
 <header class="header">
   <a class="back" href="dashboard.html#home" id="headerBackBtn" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></a>
-  <h1>eSIM</h1>
+  <h1>USA eSIM</h1>
   <a href="esim-orders.html" class="my-esim-btn" title="View your eSIMs" aria-label="My eSIM"><i class="fa-solid fa-sim-card" aria-hidden="true"></i><span>My eSIM</span></a>
   <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Toggle theme">🌙</button>
 </header>
 
 <div class="wrap">
   <div class="progress" aria-label="Progress">
-    <div class="pstep active" id="pstep1"><span class="dot">1</span> Choose plan</div>
-    <div class="pstep" id="pstep2"><span class="dot">2</span> Your details</div>
+    <div class="pstep active" id="pstep1"><span class="dot">1</span> Select a plan</div>
+    <div class="pstep" id="pstep2"><span class="dot">2</span> Account details</div>
     <div class="pbar"><i class="on" id="pbar1"></i><i id="pbar2"></i></div>
   </div>
 
@@ -423,13 +423,13 @@ button{font-family:inherit}
     <div class="fund-hero">
       <div class="fund-hero-icon"><i class="fa-solid fa-sim-card"></i></div>
       <div>
-        <h2>USA eSIM</h2>
-        <p>Choose your eSIM duration and get connected with unlimited calls and unlimited text.</p>
+        <h2>Stay connected across the United States</h2>
+        <p>Select your preferred network and plan duration. Enjoy a US eSIM service with unlimited calling and texting, subject to the selected plan’s terms.</p>
       </div>
     </div>
     <div class="feature-card" aria-label="eSIM features">
-      <p class="feature-title"><i class="fa-solid fa-signal"></i> More than data</p>
-      <p class="feature-copy">Stay connected with unlimited talk and unlimited text, with support for iMessage and WiFi Calling.</p>
+      <p class="feature-title"><i class="fa-solid fa-signal"></i> Designed for everyday connectivity</p>
+      <p class="feature-copy">Keep in touch with unlimited calls and texts, plus support for iMessage and Wi-Fi Calling on compatible devices.</p>
       <div class="feature-chips">
         <span class="hl"><i class="fa-solid fa-phone"></i> Unlimited calls</span>
         <span class="hl"><i class="fa-solid fa-comment-sms"></i> Unlimited text</span>
@@ -438,7 +438,7 @@ button{font-family:inherit}
       </div>
     </div>
     <div class="card">
-      <p class="method-label">Choose your network</p>
+      <p class="method-label">Select your network</p>
       <div class="carriers" id="carrierGrid" role="group" aria-label="eSIM carrier network">
         <button class="carrier" type="button" data-carrier="tmobile" aria-pressed="false">
           <img src="https://logo.clearbit.com/t-mobile.com" alt="T-Mobile" width="40" height="40" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
@@ -460,17 +460,17 @@ button{font-family:inherit}
           <span class="cname">Boot by T-Mobile</span>
         </button>
       </div>
-      <p class="field-hint" style="margin:-6px 0 14px">Same plans and checkout for every network. Pick the carrier you want on your eSIM.</p>
+      <p class="field-hint" style="margin:-6px 0 14px">Choose the network you want your eSIM to operate on. Available plans and pricing will appear after selection.</p>
 
       <div id="plansBlock" class="plans-block is-hidden" hidden>
-      <p class="method-label">Choose your plan</p>
-      <p id="plansHint" class="field-hint" style="margin:0 0 8px">Select a network to see prices</p>
+      <p class="method-label">Select your plan</p>
+      <p id="plansHint" class="field-hint" style="margin:0 0 8px">Available durations, plan allowances and prices are shown below.</p>
       <div class="plans" id="plansGrid" role="group" aria-label="eSIM plan duration"></div>
       <div class="pickbar"><span id="pickLabel">Select a plan to continue</span><strong id="pickPrice"></strong></div>
       <button type="button" class="btn" id="nextBtn" disabled>Next <i class="fa-solid fa-arrow-right"></i></button>
       </div><!-- /plansBlock -->
     </div>
-    <div class="provider-foot"><i class="fa-solid fa-shield-halved"></i> Networks: T-Mobile · AT&amp;T · Lyca Mobile · Boot by T-Mobile</div>
+    <div class="provider-foot"><i class="fa-solid fa-shield-halved"></i> Available networks: T-Mobile · AT&amp;T · Lyca Mobile · Boot by T-Mobile</div>
   </section>
 
   <!-- PAGE 2: details + pay -->
@@ -482,27 +482,27 @@ button{font-family:inherit}
     </div>
 
     <div class="card">
-      <p class="method-label">Your details</p>
+      <p class="method-label">Device and account details</p>
       <div class="form-group">
-        <label for="imei">Phone IMEI</label>
+        <label for="imei">Device IMEI</label>
         <input id="imei" inputmode="numeric" autocomplete="off" maxlength="15" placeholder="Enter your 15 digit IMEI">
-        <p class="field-hint">Dial <strong>*#06#</strong> on your phone, then copy and paste your IMEI here.</p>
+        <p class="field-hint">Find your device IMEI by dialling <strong>*#06#</strong>. Enter the 15-digit IMEI shown on your phone.</p>
         <p class="field-err" id="imeiErr"></p>
       </div>
       <div class="form-group">
-        <label for="email">Email address</label>
+        <label for="email">Registered email address</label>
         <input id="email" type="email" autocomplete="email" placeholder="Loading your account email…" readonly aria-readonly="true" aria-describedby="emailHint">
-        <p class="field-hint" id="emailHint">Your eSIM activation email will be sent to this registered email address after activation is successful. This field cannot be edited here.</p>
+        <p class="field-hint" id="emailHint">Your eSIM activation details will be sent to this email address once activation is successful. This address is taken from your MJ HUB account and cannot be changed on this page.</p>
         <p class="field-err" id="emailErr"></p>
       </div>
-      <div class="instruct"><i class="fa-solid fa-circle-info"></i><span>Your phone must support eSIM and be network unlocked. If it shows two IMEI numbers, use the first one.</span></div>
+      <div class="instruct"><i class="fa-solid fa-circle-info"></i><span>Before ordering, confirm that your phone supports eSIM and is not locked to another network. If your device displays two IMEI numbers, enter the first one.</span></div>
     </div>
 
     <div class="card">
-      <p class="method-label">Ready to review?</p>
-      <p class="field-hint" style="margin:0 0 14px">Review your plan and details in a confirmation popup before continuing to payment.</p>
+      <p class="method-label">Review your order</p>
+      <p class="field-hint" style="margin:0 0 14px">Check your selected network, plan, device IMEI and registered email before confirming payment.</p>
       <button type="button" class="btn" id="payBtn"><i class="fa-solid fa-receipt"></i> Review order</button>
-      <div class="preview-note" id="previewNote"><i class="fa-solid fa-wallet"></i>Pay securely from your MJ HUB wallet. Your balance is checked before any deduction.</div>
+      <div class="preview-note" id="previewNote"><i class="fa-solid fa-wallet"></i>Payment is made securely from your MJ HUB wallet. Your available balance is verified before the order is charged.</div>
     </div>
   </section>
 </div>
@@ -510,21 +510,21 @@ button{font-family:inherit}
 <div class="network-disclosure" id="networkDisclosure" aria-hidden="true">
   <div class="network-disclosure-card" role="dialog" aria-modal="true" aria-labelledby="networkDisclosureTitle" aria-describedby="networkDisclosureCopy">
     <div class="network-disclosure-icon"><i class="fa-solid fa-tower-cell" aria-hidden="true"></i></div>
-    <h3 id="networkDisclosureTitle">Important network clarification</h3>
-    <p id="networkDisclosureCopy">The eSIM service is provided through MJ HUB’s US telecommunications partner and operates on the <strong id="disclosureNetworkName">T-Mobile</strong> network. This is <strong>not a direct <span id="disclosureDirectCarrier">T-Mobile</span> subscription</strong>.</p>
-    <p>Activation is automatic and usually takes <strong>15–30 minutes after purchase</strong>. Your eSIM activation email will be sent to your registered email address <strong>after activation is successful</strong>.</p>
-    <p>The <strong>6-month and 1-year plans are Lifeline plans</strong> and are registered with the network provider for the selected network.</p>
-    <p>Please confirm that you understand who provides the service and which network your eSIM uses before continuing.</p>
+    <h3 id="networkDisclosureTitle">Network and service information</h3>
+    <p id="networkDisclosureCopy">Your eSIM service is supplied through MJ HUB’s US telecommunications partner and operates on the <strong id="disclosureNetworkName">T-Mobile</strong> network. This is <strong>not a direct <span id="disclosureDirectCarrier">T-Mobile</span> subscription</strong>.</p>
+    <p><strong>Activation:</strong> Activation is automatic and typically takes 15–30 minutes after purchase. We will send your eSIM activation email to your registered email address once activation has been completed successfully.</p>
+    <p><strong>Lifeline plans:</strong> The 6-month and 1-year options are Lifeline plans. These plans are registered with the network provider on the network you select.</p>
+    <p>Please review these details carefully. By continuing, you acknowledge that the service is provided through MJ HUB’s telecommunications partner and uses the network selected above.</p>
     <div class="network-disclosure-actions">
-      <button type="button" class="network-disclosure-accept" id="acceptNetworkDisclosure">Yes, I understand. Continue</button>
-      <button type="button" class="network-disclosure-cancel" id="cancelNetworkDisclosure">No, go back</button>
+      <button type="button" class="network-disclosure-accept" id="acceptNetworkDisclosure">I understand. Continue</button>
+      <button type="button" class="network-disclosure-cancel" id="cancelNetworkDisclosure">Go back</button>
     </div>
   </div>
 </div>
 <div class="purchase-modal" id="confirmModal" aria-hidden="true">
   <div class="purchase-sheet" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="ps-header">
-      <span id="confirmTitle">Confirm Order</span>
+      <span id="confirmTitle">Review and confirm</span>
       <button type="button" class="ps-close" id="closeConfirm" aria-label="Close order summary"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="ps-body">
@@ -541,26 +541,26 @@ button{font-family:inherit}
           <div id="confirmPlanDescription" style="font-size:11px;line-height:1.5;color:var(--muted);margin-top:8px;"></div>
         </div>
       </div>
-      <div class="ps-delivery-note"><i class="fa-solid fa-envelope-circle-check"></i><div><strong>Automatic delivery</strong>After successful payment, your eSIM is processed automatically and sent to your registered email within 30 minutes.</div></div>
+      <div class="ps-delivery-note"><i class="fa-solid fa-envelope-circle-check"></i><div><strong>Activation and email delivery</strong>Your eSIM is processed after payment. Once activation is successful, your activation details will be sent to your registered email address.</div></div>
       <div class="ps-block">
         <div class="ps-block-label">Network</div>
         <div class="ps-block-text ps-network"><span id="confirmNetworkName">Select a network</span></div>
       </div>
       <div class="ps-block">
-        <div class="ps-block-label">Phone IMEI</div>
+        <div class="ps-block-label">Device IMEI</div>
         <div class="ps-block-text" id="confirmImei"></div>
       </div>
       <div class="ps-block">
-        <div class="ps-block-label">Registered email</div>
+        <div class="ps-block-label">Activation email</div>
         <div class="ps-block-text" id="confirmEmail"></div>
       </div>
       <div class="ps-total-row">
-        <span class="ps-total-label">Total to pay</span>
+        <span class="ps-total-label">Order total</span>
         <span class="ps-total-price" id="confirmTotal">₦0</span>
       </div>
       <button type="button" id="confirmPayBtn" class="ps-buy"><i class="fa-solid fa-lock"></i> <span id="confirmPayLabel">Confirm and pay</span></button>
-      <button type="button" id="editOrderBtn" class="ps-secondary">Go back and edit</button>
-      <div class="ps-err" id="checkoutDisclaimer">Confirming will deduct the plan price from your MJ HUB wallet and create an eSIM order. Your receipt and an order alert will be emailed after payment succeeds.</div>
+      <button type="button" id="editOrderBtn" class="ps-secondary">Edit order details</button>
+      <div class="ps-err" id="checkoutDisclaimer">Confirming this order will deduct the displayed amount from your MJ HUB wallet and create your eSIM order. A payment receipt and order confirmation will be sent after successful payment.</div>
     </div>
   </div>
 </div>
