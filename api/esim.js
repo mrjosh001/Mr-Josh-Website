@@ -59,7 +59,7 @@ const CARRIER_SUPPLIER_COST = {
   lyca:    { '1m': 17000, '3m': 36000, '6m': 60000, '12m': 80000 }
 };
 
-const PLAN_DAYS = { '1m': 30, '3m': 90, '6m': 180, '12m': 365, 'boot_tmo_1m': 30, 'national_plus_3m': 90, 'national_plus_6m': 180, 'national_plus_9m': 270 };
+const PLAN_DAYS = { '1m': 30, '3m': 90, '6m': 180, '12m': 365, 'boot_tmo_1m': 30, 'national_plus_1m': 30, 'national_plus_3m': 90, 'national_plus_6m': 180, 'national_plus_9m': 270 };
 
 const supabase = ESIM_URL && ESIM_SERVICE_KEY
   ? createClient(ESIM_URL, ESIM_SERVICE_KEY, {
@@ -924,7 +924,7 @@ export default async function handler(req, res) {
         plans: plans.filter((p) => p.active).map((p) => ({
           id: p.id, name: p.name, amount_ngn: p.amount, days: p.days, data_label: p.data_label, plan_description: p.plan_description
         })),
-        inactive_plans: carrierInfo.id === 'lyca_uk' ? plans.filter((p) => !p.active && ['national_plus_3m','national_plus_6m','national_plus_9m'].includes(p.id)).map((p) => ({
+        inactive_plans: carrierInfo.id === 'lyca_uk' ? plans.filter((p) => !p.active && ['national_plus_1m','national_plus_3m','national_plus_6m','national_plus_9m'].includes(p.id)).map((p) => ({
           id: p.id, name: p.name, days: p.days, data_label: p.data_label, plan_description: p.plan_description
         })) : []
       });
