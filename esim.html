@@ -776,7 +776,7 @@ button{font-family:inherit}
       var amount = Number(p.amount_ngn);
       var months = MONTHS[p.id] || Math.max(1, Math.round((p.days || 30) / 30));
       var monthly = amount / months;
-      var saving = (months > 1 && baseMonthly > monthly) ? Math.round((1 - monthly / baseMonthly) * 100) : 0;
+      var saving = selectedCarrier === 'lyca_uk' ? 0 : ((months > 1 && baseMonthly > monthly) ? Math.round((1 - monthly / baseMonthly) * 100) : 0);
       return '<button class="plan" type="button" data-id="' + esc(String(p.id)) + '" data-label="' + esc(String(p.name)) + '" data-data="' + esc(dataForPlan(p)) + '" data-description="' + esc(String(p.plan_description || '')) + '" data-days="' + esc(String(p.days || months * 30)) + '" data-price="' + amount + '" aria-pressed="false">' +
         ((p.id === '3m' || p.id === 'national_plus_3m') ? '<span class="tag">Popular</span>' : '') +
         '<span class="radio"><i class="fa-solid fa-check"></i></span>' +
