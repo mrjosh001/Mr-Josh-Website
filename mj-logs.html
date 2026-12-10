@@ -779,7 +779,7 @@ if (productGrid) productGrid.dataset.skelReady = '1';
 async function fetchFreshLogProduct(selected){
   if (!sbClient) throw new Error('Database connection is not ready');
   let query = sbClient.from('products_public')
-    .select('id, product_key, name, category, price, stock_quantity, is_available, fulfillment_mode, description, display_description')
+    .select('id, product_key, name, display_name, category, price, stock_quantity, is_available, fulfillment_mode, description, display_description')
     .eq('is_available', true);
   if (selected && selected.id) query = query.eq('id', selected.id);
   else if (selected && selected.product_key) query = query.eq('product_key', selected.product_key);
