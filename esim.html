@@ -727,10 +727,10 @@ button{font-family:inherit}
     }
     var prevId = selected ? selected.dataset.id : null;
     var base = list.filter(function(p){ return p.id === '1m'; })[0] || list[0];
-    var baseMonthly = Number(base.amount_ngn) / (MONTHS[base.id] || Math.max(1, Math.round((base.days || 30) / 30)));
+    var baseMonthly = Number(base.amount_ngn) / (selectedCarrier === 'lyca_uk' ? 1 : (MONTHS[base.id] || Math.max(1, Math.round((base.days || 30) / 30))));
     grid.innerHTML = list.map(function(p){
       var amount = Number(p.amount_ngn);
-      var months = MONTHS[p.id] || Math.max(1, Math.round((p.days || 30) / 30));
+      var months = selectedCarrier === 'lyca_uk' ? 1 : (MONTHS[p.id] || Math.max(1, Math.round((p.days || 30) / 30)));
       var monthly = amount / months;
       var saving = (months > 1 && baseMonthly > monthly) ? Math.round((1 - monthly / baseMonthly) * 100) : 0;
       return '<button class="plan" type="button" data-id="' + esc(String(p.id)) + '" data-label="' + esc(String(p.name)) + '" data-data="' + esc(dataForPlan(p)) + '" data-description="' + esc(String(p.plan_description || '')) + '" data-days="' + esc(String(p.days || months * 30)) + '" data-price="' + amount + '" aria-pressed="false">' +
