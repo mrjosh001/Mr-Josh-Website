@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
 <title>eSIM | MJ HUB</title>
-<meta name="description" content="Buy an MJ HUB eSIM plan powered by T-Mobile with unlimited calls and unlimited text.">
+<meta name="description" content="Buy an MJ HUB USA eSIM with access to T-Mobile or AT&T networks through our US telecommunications partner.">
 <meta name="theme-color" content="#06080f">
 <link rel="icon" href="https://atczodlljmlayvldxfmv.supabase.co/storage/v1/object/public/avatars/dark%20background%20log">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -172,6 +172,18 @@ button{font-family:inherit}
 .delivery-strip strong{display:block;font-size:12px;margin-bottom:2px}
 .delivery-strip span{color:var(--muted)}
 
+/* Network disclosure confirmation */
+.network-disclosure{display:none;position:fixed;inset:0;z-index:2100;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.66);backdrop-filter:blur(9px)}
+.network-disclosure.show{display:flex}
+.network-disclosure-card{width:100%;max-width:390px;padding:22px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.38)}
+.network-disclosure-icon{width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:var(--primary-soft);color:var(--primary);font-size:20px;margin-bottom:14px}
+.network-disclosure-card h3{font-size:19px;line-height:1.3;margin:0 0 9px}
+.network-disclosure-card p{font-size:13px;line-height:1.6;color:var(--muted);margin:0 0 10px}
+.network-disclosure-card strong{color:var(--text)}
+.network-disclosure-actions{display:grid;gap:9px;margin-top:18px}
+.network-disclosure-actions button{width:100%;border-radius:12px;padding:13px 14px;font-size:13px;font-weight:850;cursor:pointer}
+.network-disclosure-accept{border:0;background:linear-gradient(135deg,var(--primary),var(--primary2));color:#fff}
+.network-disclosure-cancel{border:1px solid var(--border);background:transparent;color:var(--text)}
 /* Match the standard MJ HUB purchase-confirmation sheet used across the website */
 .purchase-modal{display:none;position:fixed;inset:0;z-index:2000;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55);backdrop-filter:blur(8px);padding:12px}
 .purchase-modal.show{display:flex}
@@ -495,6 +507,19 @@ button{font-family:inherit}
   </section>
 </div>
 
+<div class="network-disclosure" id="networkDisclosure" aria-hidden="true">
+  <div class="network-disclosure-card" role="dialog" aria-modal="true" aria-labelledby="networkDisclosureTitle" aria-describedby="networkDisclosureCopy">
+    <div class="network-disclosure-icon"><i class="fa-solid fa-tower-cell" aria-hidden="true"></i></div>
+    <h3 id="networkDisclosureTitle">Important network clarification</h3>
+    <p id="networkDisclosureCopy">The selected eSIM uses the <strong id="disclosureNetworkName">T-Mobile</strong> network. MJ HUB is partnered with a US telecommunications provider that supplies access to this network. <strong>This is not a direct T-Mobile or AT&amp;T subscription, and MJ HUB is not the network operator.</strong></p>
+    <p>Activation is automatic and usually takes <strong>15–30 minutes after purchase</strong>.</p>
+    <p>Please confirm that you understand who provides the service and which network the eSIM uses before continuing.</p>
+    <div class="network-disclosure-actions">
+      <button type="button" class="network-disclosure-accept" id="acceptNetworkDisclosure">Yes, I understand. Continue</button>
+      <button type="button" class="network-disclosure-cancel" id="cancelNetworkDisclosure">No, go back</button>
+    </div>
+  </div>
+</div>
 <div class="purchase-modal" id="confirmModal" aria-hidden="true">
   <div class="purchase-sheet" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="ps-header">
@@ -706,21 +731,51 @@ button{font-family:inherit}
   }
 
   // IMPORTANT: carrier handlers must NOT be inside renderPlans
+  var pendingCarrierButton = null;
+  function closeNetworkDisclosure(){
+    $('networkDisclosure').classList.remove('show');
+    $('networkDisclosure').setAttribute('aria-hidden','true');
+    pendingCarrierButton = null;
+  }
+  function applyCarrierSelection(btn){
+    selectedCarrier = btn.getAttribute('data-carrier');
+    document.querySelectorAll('#carrierGrid .carrier').forEach(function(b){
+      b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+    });
+    setReviewCarrier(selectedCarrier);
+    selected = null;
+    var hint = $('plansHint');
+    if (hint) hint.textContent = selectedCarrier === 'boot_tmo' ? 'Unlimited talk, text and data · 30GB premium 5G/4G LTE data, then unlimited data at reduced speeds · No contract required.' : 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
+    showPlansBlock(true);
+    var grid = $('plansGrid');
+    if (grid) grid.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">Loading current prices…</div>';
+    loadPlans();
+  }
   document.querySelectorAll('#carrierGrid .carrier').forEach(function(btn){
     btn.addEventListener('click', function(){
-      selectedCarrier = btn.getAttribute('data-carrier');
-      document.querySelectorAll('#carrierGrid .carrier').forEach(function(b){
-        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
-      });
-      setReviewCarrier(selectedCarrier);
-      selected = null;
-      var hint = $('plansHint');
-      if (hint) hint.textContent = selectedCarrier === 'boot_tmo' ? 'Unlimited talk, text and data · 30GB premium 5G/4G LTE data, then unlimited data at reduced speeds · No contract required.' : 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
-      showPlansBlock(true);
-      var grid = $('plansGrid');
-      if (grid) grid.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">Loading current prices…</div>';
-      loadPlans();
+      var carrierId = btn.getAttribute('data-carrier');
+      if (carrierId === 'tmobile' || carrierId === 'att') {
+        pendingCarrierButton = btn;
+        $('disclosureNetworkName').textContent = CARRIER_LABELS[carrierId];
+        $('networkDisclosure').classList.add('show');
+        $('networkDisclosure').setAttribute('aria-hidden','false');
+        $('acceptNetworkDisclosure').focus();
+        return;
+      }
+      applyCarrierSelection(btn);
     });
+  });
+  $('acceptNetworkDisclosure').addEventListener('click', function(){
+    var btn = pendingCarrierButton;
+    closeNetworkDisclosure();
+    if (btn) applyCarrierSelection(btn);
+  });
+  $('cancelNetworkDisclosure').addEventListener('click', closeNetworkDisclosure);
+  $('networkDisclosure').addEventListener('click', function(e){
+    if (e.target === this) closeNetworkDisclosure();
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && $('networkDisclosure').classList.contains('show')) closeNetworkDisclosure();
   });
 
   async function loadPlans(){
