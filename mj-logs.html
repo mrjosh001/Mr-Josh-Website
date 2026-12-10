@@ -433,7 +433,7 @@ function displayProductName(p){
   const raw=cleanText(p && (p.display_name || p.name) || 'Product');
   if(p && p.display_name) return raw;
   if(isResidentialProxyProduct(p)) {
-    return raw.replace(/\\bBulkMail\\b/ig,'').replace(/^Residential Proxy\\s*[·|:-]\\s*/i,'').split(/\\s*[·|]\\s*/)[0].replace(/\\s+/g,' ').trim() || 'Residential Proxy';
+    return raw.replace(/\bBulkMail\b/ig,'').replace(/^Residential Proxy\s*[·|:-]\s*/i,'').split(/\s*[·|]\s*/)[0].replace(/\s+/g,' ').trim() || 'Residential Proxy';
   }
   return hideCloneWord(raw) || 'Product';
 }
