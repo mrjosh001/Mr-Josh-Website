@@ -44,7 +44,7 @@ button{font:inherit;cursor:pointer}.btn{border:0;border-radius:11px;padding:12px
   </section>
   <div id="status" class="status">Checking administrator access…</div>
   <section class="network" id="pricingPanel" hidden>
-    <div class="network-head"><strong>Lyca Mobile UK</strong><span>6 long-term plan options · 3, 6 and 9 months</span></div>
+    <div class="network-head"><strong>Lyca Mobile UK</strong><span>3 long-term plan options · 3, 6 and 9 months</span></div>
     <div class="rows" id="planRows"><div class="loading">Loading plan settings…</div></div>
     <div class="actions">
       <button class="btn secondary" id="reloadBtn" type="button">Discard changes</button>
@@ -102,7 +102,7 @@ button{font:inherit;cursor:pointer}.btn{border:0;border-radius:11px;padding:12px
     var data=await request({action:'admin_plans'});
     carrier=(data.carriers||[]).find(function(c){return c.id==='lyca_uk';});
     if(!carrier)throw new Error('The UK network catalogue was not found.');
-    var allowedIds=['national_plus_3m','national_plus_6m','national_plus_9m','uk_unlimited_3m','uk_unlimited_6m','uk_unlimited_9m'];
+    var allowedIds=['national_plus_3m','national_plus_6m','national_plus_9m'];
     carrier.plans=carrier.plans.filter(function(p){return allowedIds.indexOf(p.id)>=0;});
     carrier.plans.sort(function(a,b){return Number(a.days)-Number(b.days)||String(a.name).localeCompare(String(b.name));});
     render();panel.hidden=false;say('Settings loaded. Update the prices, then save.','ok');
