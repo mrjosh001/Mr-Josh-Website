@@ -923,7 +923,10 @@ export default async function handler(req, res) {
         success: true, carrier: carrierInfo.id, carrier_active: carrierActive,
         plans: plans.filter((p) => p.active).map((p) => ({
           id: p.id, name: p.name, amount_ngn: p.amount, days: p.days, data_label: p.data_label, plan_description: p.plan_description
-        }))
+        })),
+        inactive_plans: carrierInfo.id === 'lyca_uk' ? plans.filter((p) => !p.active).map((p) => ({
+          id: p.id, name: p.name, days: p.days, data_label: p.data_label, plan_description: p.plan_description
+        })) : []
       });
     }
 
