@@ -892,7 +892,7 @@ export default async function handler(req, res) {
       if(!data?.success||!data?.order_id)return res.status(500).json({success:false,message:'The wallet did not confirm the refill. Contact support before retrying.'});
       const [{data:profile},{data:source,error:sourceError}]=await Promise.all([
         supabase.from('profiles').select('balance,balance_usd').eq('id',user.id).maybeSingle(),
-        supabase.from('esim_orders').select('order_ref,plan_name,carrier,carrier_label,imei,phone_number,data_label,plan_description,plan_days').eq('id',orderId).eq('user_id',user.id).maybeSingle()
+        supabase.from('esim_orders').select('order_ref,plan_id,plan_name,carrier,carrier_label,imei,phone_number,data_label,plan_description,plan_days').eq('id',orderId).eq('user_id',user.id).maybeSingle()
       ]);
       if (sourceError || !source) {
         console.error('[esim renewal] source order details unavailable after debit:', sourceError?.message || 'Order not found');
