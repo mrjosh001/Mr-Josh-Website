@@ -346,6 +346,10 @@ button{font-family:inherit}
 
 .plans-block.is-hidden,[hidden]{display:none !important}
 #carrierGrid .carrier{position:relative;z-index:6;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.country-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
+.country-option{min-height:42px;padding:9px 10px;border:1px solid var(--border);border-radius:12px;background:var(--input-bg);color:var(--muted);font:700 12px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer}
+.country-option[aria-pressed="true"]{border-color:var(--primary);background:var(--primary-soft);color:var(--text);box-shadow:0 0 0 1px var(--primary)}
+.carrier[hidden]{display:none!important}
 </style>
 <link rel="stylesheet" href="/css/mj-motion.css">
 <script src="/js/mj-page-loader.js"></script>
@@ -409,7 +413,7 @@ button{font-family:inherit}
 
 <header class="header">
   <a class="back" href="dashboard.html#home" id="headerBackBtn" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></a>
-  <h1>USA eSIM</h1>
+  <h1>eSIM Plans</h1>
   <a href="esim-orders.html" class="my-esim-btn" title="View your eSIMs" aria-label="My eSIM"><i class="fa-solid fa-sim-card" aria-hidden="true"></i><span>My eSIM</span></a>
   <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Toggle theme">🌙</button>
 </header>
@@ -426,8 +430,8 @@ button{font-family:inherit}
     <div class="fund-hero">
       <div class="fund-hero-icon"><i class="fa-solid fa-sim-card"></i></div>
       <div>
-        <h2>Stay connected across the United States</h2>
-        <p>Select your preferred network and plan duration. Enjoy a US eSIM service with unlimited calling and texting, subject to the selected plan’s terms.</p>
+        <h2 id="esimHeroTitle">Stay connected across the United States</h2>
+        <p id="esimHeroCopy">Select your preferred US network and plan duration. Enjoy a US eSIM service with calling and texting, subject to the selected plan’s terms.</p>
       </div>
     </div>
     <div class="feature-card" aria-label="eSIM features">
@@ -441,26 +445,35 @@ button{font-family:inherit}
       </div>
     </div>
     <div class="card">
-      <p class="method-label">Select your network</p>
+      <div class="country-switch" role="group" aria-label="Choose eSIM country">
+        <button type="button" class="country-option" data-country="us" aria-pressed="true">🇺🇸 United States</button>
+        <button type="button" class="country-option" data-country="uk" aria-pressed="false">🇬🇧 United Kingdom</button>
+      </div>
+      <p class="method-label" id="networkPrompt">Select your US network</p>
       <div class="carriers" id="carrierGrid" role="group" aria-label="eSIM carrier network">
-        <button class="carrier" type="button" data-carrier="tmobile" aria-pressed="false">
+        <button class="carrier" type="button" data-carrier="tmobile" data-country="us" aria-pressed="false">
           <img src="https://logo.clearbit.com/t-mobile.com" alt="T-Mobile" width="40" height="40" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
           <span class="cfallback" style="display:none;background:#e20074">T</span>
           <span class="cname">T-Mobile</span>
         </button>
-        <button class="carrier" type="button" data-carrier="att" aria-pressed="false">
+        <button class="carrier" type="button" data-carrier="att" data-country="us" aria-pressed="false">
           <img src="https://logo.clearbit.com/att.com" alt="AT&amp;T" width="40" height="40" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
           <span class="cfallback" style="display:none;background:#00a8e0">AT&amp;T</span>
           <span class="cname">AT&amp;T</span>
         </button>
-        <button class="carrier" type="button" data-carrier="lyca" aria-pressed="false">
+        <button class="carrier" type="button" data-carrier="lyca" data-country="us" aria-pressed="false">
           <img src="https://upload.wikimedia.org/wikipedia/commons/2/24/Lycamobile.svg" alt="Lyca Mobile" width="40" height="40" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
           <span class="cfallback" style="display:none;background:#f15a22">Lyca</span>
           <span class="cname">Lyca Mobile</span>
         </button>
-        <button class="carrier" type="button" data-carrier="boot_tmo" aria-pressed="false">
+        <button class="carrier" type="button" data-carrier="boot_tmo" data-country="us" aria-pressed="false">
           <span class="cfallback boot-mark" style="background:#f15a24;color:#fff;font-weight:900;letter-spacing:-.06em">Boot</span>
           <span class="cname">Boot by T-Mobile</span>
+        </button>
+        <button class="carrier" type="button" data-carrier="lyca_uk" data-country="uk" aria-pressed="false">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/2/24/Lycamobile.svg" alt="Lyca Mobile UK" width="40" height="40" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
+          <span class="cfallback" style="display:none;background:#f15a22">UK</span>
+          <span class="cname">Lyca Mobile UK</span>
         </button>
       </div>
       <p class="field-hint" style="margin:-6px 0 14px">Choose the network you want your eSIM to operate on. Available plans and pricing will appear after selection.</p>
@@ -473,7 +486,7 @@ button{font-family:inherit}
       <button type="button" class="btn" id="nextBtn" disabled>Next <i class="fa-solid fa-arrow-right"></i></button>
       </div><!-- /plansBlock -->
     </div>
-    <div class="provider-foot"><i class="fa-solid fa-shield-halved"></i> Available networks: T-Mobile · AT&amp;T · Lyca Mobile · Boot by T-Mobile</div>
+    <div class="provider-foot" id="providerFoot"><i class="fa-solid fa-shield-halved"></i> United States networks: T-Mobile · AT&amp;T · Lyca Mobile · Boot by T-Mobile</div>
   </section>
 
   <!-- PAGE 2: details + pay -->
@@ -583,7 +596,9 @@ button{font-family:inherit}
   var plans = Array.prototype.slice.call(document.querySelectorAll('.plan'));
   var selected = null;
   var selectedCarrier = null;
-  var CARRIER_LABELS = { tmobile: 'T-Mobile', att: 'AT&T', lyca: 'Lyca Mobile', boot_tmo: 'Boot by T-Mobile' };
+  var selectedCountry = 'us';
+  var carrierAvailability = {};
+  var CARRIER_LABELS = { tmobile: 'T-Mobile', att: 'AT&T', lyca: 'Lyca Mobile', boot_tmo: 'Boot by T-Mobile', lyca_uk: 'Lyca Mobile UK' };
   var step = 1;
   var PAYMENT_CONNECTED = true;
   var accountEmailReady = false;
@@ -748,6 +763,36 @@ button{font-family:inherit}
     $('networkDisclosure').setAttribute('aria-hidden','true');
     pendingCarrierButton = null;
   }
+  function filterCarrierVisibility(){
+    document.querySelectorAll('#carrierGrid .carrier').forEach(function(btn){
+      var id = btn.getAttribute('data-carrier');
+      var visible = btn.getAttribute('data-country') === selectedCountry && carrierAvailability[id] === true;
+      btn.hidden = !visible;
+      btn.setAttribute('aria-hidden', visible ? 'false' : 'true');
+    });
+  }
+  function resetCarrierSelection(){
+    selectedCarrier = null; selected = null;
+    document.querySelectorAll('#carrierGrid .carrier').forEach(function(btn){ btn.setAttribute('aria-pressed','false'); });
+    showPlansBlock(false);
+    if ($('nextBtn')) $('nextBtn').disabled = true;
+  }
+  document.querySelectorAll('.country-option').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      selectedCountry = btn.getAttribute('data-country') === 'uk' ? 'uk' : 'us';
+      document.querySelectorAll('.country-option').forEach(function(b){ b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+      $('esimHeroTitle').textContent = selectedCountry === 'uk' ? 'Stay connected across the United Kingdom' : 'Stay connected across the United States';
+      $('esimHeroCopy').textContent = selectedCountry === 'uk'
+        ? 'Choose a UK network and plan. Available data, roaming, calls and texts are shown with each plan.'
+        : 'Select your preferred US network and plan duration. Enjoy a US eSIM service with calling and texting, subject to the selected plan’s terms.';
+      $('networkPrompt').textContent = selectedCountry === 'uk' ? 'Select your UK network' : 'Select your US network';
+      $('providerFoot').innerHTML = selectedCountry === 'uk'
+        ? '<i class="fa-solid fa-shield-halved"></i> United Kingdom network: Lyca Mobile UK'
+        : '<i class="fa-solid fa-shield-halved"></i> United States networks: T-Mobile · AT&amp;T · Lyca Mobile · Boot by T-Mobile';
+      resetCarrierSelection();
+      filterCarrierVisibility();
+    });
+  });
   function applyCarrierSelection(btn){
     selectedCarrier = btn.getAttribute('data-carrier');
     document.querySelectorAll('#carrierGrid .carrier').forEach(function(b){
@@ -829,11 +874,8 @@ button{font-family:inherit}
       if (!response.ok || !result.success || !Array.isArray(result.carriers)) return;
       var active = {};
       result.carriers.forEach(function(carrier){ active[carrier.id] = carrier.active === true; });
-      document.querySelectorAll('#carrierGrid .carrier').forEach(function(button){
-        var id = button.getAttribute('data-carrier');
-        button.hidden = active[id] !== true;
-        button.setAttribute('aria-hidden', active[id] === true ? 'false' : 'true');
-      });
+      carrierAvailability = active;
+      filterCarrierVisibility();
       if (selectedCarrier && active[selectedCarrier] !== true) {
         selectedCarrier = null;
         selected = null;
