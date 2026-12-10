@@ -56,7 +56,7 @@ button{font:inherit;cursor:pointer}.btn{border:0;border-radius:11px;padding:12px
 <script>
 (function(){
   var URL='https://atczodlljmlayvldxfmv.supabase.co';
-  var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhdGN6b2RsbGptbGF5dmxkZ2ZtdiIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzg1MDc1MjM4LCJleHAiOjIxMDA2NTEyMzh9.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
+  var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
   var sb=window.supabase&&window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});
   var $=function(id){return document.getElementById(id)};
   var status=$('status'),panel=$('pricingPanel'),rows=$('planRows'),save=$('saveBtn');
@@ -89,6 +89,8 @@ button{font:inherit;cursor:pointer}.btn{border:0;border-radius:11px;padding:12px
     var data=await request({action:'admin_plans'});
     carrier=(data.carriers||[]).find(function(c){return c.id==='lyca_uk';});
     if(!carrier)throw new Error('The UK network catalogue was not found.');
+    var allowedIds=['national_plus_3m','national_plus_6m','national_plus_9m','uk_unlimited_3m','uk_unlimited_6m','uk_unlimited_9m'];
+    carrier.plans=carrier.plans.filter(function(p){return allowedIds.indexOf(p.id)>=0;});
     carrier.plans.sort(function(a,b){return Number(a.days)-Number(b.days)||String(a.name).localeCompare(String(b.name));});
     render();panel.hidden=false;say('Settings loaded. Update the prices, then save.','ok');
   }
