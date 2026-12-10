@@ -971,6 +971,9 @@ export default async function handler(req, res) {
           if (!planId || !Number.isFinite(amount) || amount < 1000 || amount > 5000000) {
             return res.status(400).json({ success: false, message: 'Enter a valid selling price for ' + known.label + ' / ' + String(item && item.name || planId) + '.' });
           }
+          if (carrierId === 'lyca_uk' && amount <= 1000 && item.is_active !== false) {
+            return res.status(400).json({ success: false, message: 'Set the UK plan selling price above the setup placeholder before enabling ' + String(item && item.name || planId) + '.' });
+          }
           if (cost !== null && (!Number.isFinite(cost) || cost < 0 || cost > 5000000)) {
             return res.status(400).json({ success: false, message: 'Enter a valid supplier cost for ' + known.label + ' / ' + String(item && item.name || planId) + '.' });
           }
