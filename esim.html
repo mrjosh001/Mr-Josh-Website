@@ -346,6 +346,21 @@ button{font-family:inherit}
 
 .plans-block.is-hidden,[hidden]{display:none !important}
 #carrierGrid .carrier{position:relative;z-index:6;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.country-entry{min-height:calc(100vh - 88px);display:grid;place-items:center;padding:32px 18px}
+.country-entry-inner{width:min(100%,520px);text-align:center;margin:auto}
+.country-entry-icon{width:58px;height:58px;border-radius:18px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;font-size:24px;margin:0 auto 18px}
+.country-entry-kicker{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--muted);margin:0 0 10px}
+.country-entry h2{font-size:clamp(25px,5vw,34px);line-height:1.15;letter-spacing:-.04em;margin:0 0 10px;color:var(--text)}
+.country-entry-copy{font-size:14px;line-height:1.65;color:var(--muted);max-width:410px;margin:0 auto 26px}
+.country-entry-options{display:grid;gap:12px;text-align:left}
+.country-entry-option{width:100%;display:flex;align-items:center;gap:15px;padding:17px 18px;border:1px solid var(--border);border-radius:16px;background:var(--card);color:var(--text);text-align:left;cursor:pointer;transition:border-color .18s,transform .18s,box-shadow .18s}
+.country-entry-option:hover{border-color:var(--primary);transform:translateY(-1px);box-shadow:0 8px 24px rgba(15,23,42,.07)}
+.country-entry-flag{font-size:30px;line-height:1}
+.country-entry-text{display:grid;gap:4px;flex:1;min-width:0}
+.country-entry-text strong{font-size:15px;font-weight:750}
+.country-entry-text small{font-size:12px;line-height:1.4;color:var(--muted)}
+.country-entry-option>i{font-size:14px;color:var(--muted)}
+.country-entry[hidden]{display:none!important}
 .country-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
 .country-option{min-height:42px;padding:9px 10px;border:1px solid var(--border);border-radius:12px;background:var(--input-bg);color:var(--muted);font:700 12px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer}
 .country-option[aria-pressed="true"]{border-color:var(--primary);background:var(--primary-soft);color:var(--text);box-shadow:0 0 0 1px var(--primary)}
@@ -418,7 +433,27 @@ button{font-family:inherit}
   <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()" aria-label="Toggle theme">🌙</button>
 </header>
 
-<div class="wrap">
+<section class="country-entry" id="countryEntry" aria-labelledby="countryEntryTitle">
+  <div class="country-entry-inner">
+    <div class="country-entry-icon"><i class="fa-solid fa-sim-card"></i></div>
+    <p class="country-entry-kicker">MJ HUB eSIM</p>
+    <h2 id="countryEntryTitle">Choose your destination</h2>
+    <p class="country-entry-copy">Select the country where you want to use your eSIM. We’ll show the networks and plans available for that destination.</p>
+    <div class="country-entry-options">
+      <button type="button" class="country-entry-option" data-enter-country="us">
+        <span class="country-entry-flag" aria-hidden="true">🇺🇸</span>
+        <span class="country-entry-text"><strong>United States</strong><small>View available US eSIM networks and plans</small></span>
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="country-entry-option" data-enter-country="uk">
+        <span class="country-entry-flag" aria-hidden="true">🇬🇧</span>
+        <span class="country-entry-text"><strong>United Kingdom</strong><small>View Lyca Mobile UK eSIM plans</small></span>
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+      </button>
+    </div>
+  </div>
+</section>
+<div class="wrap" id="esimMainWrap" hidden>
   <div class="progress" aria-label="Progress">
     <div class="pstep active" id="pstep1"><span class="dot">1</span> Select a plan</div>
     <div class="pstep" id="pstep2"><span class="dot">2</span> Account details</div>
@@ -777,6 +812,17 @@ button{font-family:inherit}
     showPlansBlock(false);
     if ($('nextBtn')) $('nextBtn').disabled = true;
   }
+  document.querySelectorAll('[data-enter-country]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var country = btn.getAttribute('data-enter-country') === 'uk' ? 'uk' : 'us';
+      var option = document.querySelector('.country-option[data-country="' + country + '"]');
+      if (!option) return;
+      $('countryEntry').hidden = true;
+      $('esimMainWrap').hidden = false;
+      option.click();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  });
   document.querySelectorAll('.country-option').forEach(function(btn){
     btn.addEventListener('click', function(){
       selectedCountry = btn.getAttribute('data-country') === 'uk' ? 'uk' : 'us';
