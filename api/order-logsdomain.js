@@ -785,8 +785,8 @@ async function handleBulkmailProductOrder(req, res, body) {
     }
 
     await supabase.from('transactions').insert({
-      user_id: userId, customer_id: customerId, type: 'log', category: product.name,
-      title: product.name, subtitle: 'Qty: ' + quantity + ' · BulkMail',
+      user_id: userId, customer_id: customerId, type: 'log', category: customerProductName,
+      title: customerProductName, subtitle: 'Qty: ' + quantity + ' · BulkMail',
       amount: '₦' + total.toLocaleString('en-NG'), amount_ngn: total, status: completed ? 'completed' : 'pending',
       product_details: completed ? credentials : null, external_reference: orderRef
     });
