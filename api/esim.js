@@ -1032,7 +1032,7 @@ export default async function handler(req, res) {
       const pageSize = Math.min(100, Math.max(10, parseInt(body.page_size, 10) || 50));
       const from = (page - 1) * pageSize;
       const to = from + pageSize - 1;
-      const q = String(body.q || '').replace(/[%_,()]/g, ' ').trim();
+      const q = String(body.q || '').trim().replace(/^#+/, '').replace(/[%_,()]/g, ' ').trim();
 
       // Search customer profile names as well as fields stored on the order.
       let matchingUserIds = [];
