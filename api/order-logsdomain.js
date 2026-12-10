@@ -588,7 +588,7 @@ async function handleBulkmailProductOrder(req, res, body) {
     }
 
     const { data: localProduct, error: productError } = await supabase.from('products')
-      .select('id, product_key, name, price, stock_quantity, source, is_available, admin_hidden, description, display_description')
+      .select('id, product_key, name, display_name, price, stock_quantity, source, is_available, admin_hidden, description, display_description')
       .eq('product_key', productKey).maybeSingle();
     if (productError || !localProduct || String(localProduct.source || '').toLowerCase() !== 'bulkmail') {
       return res.status(404).json({ success: false, message: 'This product is no longer available. Refresh the page and try again.' });
@@ -664,6 +664,7 @@ async function handleBulkmailProductOrder(req, res, body) {
     }
 
     product = localProduct;
+    const customerProductName = String(product.display_name || product.name || 'Product').trim();
     const { data: profile, error: profileError } = await supabase.from('profiles')
       .select('balance, balance_usd, customer_id, email, full_name').eq('id', userId).single();
     if (profileError || !profile) return res.status(400).json({ success: false, message: 'User profile not found' });
@@ -689,7 +690,7 @@ async function handleBulkmailProductOrder(req, res, body) {
 
     const placeholder = {
       order_id: orderRef, user_id: userId, product_id: product.id, product_code: productKey,
-      product_name: product.name, product_type: 'log', description: product.display_description || product.description || null,
+      product_name: customerProductName, product_type: 'log', description: product.display_description || product.description || null,
       quantity, amount: total, wallet_debit_id: debitId, status: 'processing',
       login_credentials: 'BulkMail order is being processed. Do not purchase again.',
       login_credentials_raw: null, supplier_ref: null, guide_url: 'https://t.me/mj_hub_tg'
@@ -714,8 +715,8 @@ async function handleBulkmailProductOrder(req, res, body) {
         login_credentials_raw: supplierResponse.rawBody != null ? supplierResponse.rawBody : null
       }).eq('order_id', orderRef).eq('user_id', userId);
       await supabase.from('transactions').insert({
-        user_id: userId, customer_id: customerId, type: 'log', category: product.name,
-        title: product.name, subtitle: 'BulkMail response requires reconciliation · ' + orderRef,
+        user_id: userId, customer_id: customerId, type: 'log', category: customerProductName,
+        title: customerProductName, subtitle: 'BulkMail response requires reconciliation · ' + orderRef,
         amount: '₦' + total.toLocaleString('en-NG'), amount_ngn: total, status: 'pending',
         external_reference: orderRef, notes: 'BulkMail request outcome uncertain; manual reconciliation required.'
       });
@@ -799,7 +800,7 @@ async function handleBulkmailProductOrder(req, res, body) {
         try { await redeemCoupon(supabase, { couponId: couponQuote.coupon.id, userId, orderRef, amountSaved: couponDiscount || 0 }); } catch (_) {}
       }
       try { await sendPushToUser(supabase, userId, {
-        title: 'BulkMail order completed', body: product.name + ' is ready. Open My Orders to view details.',
+        title: 'BulkMail order completed', body: customerProductName + ' is ready. Open My Orders to view details.',
         url: '/my-orders.html', type: 'purchase'
       }); } catch (_) {}
       let completionEmail = String(profile.email || '').trim();
@@ -815,8 +816,8 @@ async function handleBulkmailProductOrder(req, res, body) {
             from: process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ HUB <onboarding@resend.dev>',
             to: completionEmail,
             subject: 'Your MJ HUB order has been completed',
-            html: '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Your order is ready</h2><p>Hello ' + escapeHtml(profile.full_name || 'there') + ',</p><p>Your order for <strong>' + escapeHtml(product.name) + '</strong> has been completed successfully.</p><p>Log in to MJ HUB and open <strong>My Orders</strong> to view your credentials.</p><p><a href="https://app.mjhub.store/my-orders.html">View My Orders</a></p><p style="color:#667085;font-size:13px">For security, credentials are not included in this email.</p><p>MJ HUB Support</p></div>',
-            text: 'Your MJ HUB order for ' + product.name + ' has been completed. Log in and open My Orders to view your credentials: https://app.mjhub.store/my-orders.html'
+            html: '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6"><h2>Your order is ready</h2><p>Hello ' + escapeHtml(profile.full_name || 'there') + ',</p><p>Your order for <strong>' + escapeHtml(customerProductName) + '</strong> has been completed successfully.</p><p>Log in to MJ HUB and open <strong>My Orders</strong> to view your credentials.</p><p><a href="https://app.mjhub.store/my-orders.html">View My Orders</a></p><p style="color:#667085;font-size:13px">For security, credentials are not included in this email.</p><p>MJ HUB Support</p></div>',
+            text: 'Your MJ HUB order for ' + customerProductName + ' has been completed. Log in and open My Orders to view your credentials: https://app.mjhub.store/my-orders.html'
           }, { context: 'bulkmail-order-completion' });
           await supabase.from('orders').update({ bulkmail_completion_email_sent_at: new Date().toISOString() })
             .eq('order_id', orderRef).eq('user_id', userId);
@@ -832,7 +833,7 @@ async function handleBulkmailProductOrder(req, res, body) {
 
     try { await sendPushToAdmins(supabase, {
       title: 'BulkMail order needs delivery review',
-      body: product.name + ' supplier accepted the purchase but delivery is pending. Ref: ' + orderRef,
+      body: customerProductName + ' supplier accepted the purchase but delivery is pending. Ref: ' + orderRef,
       url: '/admin.html', type: 'admin_review'
     }); } catch (_) {}
     return res.status(202).json({ success: true, pending: true, delivery_pending_review: true,
