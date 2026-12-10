@@ -8,6 +8,9 @@
 <meta name="theme-color" content="#06080f">
 <link rel="icon" href="https://atczodlljmlayvldxfmv.supabase.co/storage/v1/object/public/avatars/dark%20background%20log">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700;750&display=swap" rel="stylesheet">
 <script>
 (function(){try{var t=localStorage.getItem('mjhub-theme');document.documentElement.setAttribute('data-theme',(t==='light'||t==='dark')?t:'dark');}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
 </script>
@@ -357,6 +360,54 @@ button{font-family:inherit}
 .carrier[data-carrier="boot_tmo"] .cname{color:var(--text)}
 </style>
     <script src="/js/mj-pwa-pin.js" defer></script>
+
+<style id="mj-esim-mature-typography">
+/* Mature typography and disclosure hierarchy */
+:root{font-synthesis:none;text-rendering:optimizeLegibility}
+body,button,input{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{font-size:14px;letter-spacing:-.012em}
+.header h1{font-size:16px!important;font-weight:650!important;letter-spacing:-.025em}
+.wrap{max-width:520px!important;padding:16px 16px 40px!important}
+.fund-hero{padding:18px 18px!important;border-radius:17px!important;box-shadow:none!important}
+.fund-hero h2{font-size:19px!important;font-weight:650!important;letter-spacing:-.035em!important;line-height:1.22!important}
+.fund-hero p{font-size:13px!important;font-weight:400!important;line-height:1.55!important}
+.feature-title,.method-label{font-size:14px!important;font-weight:650!important;letter-spacing:-.015em!important}
+.feature-copy,.sub{font-size:13px!important;line-height:1.6!important}
+.feature-chips span{font-size:12px!important;font-weight:550!important}
+.card,.feature-card{padding:16px!important;border-radius:16px!important;margin-bottom:12px!important}
+.carrier{min-height:88px!important;border-radius:13px!important}
+.carrier .cname{font-size:11.5px!important;font-weight:600!important}
+.plan{min-height:104px!important;padding:12px!important;border-radius:14px!important}
+.plan .duration{font-size:13px!important;font-weight:600!important}
+.plan .price{font-size:19px!important;font-weight:650!important;letter-spacing:-.035em!important}
+.plan .period,.plan .monthly{font-size:11px!important;line-height:1.4!important}
+.plan .saving{font-size:10px!important}
+.field-hint,.instruct{font-size:12px!important;line-height:1.55!important}
+.form-group label{font-size:11px!important;font-weight:650!important;letter-spacing:.035em!important}
+.form-group input{font-size:14px!important;font-weight:500!important}
+.btn{font-size:13px!important;font-weight:650!important;letter-spacing:0!important}
+.network-disclosure-card{max-width:410px;padding:24px!important;border-radius:18px!important}
+.network-disclosure-card h3{font-size:21px!important;font-weight:650!important;letter-spacing:-.035em!important;margin-bottom:14px!important}
+.network-disclosure-card p{font-size:13px!important;line-height:1.65!important;margin:0 0 9px!important}
+.network-disclosure-card strong{font-weight:650!important}
+.disclosure-section{padding:13px 14px;margin:13px 0;border:1px solid var(--border);border-radius:13px;background:var(--input-bg)}
+.disclosure-label{display:block;margin-bottom:7px;color:var(--text);font-size:11px;font-weight:700;letter-spacing:.055em;text-transform:uppercase}
+.disclosure-section p:last-child{margin-bottom:0!important}
+.disclosure-section a,.ps-delivery-note a{color:var(--primary);font-weight:650;text-decoration:underline;text-underline-offset:2px}
+.disclosure-confirmation{padding-top:4px}
+.network-disclosure-actions{margin-top:18px!important}
+.network-disclosure-actions button{font-size:13px!important;font-weight:650!important}
+.ps-name{font-size:15px!important;font-weight:650!important}
+.ps-block-text{font-size:13px!important;font-weight:550!important}
+.ps-delivery-note{font-size:12px!important;line-height:1.6!important}
+.ps-delivery-note strong{font-weight:650!important}
+@media(max-width:360px){
+  .wrap{padding:12px 12px 32px!important}
+  .fund-hero h2{font-size:17px!important}
+  .network-disclosure-card{padding:19px!important}
+}
+</style>
+
 </head>
 <body>
 <!-- T-Mobile network badge, reused in the hero, footer and order summary -->
@@ -510,11 +561,18 @@ button{font-family:inherit}
 <div class="network-disclosure" id="networkDisclosure" aria-hidden="true">
   <div class="network-disclosure-card" role="dialog" aria-modal="true" aria-labelledby="networkDisclosureTitle" aria-describedby="networkDisclosureCopy">
     <div class="network-disclosure-icon"><i class="fa-solid fa-tower-cell" aria-hidden="true"></i></div>
-    <h3 id="networkDisclosureTitle">Network and service information</h3>
-    <p id="networkDisclosureCopy">Your eSIM service is supplied through MJ HUB’s US telecommunications partner and operates on the <strong id="disclosureNetworkName">T-Mobile</strong> network. This is <strong>not a direct <span id="disclosureDirectCarrier">T-Mobile</span> subscription</strong>.</p>
-    <p><strong>Activation:</strong> Activation is automatic and typically takes 15–30 minutes after purchase. We will send your eSIM activation email to your registered email address once activation has been completed successfully.</p>
-    <p><strong>Lifeline plans:</strong> The 6-month and 1-year options are Lifeline plans. These plans are registered with the network provider on the network you select.</p>
-    <p>Please review these details carefully. By continuing, you acknowledge that the service is provided through MJ HUB’s telecommunications partner and uses the network selected above.</p>
+    <h3 id="networkDisclosureTitle">Before you continue</h3>
+    <p id="networkDisclosureCopy">Your eSIM service is provided through MJ HUB’s US telecommunications partner and operates on the <strong id="disclosureNetworkName">T-Mobile</strong> network.</p>
+    <div class="disclosure-section">
+      <span class="disclosure-label">Activation and delivery</span>
+      <p>Activation is automatic and typically takes <strong>15–30 minutes</strong> after purchase. Your eSIM activation details will be sent to your registered email address once activation is successful.</p>
+      <p>If your eSIM has not been delivered within the stated timeframe, please <a href="support.html">contact MJ HUB Customer Support</a> for assistance.</p>
+    </div>
+    <div class="disclosure-section">
+      <span class="disclosure-label">Lifeline plans</span>
+      <p>The <strong>6-month and 1-year plans</strong> are Lifeline plans. They are registered with the network provider for the network you select.</p>
+    </div>
+    <p class="disclosure-confirmation">Please review this information before continuing. Your selected network will be used for this eSIM order.</p>
     <div class="network-disclosure-actions">
       <button type="button" class="network-disclosure-accept" id="acceptNetworkDisclosure">I understand. Continue</button>
       <button type="button" class="network-disclosure-cancel" id="cancelNetworkDisclosure">Go back</button>
@@ -541,7 +599,7 @@ button{font-family:inherit}
           <div id="confirmPlanDescription" style="font-size:11px;line-height:1.5;color:var(--muted);margin-top:8px;"></div>
         </div>
       </div>
-      <div class="ps-delivery-note"><i class="fa-solid fa-envelope-circle-check"></i><div><strong>Activation and email delivery</strong>Your eSIM is processed after payment. Once activation is successful, your activation details will be sent to your registered email address.</div></div>
+      <div class="ps-delivery-note"><i class="fa-solid fa-envelope-circle-check"></i><div><strong>Activation and delivery</strong>Activation typically takes 15–30 minutes after purchase. Your eSIM details will be emailed to your registered address after successful activation. If delivery takes longer than the stated timeframe, <a href="support.html">contact Customer Support</a>.</div></div>
       <div class="ps-block">
         <div class="ps-block-label">Network</div>
         <div class="ps-block-text ps-network"><span id="confirmNetworkName">Select a network</span></div>
