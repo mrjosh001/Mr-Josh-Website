@@ -844,7 +844,7 @@ button{font-family:inherit}
         $('esimMainWrap').hidden = false;
         var visible = document.querySelectorAll('#carrierGrid .carrier:not([hidden])').length;
         if (!visible) {
-          $('plansGrid').innerHTML = '<div class="network-empty">There are currently no eSIM networks or plans available for this country. Please check back shortly.</div>';
+          $('carrierGrid').insertAdjacentHTML('beforeend', '<div class="network-empty" id="countryNetworkEmpty">There are currently no eSIM networks or plans available for this country. Please check back shortly.</div>');
         }
         window.scrollTo({ top: 0, behavior: 'instant' });
       } catch (err) {
