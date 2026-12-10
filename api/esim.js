@@ -490,6 +490,20 @@ function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei
   const imeiBlock = im
     ? `<p style="margin:0 0 18px;padding:14px 16px;background:#1c1917;border:1px solid #92400e;border-radius:8px;font-size:14px;color:#fde68a;line-height:1.55"><strong>Important:</strong> This eSIM will only activate on IMEI <strong>${im}</strong>. Do not remove or delete the eSIM after install.</p>`
     : '';
+  const isUkNetwork = /\bUK\b|Lyca Mobile UK/i.test(String(carrier || ''));
+  const installSteps = isUkNetwork
+    ? `<li style="margin-bottom:10px">Connect your phone to a stable Wi-Fi network.</li>
+          <li style="margin-bottom:10px">Open <strong style="color:#fff">Settings → Mobile Service / Cellular → Add eSIM</strong>.</li>
+          <li style="margin-bottom:10px">Choose <strong style="color:#fff">Use QR Code</strong> and scan the QR code above.</li>
+          <li style="margin-bottom:10px">Follow the on-screen prompts to install and label your UK line.</li>
+          <li style="margin-bottom:10px">When ready to use the line, select it for mobile data and enable data roaming only if your plan instructions require it.</li>
+          <li style="margin-bottom:0">Keep the eSIM installed. Contact support if activation does not complete.</li>`
+    : `<li style="margin-bottom:10px">Connect <strong style="color:#fff">Super VPN</strong> and set location to <strong style="color:#fff">USA Dallas</strong>.</li>
+          <li style="margin-bottom:10px">Go to <strong style="color:#fff">Settings → Cellular → Add eSIM</strong>.</li>
+          <li style="margin-bottom:10px">Tap <strong style="color:#fff">Use QR code</strong> and scan the code above (or use the activation notification if your phone shows one).</li>
+          <li style="margin-bottom:10px">After activation, turn on <strong style="color:#fff">WiFi Calling</strong>.</li>
+          <li style="margin-bottom:10px">Add a <strong style="color:#fff">USA address</strong> when asked, then continue.</li>
+          <li style="margin-bottom:0">You are ready. Your eSIM is fully functional.</li>`;
 
   return `<!doctype html>
 <html>
@@ -529,12 +543,7 @@ function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei
       <div style="margin:0 0 16px;padding:16px 18px;background:#1e293b;border-radius:10px">
         <p style="margin:0 0 12px;font-family:Arial,sans-serif;font-weight:700;color:#93c5fd">How to install</p>
         <ol style="margin:0;padding-left:18px;color:#cbd5e1;font-size:15px">
-          <li style="margin-bottom:10px">Connect <strong style="color:#fff">Super VPN</strong> and set location to <strong style="color:#fff">USA Dallas</strong></li>
-          <li style="margin-bottom:10px">Go to <strong style="color:#fff">Settings → Cellular → Add eSIM</strong></li>
-          <li style="margin-bottom:10px">Tap <strong style="color:#fff">Use QR code</strong> and scan the code above (or use the activation notification if your phone shows one)</li>
-          <li style="margin-bottom:10px">After activation, turn on <strong style="color:#fff">WiFi Calling</strong></li>
-          <li style="margin-bottom:10px">Add a <strong style="color:#fff">USA address</strong> when asked, then continue</li>
-          <li style="margin-bottom:0">You are ready. Your eSIM is fully functional</li>
+          ${installSteps}
         </ol>
       </div>
 
