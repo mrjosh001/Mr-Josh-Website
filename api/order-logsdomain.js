@@ -93,7 +93,7 @@ async function handleLdSync(req, res) {
 
       const { data: existing, error: existingError } = await supabase
         .from('products')
-        .select('product_key, admin_hidden, description, display_description')
+        .select('product_key, admin_hidden, description, display_description, price_manual')
         .eq('product_key', productKey)
         .maybeSingle();
 
@@ -384,7 +384,7 @@ async function handleBulkmailSync(req, res) {
           patch.is_available = stockQty > 0 && existing.admin_hidden !== true;
         } else if (mailProduct) {
           patch.category = 'MAILS';
-          patch.price = mailProduct.price;
+          if (existing.price_manual !== true) patch.price = mailProduct.price;
           patch.is_available = stockQty > 0 && existing.admin_hidden !== true;
         } else if (existing.admin_hidden) {
           // Preserve admin visibility decisions for every non-TikTok BulkMail product.
