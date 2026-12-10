@@ -749,11 +749,23 @@ button{font-family:inherit}
     return months >= 12 ? '10GB' : months >= 6 ? '6GB' : months >= 3 ? '2.5GB' : '1GB';
   }
 
-  function renderPlans(list){
+  function renderPlans(list, inactiveList){
     var grid = $('plansGrid');
     if (!grid) return;
     showPlansBlock(true);
     if (!Array.isArray(list) || !list.length) {
+      if (selectedCarrier === 'lyca_uk' && Array.isArray(inactiveList) && inactiveList.length) {
+        grid.innerHTML = inactiveList.map(function(p){
+          return '<div class="plan plan-preview" aria-disabled="true" style="opacity:.82;cursor:default;position:relative;">' +
+            '<span class="duration">' + esc(String(p.name)) + '</span>' +
+            '<span class="price" style="font-size:13px;color:var(--muted);">Pricing being configured</span>' +
+            '<span class="period">' + esc(String(p.days || 30)) + ' days · ' + esc(dataForPlan(p)) + '</span>' +
+            (p.plan_description ? '<span class="monthly" style="white-space:normal;line-height:1.5;">' + esc(String(p.plan_description)) + '</span>' : '') +
+            '<span class="tag" style="position:static;display:inline-flex;align-self:flex-start;margin-top:8px;">Coming soon</span>' +
+          '</div>';
+        }).join('');
+        return;
+      }
       grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">No plans are currently available for this network.</div>';
       return;
     }
@@ -910,10 +922,10 @@ button{font-family:inherit}
       var j = await res.json().catch(function(){ return {}; });
       if (!res.ok || !j || !j.success) throw new Error(j.message || 'Could not load current eSIM prices.');
       if (j.carrier_active === false || !Array.isArray(j.plans) || !j.plans.length) {
-        renderPlans([]);
+        renderPlans([], Array.isArray(j.inactive_plans) ? j.inactive_plans : []);
         return;
       }
-      renderPlans(j.plans);
+      renderPlans(j.plans, Array.isArray(j.inactive_plans) ? j.inactive_plans : []);
     } catch (e) {
       if (grid) grid.innerHTML = '<div style="grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);">' + esc(e.message || 'Could not load eSIM plans. Please refresh and try again.') + '</div>';
     }
