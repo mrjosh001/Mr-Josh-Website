@@ -924,7 +924,7 @@ export default async function handler(req, res) {
         plans: plans.filter((p) => p.active).map((p) => ({
           id: p.id, name: p.name, amount_ngn: p.amount, days: p.days, data_label: p.data_label, plan_description: p.plan_description
         })),
-        inactive_plans: carrierInfo.id === 'lyca_uk' ? plans.filter((p) => !p.active).map((p) => ({
+        inactive_plans: carrierInfo.id === 'lyca_uk' ? plans.filter((p) => !p.active && ['national_plus_3m','national_plus_6m','national_plus_9m'].includes(p.id)).map((p) => ({
           id: p.id, name: p.name, days: p.days, data_label: p.data_label, plan_description: p.plan_description
         })) : []
       });
