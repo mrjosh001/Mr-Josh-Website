@@ -876,6 +876,13 @@ export default async function handler(req, res) {
       if (!/^[0-9a-f-]{36}$/i.test(orderId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) || !/^\+?[0-9]{7,20}$/.test(phone.replace(/[\s().-]/g,''))) {
         return res.status(400).json({success:false,message:'Enter a valid dedicated number and retry.'});
       }
+      const {data:source,error:sourceError}=await supabase.from('esim_orders')
+        .select('order_ref,plan_id,plan_name,carrier,carrier_label,imei,phone_number,data_label,plan_description,plan_days')
+        .eq('id',orderId).eq('user_id',user.id).maybeSingle();
+      if (sourceError || !source) {
+        console.error('[esim renewal] source order lookup failed:', sourceError?.message || 'Order not found');
+        return res.status(404).json({success:false,message:'Original eSIM order could not be verified. No refill payment was taken.'});
+      }
       const {data:rpcData,error:rpcError}=await supabase.rpc('create_esim_renewal_wallet_order',{
         p_user_id:user.id,p_order_id:orderId,p_phone_number:phone,p_request_id:requestId,p_usd_rate:WALLET_USD_RATE
       });
@@ -890,13 +897,7 @@ export default async function handler(req, res) {
       }
       const data=Array.isArray(rpcData)?rpcData[0]:rpcData;
       if(!data?.success||!data?.order_id)return res.status(500).json({success:false,message:'The wallet did not confirm the refill. Contact support before retrying.'});
-      const [{data:profile},{data:source,error:sourceError}]=await Promise.all([
-        supabase.from('profiles').select('balance,balance_usd').eq('id',user.id).maybeSingle(),
-        supabase.from('esim_orders').select('order_ref,plan_id,plan_name,carrier,carrier_label,imei,phone_number,data_label,plan_description,plan_days').eq('id',orderId).eq('user_id',user.id).maybeSingle()
-      ]);
-      if (sourceError || !source) {
-        console.error('[esim renewal] source order details unavailable after debit:', sourceError?.message || 'Order not found');
-      }
+      const {data:profile}=await supabase.from('profiles').select('balance,balance_usd').eq('id',user.id).maybeSingle();
       const carrierLabels = { tmobile: 'T-Mobile', att: 'AT&T', lyca: 'Lyca Mobile', boot_tmo: 'Boot by T-Mobile', lyca_uk: 'Lyca Mobile UK' };
       const carrierId = String(source?.carrier || '').toLowerCase();
       const carrierLabel = String(source?.carrier_label || '').trim() || carrierLabels[carrierId] || String(source?.plan_name || '').split(/[·|]/)[0].trim() || 'Not recorded';
