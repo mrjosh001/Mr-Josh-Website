@@ -466,6 +466,8 @@ async function vendorProductUpsert(body, staff) {
   if (fields.description != null) payload.description = fields.description;
   if (fields.display_description != null) payload.display_description = fields.display_description;
   if (fields.price != null) payload.price = Number(fields.price) || 0;
+  // An explicit admin price on a BulkMail product must survive future supplier catalogue syncs.
+  if (fields.price != null && existing && String(existing.source || '').toLowerCase() === 'bulkmail') payload.price_manual = true;
   if (fields.stock_quantity != null) payload.stock_quantity = Number(fields.stock_quantity) || 0;
   if (fields.fulfillment_mode != null) {
     const mode = String(fields.fulfillment_mode).trim().toLowerCase();
