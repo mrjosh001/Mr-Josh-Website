@@ -845,7 +845,7 @@ export default async function handler(req, res) {
     if (String(body.action || '') === 'my_orders') {
       const { data, error } = await supabase
         .from('esim_orders')
-        .select('id,order_ref,plan_id,plan_name,carrier,amount_ngn,imei,wallet_ngn_debited,wallet_usd_debited,status,created_at,activated_at,customer_email,phone_number,renewed_from_order_id')
+        .select('id,order_ref,plan_id,plan_name,carrier,carrier_label,amount_ngn,imei,wallet_ngn_debited,wallet_usd_debited,status,created_at,activated_at,customer_email,phone_number,renewed_from_order_id,data_label,plan_description,plan_days')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -890,16 +890,25 @@ export default async function handler(req, res) {
       }
       const data=Array.isArray(rpcData)?rpcData[0]:rpcData;
       if(!data?.success||!data?.order_id)return res.status(500).json({success:false,message:'The wallet did not confirm the refill. Contact support before retrying.'});
-      const [{data:profile},{data:source}]=await Promise.all([
+      const [{data:profile},{data:source,error:sourceError}]=await Promise.all([
         supabase.from('profiles').select('balance,balance_usd').eq('id',user.id).maybeSingle(),
-        supabase.from('esim_orders').select('order_ref,plan_name,carrier,imei,phone_number').eq('id',orderId).eq('user_id',user.id).maybeSingle()
+        supabase.from('esim_orders').select('order_ref,plan_name,carrier,carrier_label,imei,phone_number,data_label,plan_description,plan_days').eq('id',orderId).eq('user_id',user.id).maybeSingle()
       ]);
-      const carrierLabels = { tmobile: 'T-Mobile', att: 'AT&T', lyca: 'Lyca Mobile' };
+      if (sourceError || !source) {
+        console.error('[esim renewal] source order details unavailable after debit:', sourceError?.message || 'Order not found');
+      }
+      const carrierLabels = { tmobile: 'T-Mobile', att: 'AT&T', lyca: 'Lyca Mobile', boot_tmo: 'Boot by T-Mobile', lyca_uk: 'Lyca Mobile UK' };
       const carrierId = String(source?.carrier || '').toLowerCase();
-      const carrierLabel = carrierLabels[carrierId] || String(source?.plan_name || '').split(/[·|]/)[0].trim() || 'Not recorded';
-      if (data?.order_id && carrierId) {
-        const { error: carrierSaveError } = await supabase.from('esim_orders').update({ carrier: carrierId }).eq('id', data.order_id).eq('user_id', user.id);
-        if (carrierSaveError) console.warn('[esim renewal] carrier persistence:', carrierSaveError.message);
+      const carrierLabel = String(source?.carrier_label || '').trim() || carrierLabels[carrierId] || String(source?.plan_name || '').split(/[·|]/)[0].trim() || 'Not recorded';
+      if (data?.order_id && source) {
+        const { error: metadataSaveError } = await supabase.from('esim_orders').update({
+          carrier: carrierId || null,
+          carrier_label: carrierLabel,
+          data_label: source.data_label || null,
+          plan_description: source.plan_description || null,
+          plan_days: Number(source.plan_days || PLAN_DAYS[String(source.plan_id || '')] || 0) || null
+        }).eq('id', data.order_id).eq('user_id', user.id);
+        if (metadataSaveError) console.error('[esim renewal] plan metadata persistence failed:', metadataSaveError.message);
       }
       await notifyUserPush(user.id,'eSIM refill confirmed',(source?.plan_name||'Your eSIM plan')+' refill is ready for processing.','/esim-orders.html','esim');
       return res.status(200).json({success:true,order_id:data.order_id,order_ref:data.order_ref,amount_ngn:Number(data.amount_ngn),
