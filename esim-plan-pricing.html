@@ -57,7 +57,20 @@ button{font:inherit;cursor:pointer}.btn{border:0;border-radius:11px;padding:12px
 (function(){
   var URL='https://atczodlljmlayvldxfmv.supabase.co';
   var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
-  var sb=window.supabase&&window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});
+  var authStorage=(function(){
+    try{
+      var ua=String(navigator.userAgent||'');
+      var mobile=/Android|iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&Number(navigator.maxTouchPoints||0)>1);
+      if(!mobile)return window.sessionStorage;
+      var storageKey='sb-atczodlljmlayvldxfmv-auth-token';
+      if(!localStorage.getItem(storageKey)){
+        var legacy=sessionStorage.getItem(storageKey);
+        if(legacy){try{var parsed=JSON.parse(legacy);if(parsed&&parsed.access_token&&parsed.refresh_token)localStorage.setItem(storageKey,legacy);}catch(e){}}
+      }
+      return window.localStorage;
+    }catch(e){return window.localStorage;}
+  })();
+  var sb=window.supabase&&window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:authStorage}});
   var $=function(id){return document.getElementById(id)};
   var status=$('status'),panel=$('pricingPanel'),rows=$('planRows'),save=$('saveBtn');
   var carrier=null;
