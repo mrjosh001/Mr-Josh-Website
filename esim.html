@@ -816,7 +816,6 @@ body{font-size:14px;letter-spacing:-.012em}
       if (carrierId === 'tmobile' || carrierId === 'att') {
         pendingCarrierButton = btn;
         $('disclosureNetworkName').textContent = CARRIER_LABELS[carrierId];
-        $('disclosureDirectCarrier').textContent = CARRIER_LABELS[carrierId];
         $('networkDisclosure').classList.add('show');
         $('networkDisclosure').setAttribute('aria-hidden','false');
         $('acceptNetworkDisclosure').focus();
