@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
 <title>eSIM | MJ HUB</title>
-<meta name="description" content="Buy an MJ HUB USA eSIM with access to T-Mobile or AT&T networks through our US telecommunications partner.">
+<meta name="description" content="Choose an eSIM for the United States or United Kingdom with clear plan allowances and NGN pricing.">
 <meta name="theme-color" content="#06080f">
 <link rel="icon" href="https://atczodlljmlayvldxfmv.supabase.co/storage/v1/object/public/avatars/dark%20background%20log">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -435,13 +435,13 @@ button{font-family:inherit}
       </div>
     </div>
     <div class="feature-card" aria-label="eSIM features">
-      <p class="feature-title"><i class="fa-solid fa-signal"></i> Designed for everyday connectivity</p>
-      <p class="feature-copy">Keep in touch with unlimited calls and texts, plus support for iMessage and Wi-Fi Calling on compatible devices.</p>
-      <div class="feature-chips">
-        <span class="hl"><i class="fa-solid fa-phone"></i> Unlimited calls</span>
-        <span class="hl"><i class="fa-solid fa-comment-sms"></i> Unlimited text</span>
-        <span><i class="fa-brands fa-apple"></i> iMessage</span>
-        <span><i class="fa-solid fa-wifi"></i> WiFi Calling</span>
+      <p class="feature-title" id="featureTitle"><i class="fa-solid fa-signal"></i> Designed for everyday connectivity</p>
+      <p class="feature-copy" id="featureCopy">Keep in touch with calls and texts, subject to the selected network and plan allowances.</p>
+      <div class="feature-chips" id="featureChips">
+        <span class="hl"><i class="fa-solid fa-phone"></i> Calling</span>
+        <span class="hl"><i class="fa-solid fa-comment-sms"></i> Text messaging</span>
+        <span><i class="fa-solid fa-signal"></i> Mobile data</span>
+        <span><i class="fa-solid fa-sim-card"></i> eSIM</span>
       </div>
     </div>
     <div class="card">
@@ -786,6 +786,13 @@ button{font-family:inherit}
         ? 'Choose a UK network and plan. Available data, roaming, calls and texts are shown with each plan.'
         : 'Select your preferred US network and plan duration. Enjoy a US eSIM service with calling and texting, subject to the selected plan’s terms.';
       $('networkPrompt').textContent = selectedCountry === 'uk' ? 'Select your UK network' : 'Select your US network';
+      $('featureTitle').innerHTML = selectedCountry === 'uk' ? '<i class="fa-solid fa-signal"></i> UK plan allowances' : '<i class="fa-solid fa-signal"></i> Designed for everyday connectivity';
+      $('featureCopy').textContent = selectedCountry === 'uk'
+        ? 'Lyca Mobile UK plans include data, UK calls and texts, international minutes and roaming allowances that vary by plan.'
+        : 'Keep in touch with calls and texts, subject to the selected network and plan allowances.';
+      $('featureChips').innerHTML = selectedCountry === 'uk'
+        ? '<span class="hl"><i class="fa-solid fa-globe"></i> EU roaming</span><span class="hl"><i class="fa-solid fa-phone"></i> UK calls</span><span><i class="fa-solid fa-comment-sms"></i> Text messaging</span><span><i class="fa-solid fa-earth-europe"></i> International minutes</span>'
+        : '<span class="hl"><i class="fa-solid fa-phone"></i> Calling</span><span class="hl"><i class="fa-solid fa-comment-sms"></i> Text messaging</span><span><i class="fa-solid fa-signal"></i> Mobile data</span><span><i class="fa-solid fa-sim-card"></i> eSIM</span>';
       $('providerFoot').innerHTML = selectedCountry === 'uk'
         ? '<i class="fa-solid fa-shield-halved"></i> United Kingdom network: Lyca Mobile UK'
         : '<i class="fa-solid fa-shield-halved"></i> United States networks: T-Mobile · AT&amp;T · Lyca Mobile · Boot by T-Mobile';
