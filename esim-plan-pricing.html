@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eSIM Plan Pricing | MJ HUB Admin</title>
+<meta name="theme-color" content="#080d18">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#101827;--panel2:#0c1422;--line:rgba(148,163,184,.16);--text:#eef3fb;--muted:#93a2b8;--blue:#5b8af5;--green:#34d399;--amber:#fbbf24;--red:#fb7185}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:inherit;text-decoration:none}.shell{max-width:1040px;margin:0 auto;padding:24px 18px 60px}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:24px}.back{width:40px;height:40px;border:1px solid var(--line);border-radius:12px;display:grid;place-items:center;background:var(--panel)}
+.brand{display:flex;align-items:center;gap:11px}.mark{width:38px;height:38px;border-radius:12px;background:linear-gradient(140deg,#3567e8,#72a1ff);display:grid;place-items:center;font-weight:900;color:#fff}.brand strong{display:block;font-size:15px}.brand small{color:var(--muted);font-size:11px}
+h1{font-size:26px;letter-spacing:-.04em;margin:0 0 7px}.intro{color:var(--muted);font-size:13px;line-height:1.6;max-width:680px;margin:0}
+.hero{padding:22px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(135deg,rgba(59,110,245,.13),var(--panel));margin-bottom:18px}
+.notice{padding:13px 15px;border-radius:13px;border:1px solid rgba(251,191,36,.24);background:rgba(251,191,36,.07);font-size:12px;line-height:1.55;color:#f5d99a;margin:16px 0 0}
+.status{margin:14px 0;font-size:12px;color:var(--muted);min-height:18px}.status.error{color:var(--red)}.status.ok{color:var(--green)}
+.network{border:1px solid var(--line);border-radius:18px;background:var(--panel);overflow:hidden}
+.network-head{padding:17px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}.network-head strong{font-size:15px}.network-head span{font-size:11px;color:var(--muted)}
+.rows{padding:8px 16px}.plan{display:grid;grid-template-columns:minmax(190px,1.3fr) minmax(135px,.8fr) minmax(135px,.8fr) 110px;gap:12px;align-items:center;padding:15px 2px;border-bottom:1px solid var(--line)}.plan:last-child{border-bottom:0}
+.plan-name{font-size:13px;font-weight:800}.plan-meta{font-size:11px;color:var(--muted);line-height:1.45;margin-top:4px}
+.field label{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:800;margin-bottom:6px}
+.field input{width:100%;height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);padding:0 11px;font-size:14px;font-weight:750;outline:none}.field input:focus{border-color:var(--blue)}
+.currency{position:relative}.currency:before{content:"₦";position:absolute;left:11px;top:12px;color:var(--muted);font-size:13px}.currency input{padding-left:26px}
+.toggle{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:750;color:var(--muted);white-space:nowrap}.toggle input{width:17px;height:17px;accent-color:var(--blue)}
+.actions{display:flex;justify-content:flex-end;gap:10px;padding:15px 17px;border-top:1px solid var(--line);background:rgba(0,0,0,.08)}
+button{font:inherit;cursor:pointer}.btn{border:0;border-radius:11px;padding:12px 17px;font-size:12px;font-weight:850}.btn.primary{background:linear-gradient(135deg,#477cf0,#6897ff);color:white}.btn.secondary{background:transparent;color:var(--text);border:1px solid var(--line)}.btn:disabled{opacity:.55;cursor:wait}
+.loading{padding:24px;text-align:center;color:var(--muted);font-size:13px}.foot{margin-top:14px;font-size:11px;color:var(--muted);line-height:1.6}
+@media(max-width:720px){.shell{padding:16px 12px 40px}.hero{padding:18px}h1{font-size:23px}.plan{grid-template-columns:1fr 1fr;gap:10px;padding:14px 2px}.plan-title{grid-column:1/-1}.toggle{grid-column:1/-1}.network-head{align-items:flex-start;flex-direction:column}.actions{padding:13px}.btn{flex:1}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <a class="back" href="dashboard.html" aria-label="Back to dashboard"><i class="fa-solid fa-arrow-left"></i></a>
+    <div class="brand"><div class="mark">MJ</div><div><strong>MJ HUB</strong><small>Administration · eSIM catalogue</small></div></div>
+  </div>
+  <section class="hero">
+    <h1>UK eSIM plan pricing</h1>
+    <p class="intro">Set the customer-facing NGN price and internal supplier cost for each Lyca Mobile UK long-term plan. Prices are controlled here and are not hardcoded into the customer page.</p>
+    <div class="notice"><strong>Important:</strong> Plans remain hidden from checkout until a selling price above ₦1,000 is saved and the plan is enabled. Only enable a plan when its delivery and fulfilment process is ready. Supplier cost is private and is used for internal margin tracking only.</div>
+  </section>
+  <div id="status" class="status">Checking administrator access…</div>
+  <section class="network" id="pricingPanel" hidden>
+    <div class="network-head"><strong>Lyca Mobile UK</strong><span>6 long-term plan options · 3, 6 and 9 months</span></div>
+    <div class="rows" id="planRows"><div class="loading">Loading plan settings…</div></div>
+    <div class="actions">
+      <button class="btn secondary" id="reloadBtn" type="button">Discard changes</button>
+      <button class="btn primary" id="saveBtn" type="button"><i class="fa-solid fa-floppy-disk"></i> Save pricing</button>
+    </div>
+  </section>
+  <p class="foot">Customer prices are shown in NGN. The official UK bundle allowances and GBP prices are reference information only; MJ HUB's retail prices are set independently by an administrator.</p>
+</div>
+<script>
+(function(){
+  var URL='https://atczodlljmlayvldxfmv.supabase.co';
+  var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhdGN6b2RsbGptbGF5dmxkZ2ZtdiIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzg1MDc1MjM4LCJleHAiOjIxMDA2NTEyMzh9.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
+  var sb=window.supabase&&window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}});
+  var $=function(id){return document.getElementById(id)};
+  var status=$('status'),panel=$('pricingPanel'),rows=$('planRows'),save=$('saveBtn');
+  var carrier=null;
+  function say(message,kind){status.textContent=message;status.className='status'+(kind?' '+kind:'');}
+  function money(n){return '₦'+Number(n||0).toLocaleString('en-NG');}
+  function escapeHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  async function request(payload){
+    var auth=await sb.auth.getSession(),session=auth&&auth.data&&auth.data.session;
+    if(!session||!session.access_token)throw new Error('Your session has expired. Sign in to the admin dashboard again.');
+    var response=await fetch('/api/esim',{method:'POST',headers:{'Authorization':'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    var data=await response.json().catch(function(){return {};});
+    if(!response.ok||!data.success)throw new Error(data.message||'Could not load eSIM plan settings.');
+    return data;
+  }
+  function render(){
+    rows.innerHTML=carrier.plans.map(function(p){
+      var amount=Number(p.amount_ngn)>1000?Number(p.amount_ngn):'';
+      var cost=p.supplier_cost_ngn===''?'':Number(p.supplier_cost_ngn);
+      return '<div class="plan" data-plan="'+escapeHtml(p.id)+'">'+
+        '<div class="plan-title"><div class="plan-name">'+escapeHtml(p.name)+'</div><div class="plan-meta">'+escapeHtml(p.days)+' days · '+escapeHtml(p.data_label||'')+'<br>'+escapeHtml(p.plan_description||'')+'</div></div>'+
+        '<div class="field"><label>Retail price (NGN)</label><div class="currency"><input class="retail" type="number" min="1000" max="5000000" step="1" inputmode="numeric" placeholder="Set price" value="'+(amount===''?'':escapeHtml(amount))+'"></div></div>'+
+        '<div class="field"><label>Supplier cost (NGN)</label><div class="currency"><input class="cost" type="number" min="0" max="5000000" step="1" inputmode="numeric" placeholder="Optional" value="'+(cost===''?'':escapeHtml(cost))+'"></div></div>'+
+        '<label class="toggle"><input class="active" type="checkbox" '+(p.is_active?'checked':'')+'> Available for customers</label>'+
+      '</div>';
+    }).join('');
+  }
+  async function load(){
+    say('Loading current plan settings…');
+    var data=await request({action:'admin_plans'});
+    carrier=(data.carriers||[]).find(function(c){return c.id==='lyca_uk';});
+    if(!carrier)throw new Error('The UK network catalogue was not found.');
+    carrier.plans.sort(function(a,b){return Number(a.days)-Number(b.days)||String(a.name).localeCompare(String(b.name));});
+    render();panel.hidden=false;say('Settings loaded. Update the prices, then save.','ok');
+  }
+  async function saveChanges(){
+    save.disabled=true;save.textContent='Saving…';
+    try{
+      var updated=Array.prototype.map.call(rows.querySelectorAll('.plan'),function(el,index){
+        var original=carrier.plans.find(function(p){return p.id===el.getAttribute('data-plan');});
+        var retail=el.querySelector('.retail').value.trim();
+        var cost=el.querySelector('.cost').value.trim();
+        var active=el.querySelector('.active').checked;
+        if(active&&(!retail||Number(retail)<=1000))throw new Error('Enter a selling price above ₦1,000 before enabling '+original.name+'.');
+        return Object.assign({},original,{
+          amount_ngn:retail?Number(retail):1000,
+          supplier_cost_ngn:cost?Number(cost):'',
+          is_active:active
+        });
+      });
+      await request({action:'admin_save_plans',carriers:[Object.assign({},carrier,{active:true,plans:updated})]});
+      await load();say('UK eSIM prices and availability saved successfully.','ok');
+    }catch(error){say(error.message||'Could not save changes.','error');}
+    finally{save.disabled=false;save.innerHTML='<i class="fa-solid fa-floppy-disk"></i> Save pricing';}
+  }
+  $('saveBtn').addEventListener('click',saveChanges);
+  $('reloadBtn').addEventListener('click',function(){load().catch(function(e){say(e.message,'error');});});
+  if(!sb){say('Could not initialise secure sign-in. Refresh the page.','error');return;}
+  load().catch(function(error){
+    if(/Admin privileges|required|403/i.test(error.message))say('Administrator access required. Sign in with an MJ HUB admin account.','error');
+    else say(error.message||'Could not load plan settings.','error');
+  });
+})();
+</script>
+</body>
+</html>
