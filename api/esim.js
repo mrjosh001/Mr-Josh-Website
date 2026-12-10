@@ -23,7 +23,8 @@ const ALLOWED_CARRIERS = {
   tmobile: { id: 'tmobile', label: 'T-Mobile' },
   att: { id: 'att', label: 'AT&T' },
   lyca: { id: 'lyca', label: 'Lyca Mobile' },
-  boot_tmo: { id: 'boot_tmo', label: 'Boot by T-Mobile' }
+  boot_tmo: { id: 'boot_tmo', label: 'Boot by T-Mobile' },
+  lyca_uk: { id: 'lyca_uk', label: 'Lyca Mobile UK' }
 };
 
 function normalizeCarrier(value) {
@@ -32,6 +33,7 @@ function normalizeCarrier(value) {
   if (key === 'att' || key === 'atandt') return ALLOWED_CARRIERS.att;
   if (key === 'lyca' || key === 'lycamobile') return ALLOWED_CARRIERS.lyca;
   if (key === 'boottmo' || key === 'boot') return ALLOWED_CARRIERS.boot_tmo;
+  if (key === 'lycauk' || key === 'lycamobileuk') return ALLOWED_CARRIERS.lyca_uk;
   return null;
 }
 
@@ -143,7 +145,8 @@ function carrierLabelForOrder(order) {
     tmobile: 'T-Mobile', tmo: 'T-Mobile',
     att: 'AT&T', atandt: 'AT&T',
     lyca: 'Lyca Mobile', lycamobile: 'Lyca Mobile',
-    boottmo: 'Boot by T-Mobile', boot: 'Boot by T-Mobile'
+    boottmo: 'Boot by T-Mobile', boot: 'Boot by T-Mobile',
+    lycauk: 'Lyca Mobile UK'
   };
   if (known[key]) return known[key];
   const fromPlan = String(order?.plan_name || '').split(/[·|]/)[0].trim();
@@ -919,7 +922,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         success: true, carrier: carrierInfo.id, carrier_active: carrierActive,
         plans: plans.filter((p) => p.active).map((p) => ({
-          id: p.id, name: p.name, amount_ngn: p.amount, days: p.days, data_label: p.data_label
+          id: p.id, name: p.name, amount_ngn: p.amount, days: p.days, data_label: p.data_label, plan_description: p.plan_description
         }))
       });
     }
@@ -1277,7 +1280,7 @@ export default async function handler(req, res) {
 
     const planId = String(body.plan_id || '');
     const carrierInfo = normalizeCarrier(body.carrier);
-    if (!carrierInfo) return res.status(400).json({ success: false, message: 'Choose a carrier network (T-Mobile, AT&T, or Lyca Mobile).' });
+    if (!carrierInfo) return res.status(400).json({ success: false, message: 'Choose a valid eSIM network.' });
     const plans = await getPlans(carrierInfo.id);
     const plan = plans.find((p) => p.id === planId && p.active);
     const imei = String(body.imei || '').replace(/\D/g, '');
