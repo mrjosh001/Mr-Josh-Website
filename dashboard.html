@@ -3243,13 +3243,11 @@ html[data-theme="light"] .logo-word, :root[data-theme="light"] .logo-word{color:
             <li><a href="#" class="sidebar-link active" data-target="home"><i class="fa-solid fa-house"></i> <span>Dashboard</span></a></li>
             <li><a href="mj-logs.html"><i class="fa-solid fa-box-archive"></i> <span>MJ Logs</span></a></li>
             <li class="esim-nav-group">
-                <a href="#" class="sidebar-link" onclick="toggleEsimMenu(event)" aria-expanded="false" aria-controls="esimSubmenu" style="display:flex;align-items:center;justify-content:space-between;">
-                    <span style="display:flex;align-items:center;gap:12px;"><i class="fa-solid fa-sim-card"></i> <span>eSIM</span></span>
-                    <i class="fa-solid fa-chevron-down" id="esimMenuChevron" style="font-size:11px;transition:transform .2s;"></i>
+                <a href="esim.html" class="sidebar-link" style="display:flex;align-items:center;gap:12px;">
+                    <i class="fa-solid fa-sim-card"></i> <span>eSIM</span>
                 </a>
-                <ul id="esimSubmenu" style="list-style:none;max-height:0;overflow:hidden;transition:max-height .25s ease;padding:0;">
-                    <li><a href="esim.html" style="padding-left:34px;display:flex;align-items:center;gap:10px;"><i class="fa-solid fa-sim-card"></i> <span>eSIM Plans</span></a></li>
-                    <li><a href="esim-orders.html" style="padding-left:34px;display:flex;align-items:center;gap:10px;"><i class="fa-solid fa-receipt"></i> <span>eSIM Orders</span></a></li>
+                <ul id="esimSubmenu" style="list-style:none;padding:0 0 0 34px;margin:0;">
+                    <li><a href="esim-orders.html" style="padding:9px 0;display:flex;align-items:center;gap:10px;"><i class="fa-solid fa-receipt"></i> <span>eSIM Orders</span></a></li>
                 </ul>
             </li>
             <li class="mail-nav-group">
