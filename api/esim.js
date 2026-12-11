@@ -59,7 +59,7 @@ const CARRIER_SUPPLIER_COST = {
   lyca:    { '1m': 17000, '3m': 36000, '6m': 60000, '12m': 80000 }
 };
 
-const PLAN_DAYS = { '1m': 30, '3m': 90, '6m': 180, '12m': 365, 'boot_tmo_1m': 30, 'national_plus_1m': 30, 'national_plus_3m': 90, 'national_plus_6m': 180, 'national_plus_9m': 270 };
+const PLAN_DAYS = { '1m': 30, '3m': 90, '6m': 180, '12m': 365, 'real_tmobile_1m': 30, 'boot_tmo_1m': 30, 'national_plus_1m': 30, 'national_plus_3m': 90, 'national_plus_6m': 180, 'national_plus_9m': 270 };
 
 const supabase = ESIM_URL && ESIM_SERVICE_KEY
   ? createClient(ESIM_URL, ESIM_SERVICE_KEY, {
