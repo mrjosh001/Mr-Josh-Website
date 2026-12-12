@@ -1205,18 +1205,53 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
             const type = urlParams.get('type') || hashParams.get('type');
 
             if (type === 'recovery') {
-                // getSession() waits for Supabase URL detection / PKCE exchange to
-                // finish. Do not use a fixed delay or accept an unrelated login session.
+                // Supabase PKCE recovery links return a one-time ?code= value.
+                // Auto URL detection normally exchanges it; retry explicitly only
+                // when no session exists, then wait for the recovery event itself.
                 try {
-                    const { data, error } = await supabaseClient.auth.getSession();
-                    if (!error && data && data.session && mjRecoverySessionReady) {
+                    let recoveryState = await supabaseClient.auth.getSession();
+                    let recoverySession = recoveryState && recoveryState.data && recoveryState.data.session;
+
+                    const recoveryCode = urlParams.get('code');
+                    if (!recoverySession && recoveryCode) {
+                        const exchange = await supabaseClient.auth.exchangeCodeForSession(recoveryCode);
+                        recoveryState = await supabaseClient.auth.getSession();
+                        recoverySession = recoveryState && recoveryState.data && recoveryState.data.session;
+                    }
+
+                    // The event can arrive just after getSession() resolves.
+                    // Never authorize a normal signed-in session as a recovery session.
+                    if (recoverySession && !mjRecoverySessionReady) {
+                        await new Promise((resolve) => {
+                            let settled = false;
+                            let recoverySubscription;
+                            const finish = () => {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(waitTimer);
+                                try { recoverySubscription.data.subscription.unsubscribe(); } catch (e) {}
+                                resolve();
+                            };
+                            recoverySubscription = supabaseClient.auth.onAuthStateChange((event, session) => {
+                                if (event === 'PASSWORD_RECOVERY' && session) {
+                                    mjRecoverySessionReady = true;
+                                    finish();
+                                }
+                            });
+                            const waitTimer = setTimeout(finish, 5000);
+                            if (mjRecoverySessionReady) finish();
+                        });
+                    }
+
+                    if (recoverySession && mjRecoverySessionReady) {
                         const form = document.getElementById('updatePasswordForm');
                         if (form) form.dataset.recoveryReady = 'true';
                         const submit = document.getElementById('updatePassSubmitBtn');
                         if (submit) submit.disabled = false;
+                        window.history.replaceState({}, document.title, window.location.pathname + '?type=recovery');
                         switchTab('updatePassword');
                     } else {
-                        showError('This password-reset link is invalid, expired, or was opened without completing verification. Request a new reset link and open it in the same browser.');
+                        showError('This password-reset link is invalid, expired, or could not be verified. Request a new reset link and open it in the same browser where you requested it.');
                         switchTab('forgot');
                     }
                 } catch (recoveryError) {
