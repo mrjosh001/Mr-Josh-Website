@@ -1225,6 +1225,7 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
                         await new Promise((resolve) => {
                             let settled = false;
                             let recoverySubscription;
+                            let waitTimer = null;
                             const finish = () => {
                                 if (settled) return;
                                 settled = true;
@@ -1238,7 +1239,7 @@ html[data-theme="dark"] .logo-word, body[data-theme="dark"] .logo-word { color:#
                                     finish();
                                 }
                             });
-                            const waitTimer = setTimeout(finish, 5000);
+                            waitTimer = setTimeout(finish, 5000);
                             if (mjRecoverySessionReady) finish();
                         });
                     }
