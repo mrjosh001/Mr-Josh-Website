@@ -769,24 +769,29 @@ async function handleEnableAllJap(req, res) {
 
 /** Pull every available category+source row (paginate — never truncate supplier catalog). */
 async function fetchAllCategoryRows() {
-  // One (or two) reads — never N sequential page round-trips (that made user dash crawl).
-  // Parallel per source keeps payload smaller and usually faster on Supabase.
-  const results = await Promise.all(
-    CUSTOMER_SOURCES.map((src) =>
-      supabase
+  // Supabase/PostgREST applies the project's max-row cap even when limit(20000)
+  // is requested. Read each supplier in bounded pages so category cards never
+  // silently omit services after the first response batch.
+  const PAGE_SIZE = 1000;
+  const results = await Promise.all(CUSTOMER_SOURCES.map(async (src) => {
+    const rows = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await supabase
         .from('booster_services')
         .select('category, source')
         .eq('source', src)
         .or('is_available.eq.true,is_available.is.null')
-        .limit(20000)
-    )
-  );
-  const all = [];
-  for (const r of results) {
-    if (r.error) throw r.error;
-    if (Array.isArray(r.data)) all.push(...r.data);
-  }
-  return all;
+        .order('category', { ascending: true })
+        .order('service_id', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) throw error;
+      const batch = Array.isArray(data) ? data : [];
+      rows.push(...batch);
+      if (batch.length < PAGE_SIZE) break;
+    }
+    return rows;
+  }));
+  return results.flat();
 }
 
 async function handleCatalog(req, res) {
@@ -849,7 +854,8 @@ async function handleCatalog(req, res) {
     .not('category', 'ilike', '%telegram premium to any%')
     .not('category', 'ilike', '%telegram stars to any%')
     .or('is_available.eq.true,is_available.is.null')
-    .order('price_ngn', { ascending: true });
+    .order('price_ngn', { ascending: true })
+    .order('id', { ascending: true });
 
   if (category) query = query.eq('category', category);
 
@@ -863,21 +869,35 @@ async function handleCatalog(req, res) {
       orParts.push(`service_id.eq.${safe}`);
     }
     if (orParts.length) query = query.or(orParts.join(','));
-    query = query.limit(5000);
-  } else if (platform) {
-    // Filter by service identity before pagination so platform pages do not
-    // lose matching rows behind unrelated services in the same category.
-    query = query.limit(5000);
+  } 
+
+  // Search/platform filters must run against the complete matching database
+  // result set. A single limit(5000) is still capped by Supabase's max rows,
+  // which caused valid customer services to disappear from later pages.
+  let data = [];
+  let count = null;
+  if (tokens.length || platform) {
+    const BATCH_SIZE = 1000;
+    for (let offset = 0; ; offset += BATCH_SIZE) {
+      const result = await query.range(offset, offset + BATCH_SIZE - 1);
+      if (result.error) {
+        return res.status(500).json({ success: false, message: result.error.message });
+      }
+      if (count == null) count = result.count;
+      const batch = Array.isArray(result.data) ? result.data : [];
+      data.push(...batch);
+      if (batch.length < BATCH_SIZE) break;
+    }
   } else {
-    query = query.range(from, to);
+    const result = await query.range(from, to);
+    if (result.error) {
+      return res.status(500).json({ success: false, message: result.error.message });
+    }
+    data = result.data || [];
+    count = result.count;
   }
 
-  const { data, error, count } = await query;
-  if (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
-
-  let rows = (data || []).filter(s => !telegramKind(s));
+  let rows = data.filter(s => !telegramKind(s));
   if (tokens.length) {
     rows = rows.filter(s => {
       const hay = `${s.name || ''} ${s.category || ''} ${s.service_id || ''}`.toLowerCase();
