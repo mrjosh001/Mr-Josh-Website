@@ -180,6 +180,9 @@
     }
   ],
   "functions": {
+    "api/esim.js": {
+      "maxDuration": 300
+    },
     "api/grizzly-sync.js": {
       "maxDuration": 300
     },
