@@ -1261,11 +1261,14 @@ export default async function handler(req, res) {
       // This keeps reminder dates aligned with the renewed service period.
       try {
         const { data: original } = await supabase.from('esim_orders')
-          .select('id,plan_id,activated_at')
+          .select('id,plan_id,plan_days,activated_at')
           .eq('id', renewal.renewed_from_order_id)
           .eq('user_id', renewal.user_id)
           .maybeSingle();
-        const durationDays = PLAN_DAYS[String(original?.plan_id || '')];
+        const savedDuration = Number(original?.plan_days);
+        const durationDays = Number.isInteger(savedDuration) && savedDuration > 0 && savedDuration <= 730
+          ? savedDuration
+          : PLAN_DAYS[String(original?.plan_id || '')] || 0;
         if (original?.activated_at && durationDays) {
           const previousExpiry = new Date(new Date(original.activated_at).getTime() + durationDays * 86400000);
           const newAnchor = previousExpiry > new Date(completedAt) ? previousExpiry : new Date(completedAt);
