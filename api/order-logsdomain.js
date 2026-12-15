@@ -1041,8 +1041,10 @@ async function handleBulkmailOrderPoll(req, res) {
       }).filter(Boolean);
       const quantity = Math.max(1, Number(order.quantity || 1));
       const supplierCompleted = /complete|success|delivered/.test(supplierStatus);
-      const manualDelivery = isBulkmailManualDelivery(items, supplierStatus);
-      if (!supplierCompleted || manualDelivery || lines.length < quantity) continue;
+      // Supplier's terminal success plus actual delivery lines is authoritative.
+      // Product text/credential contents can contain "manual" and must not block
+      // reconciliation after BulkMail has marked the order delivered.
+      if (!supplierCompleted || lines.length < quantity) continue;
 
       const credentials = lines.join('\n\n');
       const { data: updatedOrder, error: updateError } = await supabase.from('orders')
@@ -1122,11 +1124,13 @@ async function handleBulkmailOrderPoll(req, res) {
       try {
         await sendPushToUser(supabase, order.user_id, {
           title: 'Your order is completed',
-          body: productName + ' is ready. Open My Orders to view your credentials.',
+          body: String(updatedOrder.product_name || order.product_name || 'Your product') + ' is ready. Open My Orders to view your credentials.',
           url: '/my-orders.html',
           type: 'purchase'
         });
-      } catch (_) {}
+      } catch (pushError) {
+        console.error('[bulkmail poll] completion push failed', order.order_id, pushError.message);
+      }
     } catch (error) {
       console.error('[bulkmail poll] order check failed', order.order_id, error.message);
       failures.push({ order_id: order.order_id, reason: 'poll_exception' });
