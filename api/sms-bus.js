@@ -881,7 +881,9 @@ function gotsmsDurationKey(plan) {
     if (m) {
       let unit = m[2].replace(/s$/, '');
       if (unit === 'hr') unit = 'hour';
-      return `${m[1]}_${unit}`;
+      const amount = Number(m[1]);
+      if (unit === 'week') return `${amount * 7}_day`;
+      return `${amount}_${unit}`;
     }
     return '';
   }
