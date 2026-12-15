@@ -965,8 +965,17 @@ async function confirmRentAvailability(){
   try{
     // GotSMS docs: WITHOUT include_unavailable only plans WITH numbers in stock are returned.
     // If our plan is missing from that list, it is sold out. block before checkout/wallet.
-    var j=await api('plans',{query:'service_id='+encodeURIComponent(selectedService.id)+'&per_page=100'});
-    var list=(j&&j.data)||[];
+    // Recheck against the same GotSMS service IDs used to load this catalogue.
+    // The selected UI service ID is not always the supplier's service UUID.
+    var checkGotIds=Array.isArray(selectedService.gotsms_ids)&&selectedService.gotsms_ids.length
+      ? selectedService.gotsms_ids
+      : (selectedService.gotsms_id ? [String(selectedService.gotsms_id)] : [String(selectedService.id)]);
+    var checkResults=await Promise.all(checkGotIds.map(function(gotId){
+      return api('plans',{query:'service_id='+encodeURIComponent(gotId)+'&per_page=100'})
+        .catch(function(){return {success:false,data:[]};});
+    }));
+    var list=[];
+    checkResults.forEach(function(result){if(result&&result.success&&Array.isArray(result.data))list=list.concat(result.data);});
     var fresh=list.find(function(p){ return String(p.id)===String(selectedPlan.id); });
     if(!fresh || (typeof planIsAvailable==='function' ? !planIsAvailable(fresh) : fresh.is_available===false)){
       markPlanSoldOutInUi(selectedPlan.id);
@@ -975,8 +984,16 @@ async function confirmRentAvailability(){
       return false;
     }
     var idx=plans.findIndex(function(p){ return String(p.id)===String(fresh.id); });
-    if(idx>=0) plans[idx]=Object.assign({}, plans[idx], fresh, { is_available:true, stock_status:'available' });
-    selectedPlan=Object.assign({}, selectedPlan, fresh, { is_available:true, stock_status:'available' });
+    // Never let a stock-only refresh replace an admin-controlled customer price
+    // with a supplier-derived/default price. Checkout and the plan card must agree.
+    var adminPrice = selectedPlan.price_source === 'admin' ? Number(selectedPlan.price_ngn) : null;
+    var mergedFresh = Object.assign({}, selectedPlan, fresh, { is_available:true, stock_status:'available' });
+    if(adminPrice != null && isFinite(adminPrice) && adminPrice > 0){
+      mergedFresh.price_ngn = adminPrice;
+      mergedFresh.price_source = 'admin';
+    }
+    if(idx>=0) plans[idx]=mergedFresh;
+    selectedPlan=mergedFresh;
     if(rb){ rb.disabled=false; rb.textContent='Rent number'; }
     return true;
   }catch(e){
