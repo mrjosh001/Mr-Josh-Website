@@ -1475,6 +1475,13 @@ try {
   throw new Error('Server response could not be read (HTTP ' + purchaseResponseStatus + ').');
 }
 if(!res.ok || !data || !data.success){
+if(data && data.code === 'ORDER_FAILED_RETRY_WITH_NEW_REFERENCE'){
+  // Server confirms the previous attempt is terminal and the wallet refund completed.
+  // Clear the failed idempotency key so the next click receives a fresh order reference.
+  purchaseNonce = null;
+  showToast(data.message || 'Previous attempt was refunded. You can safely retry.', 'warning');
+  return;
+}
 showToast(data.message || 'Order failed. Please try again.', 'error');
 return;
 }
