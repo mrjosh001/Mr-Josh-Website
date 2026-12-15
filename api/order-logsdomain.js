@@ -207,6 +207,42 @@ function bmCatalogueProducts(payload) {
   return [];
 }
 
+function bulkmailAvailability(product) {
+  const negativeStatuses = new Set(['inactive', 'disabled', 'unavailable', 'out_of_stock', 'out-of-stock', 'sold_out', 'sold-out', 'discontinued', 'deleted', 'paused', 'not_available']);
+  const positiveStatuses = new Set(['active', 'available', 'in_stock', 'in-stock', 'enabled', 'published']);
+  const falseValues = new Set([false, 0, '0', 'false', 'no', 'off']);
+  const trueValues = new Set([true, 1, '1', 'true', 'yes', 'on']);
+  const statusKeys = new Set(['status', 'availability_status', 'product_status', 'state']);
+  const flagKeys = new Set(['is_available', 'available', 'active', 'is_active', 'enabled', 'is_enabled', 'in_stock', 'instock', 'can_purchase', 'purchasable']);
+  const seen = new Set();
+  let explicitlyUnavailable = false;
+  let explicitlyAvailable = false;
+  const visit = (node) => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    for (const [rawKey, value] of Object.entries(node)) {
+      const key = String(rawKey).toLowerCase();
+      if (statusKeys.has(key) && typeof value === 'string') {
+        const status = value.trim().toLowerCase().replace(/[\\s]+/g, '_');
+        if (negativeStatuses.has(status)) explicitlyUnavailable = true;
+        if (positiveStatuses.has(status)) explicitlyAvailable = true;
+      }
+      if (flagKeys.has(key)) {
+        if (falseValues.has(value)) explicitlyUnavailable = true;
+        if (trueValues.has(value)) explicitlyAvailable = true;
+      }
+      if (value && typeof value === 'object') visit(value);
+    }
+  };
+  visit(product);
+  return explicitlyUnavailable ? false : (explicitlyAvailable ? true : null);
+}
+
+function bulkmailStock(product) {
+  const supplierAvailability = bulkmailAvailability(product);
+  return supplierAvailability === false ? 0 : readSupplierStock(product);
+}
+
 function bmCatalogueLastPage(payload) {
   const root = payload && typeof payload === 'object' ? payload : {};
   const queue = [root, root.meta, root.pagination, root.data, root.data && root.data.meta, root.data && root.data.pagination];
@@ -318,9 +354,12 @@ async function handleBulkmailSync(req, res) {
     if (!BM_KEY) return res.status(503).json({ success: false, message: 'BULKMAIL_API_KEY not configured' });
     const all = [];
     let page = 1;
+    let catalogueComplete = false;
     for (;;) {
       const g = await bmFetch('/products?page=' + page + '&per_page=100');
-      if (!g.ok) return res.status(g.status || 400).json({ success: false, message: (g.data && (g.data.error || g.data.message)) || 'BulkMail products failed' });
+      if (!g.ok || !g.data || g.data.success === false) {
+        return res.status(g.status || 502).json({ success: false, message: (g.data && (g.data.error || g.data.message)) || 'BulkMail products failed. Existing availability was left unchanged.' });
+      }
       const batch = bmCatalogueProducts(g.data);
       if (!batch.length) {
         if (page === 1) {
@@ -331,13 +370,20 @@ async function handleBulkmailSync(req, res) {
           });
           return res.status(502).json({ success: false, message: 'Supplier catalogue response could not be read. Existing product availability was left unchanged.' });
         }
+        catalogueComplete = true;
         break;
       }
       all.push.apply(all, batch);
       const lastPage = bmCatalogueLastPage(g.data);
-      if (lastPage > 0 ? page >= lastPage : batch.length < 100) break;
+      if (lastPage > 0 && page >= lastPage) { catalogueComplete = true; break; }
+      if (lastPage === 0 && batch.length < 100) { catalogueComplete = true; break; }
       page += 1;
-      if (page > 50) break;
+      if (page > 50) {
+        return res.status(502).json({ success: false, message: 'BulkMail catalogue exceeded the safe pagination limit. Existing availability was left unchanged.' });
+      }
+    }
+    if (!catalogueComplete || !all.length) {
+      return res.status(502).json({ success: false, message: 'BulkMail catalogue was not fully verified. Existing availability was left unchanged.' });
     }
 
     let totalNew = 0, totalUpdated = 0, writeErrors = 0;
@@ -350,7 +396,7 @@ async function handleBulkmailSync(req, res) {
       const productKey = 'bm_' + p.id;
       const usd = Number(p.price || 0) || 0;
       // Use the shared parser for available_stock and nested stock payloads too.
-      const stockQty = readSupplierStock(p);
+      const stockQty = bulkmailStock(p);
       const name = String(p.name || p.sku || ('BulkMail #' + p.id)).trim();
       const isTikTok = isBulkmailTikTokProduct(name);
       const mailProduct = BM_MAIL_PRODUCTS[productKey] || null;
@@ -360,7 +406,8 @@ async function handleBulkmailSync(req, res) {
       const fulfilmentMarker = 'Fulfilment: Made to order (manual supplier processing)';
       const description = [supplierDescription, madeToOrder ? fulfilmentMarker : ''].filter(Boolean).join('\\n') || null;
 
-      const { data: existing } = await supabase.from('products').select('product_key, admin_hidden, description, display_description').eq('product_key', productKey).maybeSingle();
+      const { data: existing, error: existingError } = await supabase.from('products').select('product_key, admin_hidden, price_manual, description, display_description').eq('product_key', productKey).maybeSingle();
+      if (existingError) return res.status(500).json({ success: false, message: 'Could not verify existing product settings. Catalogue sync stopped.' });
       if (existing) {
         // TikTok listings follow the supplier's exact stock on every sync.
         const patch = {
@@ -405,7 +452,35 @@ async function handleBulkmailSync(req, res) {
         if (error) { writeErrors++; if (errorSamples.length < 3) errorSamples.push(error.message); } else totalNew++;
       }
     }
-    return res.status(200).json({ success: true, message: 'BulkMail sync complete', synced: all.length, new_products: totalNew, updated_products: totalUpdated, write_errors: writeErrors, error_samples: errorSamples });
+    // Only reconcile absent catalogue items after every page was positively fetched.
+    // Restrict this to products whose visibility is explicitly supplier-stock-managed.
+    const supplierIds = new Set(all.map((item) => String(item.id ?? item.product_id ?? item.productId ?? '')).filter(Boolean));
+    const { data: managedProducts, error: managedError } = await supabase.from('products')
+      .select('product_key, admin_hidden')
+      .eq('source', 'bulkmail');
+    if (managedError) {
+      return res.status(500).json({ success: false, message: 'Catalogue synced, but missing-product reconciliation could not verify local products.' });
+    }
+    let missingDisabled = 0;
+    for (const local of (managedProducts || [])) {
+      if (!/^bm_\\d+$/i.test(String(local.product_key || ''))) continue;
+      if (!BM_STOCK_VISIBILITY_KEYS.has(local.product_key)) continue;
+      const id = String(local.product_key).slice(3);
+      if (supplierIds.has(id)) continue;
+      const { error } = await supabase.from('products').update({
+        stock_quantity: 0,
+        is_available: false,
+        updated_at: now
+      }).eq('product_key', local.product_key).eq('source', 'bulkmail');
+      if (error) {
+        writeErrors++;
+        if (errorSamples.length < 3) errorSamples.push(error.message);
+      } else {
+        missingDisabled++;
+      }
+    }
+
+    return res.status(200).json({ success: true, message: 'BulkMail sync complete', synced: all.length, missing_products_disabled: missingDisabled, new_products: totalNew, updated_products: totalUpdated, write_errors: writeErrors, error_samples: errorSamples });
   } catch (err) {
     console.error('[bulkmail sync]', err);
     return res.status(500).json({ success: false, message: err.message || 'BulkMail sync failed' });
@@ -645,8 +720,8 @@ async function handleBulkmailProductOrder(req, res, body) {
         message: 'We couldn’t verify this product’s availability right now. No funds were taken. Please try again shortly.'
       });
     }
-    const stock = readSupplierStock(supplierProduct);
-    if (stock < quantity || supplierProduct.in_stock === false) {
+    const stock = bulkmailStock(supplierProduct);
+    if (bulkmailAvailability(supplierProduct) === false || stock < quantity) {
       console.info('[bulkmail availability] insufficient stock', {
         product_key: productKey,
         requested_quantity: quantity,
