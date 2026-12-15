@@ -831,7 +831,8 @@ const GOTSMS_DURATION_PRICE_NGN = {
   '1_day': 2500,
   '3_day': 3500,
   '7_day': 4500,
-  '14_day': 8000,
+  '14_day': 9000,
+  '21_day': 13000,
   '1_month': 12000,
   '3_month': 31000,
   '6_month': 65000,
@@ -840,7 +841,8 @@ const GOTSMS_DURATION_PRICE_NGN = {
   '1_days': 2500,
   '3_days': 3500,
   '7_days': 4500,
-  '14_days': 8000,
+  '14_days': 9000,
+  '21_days': 13000,
   '1_months': 12000,
   '3_months': 31000,
   '6_months': 65000,
@@ -869,6 +871,9 @@ function gotsmsDurationKey(plan) {
   // normalise "hr" / "hrs"
   if (t === 'hr' || t === 'hrs') t = 'hour';
   let n = Number(plan.duration_in_type || 0);
+  // GotSMS may express 14/21-day rentals as 2/3 weeks. Normalize these
+  // to the same day-based keys used by MJ HUB pricing and checkout.
+  if (t === 'week' && n > 0) return `${n * 7}_day`;
   if (!(n > 0) || !t) {
     // parse "1 hour", "1 day", "3 days", "1 month" from translation
     const tr = String(plan.duration_translation || plan.name || '').toLowerCase();
@@ -885,9 +890,27 @@ function gotsmsDurationKey(plan) {
 
 function gotsmsFixedDurationPriceNgn(plan) {
   const key = gotsmsDurationKey(plan);
-  if (key && GOTSMS_DURATION_PRICE_NGN[key] != null) return GOTSMS_DURATION_PRICE_NGN[key];
+  if (!key) return null;
+  // Preserve the existing 14-day popularity tiers even if a supplier plan
+  // has not yet been matched to its admin row during catalogue refresh.
+  if (key === '14_day') {
+    const serviceName = String(
+      plan?.service?.name || plan?.service_name || plan?.name || ''
+    ).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const premium14Day = [
+      'airbnb', 'amazon', 'apple', 'binance', 'bumble', 'cashapp',
+      'coinbase', 'discord', 'ebay', 'facebook', 'gmail', 'google',
+      'icloud', 'instagram', 'linkedin', 'metal pay', 'netflix',
+      'outlook', 'microsoft', 'paypal', 'snapchat', 'steam', 'target',
+      'telegram', 'tiktok', 'tinder', 'uber', 'venmo', 'walmart',
+      'whatsapp', 'twitter', 'youtube'
+    ];
+    if (premium14Day.some((name) => serviceName.includes(name))) return 11000;
+    return 9000;
+  }
+  if (GOTSMS_DURATION_PRICE_NGN[key] != null) return GOTSMS_DURATION_PRICE_NGN[key];
   // try with trailing s
-  if (key && GOTSMS_DURATION_PRICE_NGN[key + 's'] != null) return GOTSMS_DURATION_PRICE_NGN[key + 's'];
+  if (GOTSMS_DURATION_PRICE_NGN[key + 's'] != null) return GOTSMS_DURATION_PRICE_NGN[key + 's'];
   return null;
 }
 
