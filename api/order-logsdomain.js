@@ -656,10 +656,16 @@ async function handleBulkmailProductOrder(req, res, body) {
         return res.status(200).json({ success: true, idempotent: true, message: 'Order already completed',
           data: { order_id: orderRef, items: [{ details: priorOrder.login_credentials || '' }], total_amount: priorOrder.amount } });
       }
-      if (['processing', 'pending', 'pending_review'].includes(String(priorOrder.status).toLowerCase())) {
-        return res.status(202).json({ success: true, pending: true, message: 'This purchase is already processing. Do not submit it again.', order_id: orderRef });
+      if (['processing', 'pending', 'pending_review', 'refund_pending', 'reconciliation_required'].includes(String(priorOrder.status).toLowerCase())) {
+        return res.status(202).json({ success: true, pending: true, code: 'ORDER_STILL_PROCESSING',
+          message: 'This purchase is still being verified. Do not submit it again. Contact support if it remains pending.', order_id: orderRef });
       }
-      return res.status(409).json({ success: false, message: 'This order reference has already been used. Refresh the page before retrying.' });
+      if (String(priorOrder.status).toLowerCase() === 'failed') {
+        return res.status(409).json({ success: false, code: 'ORDER_FAILED_RETRY_WITH_NEW_REFERENCE',
+          message: 'The previous attempt failed and its wallet refund was completed. You can safely retry this purchase.' });
+      }
+      return res.status(409).json({ success: false, code: 'ORDER_REFERENCE_CONFLICT',
+        message: 'This order reference is already associated with another purchase. Please reopen checkout before retrying.' });
     }
 
     const { data: localProduct, error: productError } = await supabase.from('products')
