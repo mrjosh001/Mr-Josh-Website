@@ -385,9 +385,51 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
   function showModal(id){ var el=document.getElementById(id); if(el) el.classList.add('on'); }
   function hideModal(id){ var el=document.getElementById(id); if(el) el.classList.remove('on'); }
   function rentCountryLabel(r){
-    var c=String((r&&r.country_name)||(r&&r.area_code)||'').trim();
-    var map={CA:'Canada',US:'United States',USA:'United States',GB:'United Kingdom',UK:'United Kingdom',AU:'Australia',DE:'Germany',FR:'France',NL:'Netherlands',NG:'Nigeria'};
-    return map[c.toUpperCase()] || c || '';
+    r=r||{};
+    var orderKey=String(r.order_id||r.id||orderId||'');
+    var areaKey=String(r.area_code||'');
+    var saved='';
+    try{
+      saved=localStorage.getItem('mj_smsbus_country_order_'+orderKey)||'';
+      if(!saved&&areaKey){
+        var byArea=JSON.parse(localStorage.getItem('mj_smsbus_country_by_area')||'{}');
+        saved=byArea[areaKey]||localStorage.getItem('mj_smsbus_country_area_'+areaKey)||'';
+      }
+    }catch(e){}
+    var candidates=[
+      saved,r.country_name,r.country_title,r.country_label,r.selected_country,
+      r.country,r.country_code,r.country_iso,r.iso_country,r.area_code
+    ];
+    var map={
+      CA:'Canada',CAN:'Canada',CANADA:'Canada',
+      US:'United States',USA:'United States',UNITEDSTATES:'United States',
+      GB:'United Kingdom',UK:'United Kingdom',GBR:'United Kingdom',UNITEDKINGDOM:'United Kingdom',
+      AU:'Australia',AUS:'Australia',AUSTRALIA:'Australia',
+      DE:'Germany',DEU:'Germany',GERMANY:'Germany',
+      FR:'France',FRA:'France',FRANCE:'France',
+      NL:'Netherlands',NLD:'Netherlands',NETHERLANDS:'Netherlands',
+      NG:'Nigeria',NGA:'Nigeria',NIGERIA:'Nigeria',
+      IN:'India',IND:'India',INDIA:'India',
+      ES:'Spain',ESP:'Spain',SPAIN:'Spain',
+      IT:'Italy',ITA:'Italy',ITALY:'Italy',
+      BR:'Brazil',BRA:'Brazil',BRAZIL:'Brazil',
+      MX:'Mexico',MEX:'Mexico',MEXICO:'Mexico',
+      PL:'Poland',POL:'Poland',POLAND:'Poland',
+      TR:'Turkey',TUR:'Turkey',TURKEY:'Turkey',
+      SE:'Sweden',SWE:'Sweden',SWEDEN:'Sweden',
+      NO:'Norway',NOR:'Norway',NORWAY:'Norway',
+      DK:'Denmark',DNK:'Denmark',DENMARK:'Denmark',
+      FI:'Finland',FIN:'Finland',FINLAND:'Finland'
+    };
+    for(var i=0;i<candidates.length;i++){
+      var raw=String(candidates[i]||'').trim();
+      if(!raw)continue;
+      var key=raw.toUpperCase().replace(/[\\s_-]/g,'');
+      if(map[key])return map[key];
+      // Ignore numeric area identifiers: they are not country names.
+      if(!/^\\d+$/.test(raw)&&raw.length>2)return raw;
+    }
+    return '';
   }
   function parseExpire(r){
     var raw=r&&(r.expire_at||r.code||r.active_till);
