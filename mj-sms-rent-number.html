@@ -387,23 +387,20 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
   function rentCountryLabel(r){
     r=r||{};
     var orderKey=String(r.order_id||r.id||orderId||'');
-    var areaKey=String(r.area_code||'');
     var saved='';
     try{
-      saved=localStorage.getItem('mj_smsbus_country_order_'+orderKey)||'';
-      if(!saved&&areaKey){
-        var byArea=JSON.parse(localStorage.getItem('mj_smsbus_country_by_area')||'{}');
-        saved=byArea[areaKey]||localStorage.getItem('mj_smsbus_country_area_'+areaKey)||'';
-      }
+      if(orderKey)saved=localStorage.getItem('mj_smsbus_country_order_'+orderKey)||'';
     }catch(e){}
     var candidates=[
-      saved,r.country_name,r.country_title,r.country_label,r.selected_country,
-      r.country,r.country_code,r.country_iso,r.iso_country,r.area_code
+      saved,
+      r.country_name,r.country_title,r.country_label,r.area_title,r.area_name,
+      r.selected_country,r.country,r.country_code,r.country_iso,r.iso_country,
+      r.area_code
     ];
     var map={
+      US:'United States',USA:'United States',USA1:'United States',UNITEDSTATES:'United States',
       CA:'Canada',CAN:'Canada',CANADA:'Canada',
-      US:'United States',USA:'United States',UNITEDSTATES:'United States',
-      GB:'United Kingdom',UK:'United Kingdom',GBR:'United Kingdom',UNITEDKINGDOM:'United Kingdom',
+      GB:'United Kingdom',UK:'United Kingdom',GBR:'United Kingdom',UNITEDKINGDOM:'United Kingdom',GREATBRITAIN:'United Kingdom',
       AU:'Australia',AUS:'Australia',AUSTRALIA:'Australia',
       DE:'Germany',DEU:'Germany',GERMANY:'Germany',
       FR:'France',FRA:'France',FRANCE:'France',
@@ -419,15 +416,24 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
       SE:'Sweden',SWE:'Sweden',SWEDEN:'Sweden',
       NO:'Norway',NOR:'Norway',NORWAY:'Norway',
       DK:'Denmark',DNK:'Denmark',DENMARK:'Denmark',
-      FI:'Finland',FIN:'Finland',FINLAND:'Finland'
+      FI:'Finland',FIN:'Finland',FINLAND:'Finland',
+      IE:'Ireland',IRL:'Ireland',IRELAND:'Ireland',
+      NZ:'New Zealand',NZL:'New Zealand',NEWZEALAND:'New Zealand',
+      PH:'Philippines',PHL:'Philippines',PHILIPPINES:'Philippines',
+      ZA:'South Africa',ZAF:'South Africa',SOUTHAFRICA:'South Africa',
+      GH:'Ghana',GHA:'Ghana',GHANA:'Ghana',
+      KE:'Kenya',KEN:'Kenya',KENYA:'Kenya',
+      JP:'Japan',JPN:'Japan',JAPAN:'Japan',
+      KR:'South Korea',KOR:'South Korea',SOUTHKOREA:'South Korea',
+      AE:'United Arab Emirates',ARE:'United Arab Emirates',UNITEDARABEMIRATES:'United Arab Emirates'
     };
     for(var i=0;i<candidates.length;i++){
       var raw=String(candidates[i]||'').trim();
       if(!raw)continue;
       var key=raw.toUpperCase().replace(/[\\s_-]/g,'');
       if(map[key])return map[key];
-      // Ignore numeric area identifiers: they are not country names.
-      if(!/^\\d+$/.test(raw)&&raw.length>2)return raw;
+      // Never display an opaque numeric provider area ID as a country.
+      if(!/^\\d+$/.test(raw)&&raw.length>2&&!/^(null|undefined|unknown)$/i.test(raw))return raw;
     }
     return '';
   }
