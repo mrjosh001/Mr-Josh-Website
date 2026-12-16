@@ -797,20 +797,14 @@ export default async function handler(req, res) {
 
   // Vercel Cron shares this existing API function so the Hobby plan's
   // 12-serverless-function deployment limit is not exceeded.
-  const reminderAction = String(req.query?.action || '');
-  if (reminderAction === 'renewal_reminders' || reminderAction === 'renewal_reminders_manual') {
+  if (String(req.query?.action || '') === 'renewal_reminders') {
     if (req.method !== 'GET') {
       res.setHeader('Allow', 'GET, OPTIONS');
       return res.status(405).json({ success: false, message: 'Method not allowed' });
     }
-    const isManualRun = reminderAction === 'renewal_reminders_manual';
-    const expectedSecret = String(isManualRun
-      ? process.env.ESIM_REMINDER_MANUAL_SECRET || ''
-      : process.env.CRON_SECRET || '').trim();
-    if (!expectedSecret) {
-      return res.status(503).json({ success: false, message: isManualRun ? 'Manual reminder trigger is not configured.' : 'Scheduled reminder job is not configured.' });
-    }
-    if (String(req.headers.authorization || '') !== 'Bearer ' + expectedSecret) {
+    const cronSecret = String(process.env.CRON_SECRET || '').trim();
+    if (!cronSecret) return res.status(503).json({ success: false, message: 'Scheduled reminder job is not configured.' });
+    if (String(req.headers.authorization || '') !== 'Bearer ' + cronSecret) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
     try {
