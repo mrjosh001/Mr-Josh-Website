@@ -58,6 +58,14 @@ select.f{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .plan.sold-out{opacity:.55;cursor:not-allowed;border-style:dashed;background:var(--card);box-shadow:none}
 .plan .stock-status{display:block;margin-top:5px;font-size:10px;font-weight:900;letter-spacing:.04em;color:var(--danger);text-transform:uppercase}
 .plan .supplier{display:block;font-size:10px;font-weight:800;letter-spacing:.02em;color:var(--muted);margin-bottom:5px}.plan .dur{font-weight:800;font-size:12px;line-height:1.2;word-break:break-word}
+.duration-explainer{display:flex;gap:12px;align-items:flex-start;padding:14px;margin:0 0 14px;border:1px solid color-mix(in srgb,var(--primary) 38%,var(--border));border-radius:14px;background:var(--primary-glow)}
+.duration-explainer .de-icon{width:34px;height:34px;display:flex;align-items:center;justify-content:center;flex:0 0 34px;border-radius:10px;background:var(--primary);color:#fff;font-size:15px}
+.duration-explainer .de-title{font-size:13px;font-weight:800;color:var(--text);margin-bottom:5px}
+.duration-explainer .de-copy{font-size:11.5px;line-height:1.55;color:var(--muted)}
+.duration-explainer .de-copy strong{color:var(--text)}
+.duration-explainer .de-example{display:block;margin-top:7px;color:var(--text);font-weight:700}
+.ps-duration-note{background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:12px 13px;margin:-2px 0 12px;color:#1e3a8a;font-size:12px;line-height:1.55}
+.ps-duration-note strong{display:block;margin-bottom:4px;font-size:12px;color:#1e40af}
 .plan-recommendation{display:block;width:max-content;max-width:100%;margin:0 auto 6px;padding:3px 7px;border-radius:999px;background:#dcfce7;color:#166534;font-size:9px;font-weight:900;letter-spacing:.05em;line-height:1.2}
 .plan .price{font-weight:800;font-size:13px;color:var(--primary);margin-top:4px}
 .qty{display:flex;align-items:center;gap:12px}
@@ -220,6 +228,7 @@ select.f{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
         <div class="ps-block-label">Duration</div>
         <div class="ps-block-text" id="psDuration">—</div>
       </div>
+      <div class="ps-duration-note"><strong><i class="fa-solid fa-circle-info"></i> What this duration means</strong>This is the period you can use this rented number to receive SMS verification codes. It does not set an expiry date for your WhatsApp or other app account. When the rental period ends, access to the number/inbox may end. Renew before expiry if you still need to receive codes on it.</div>
       <div class="ps-block">
         <div class="ps-block-label">Carrier</div>
         <div class="ps-block-text" id="psCarrier">Any carrier</div>
@@ -862,7 +871,8 @@ function renderDetailForm(){
     '<div class="toggle-row"><div><div class="t-label">Auto-renew</div><div class="t-hint">Renew automatically when this period ends (wallet charged)</div></div><label class="switch"><input type="checkbox" id="autoRenewChk"><span class="slider"></span></label></div>'
   );
   body.innerHTML=
-    '<label class="f">Duration</label><div class="plan-grid" id="planList">'+planHtml+'</div>'+
+    '<div class="duration-explainer" role="note" aria-label="Important information about rental duration"><div class="de-icon"><i class="fa-regular fa-clock"></i></div><div><div class="de-title">Understand the rental duration</div><div class="de-copy">The duration is <strong>how long this US number is available to you for receiving SMS verification codes</strong>. It is not how long your WhatsApp, Telegram or other app account will last.<span class="de-example">Examples: 1 hour = receive codes during a 1-hour rental. 1 day = receive codes during a 24-hour rental. 1 year = receive codes during a 1-year rental.</span>When the rental period ends, your access to the number and its SMS inbox may end. Your app account does not automatically get deleted or expire because the number rental ends. Renew before expiry if you need to keep receiving codes on the number.</div></div></div>'+
+    '<label class="f">Choose your rental period</label><div class="plan-grid" id="planList">'+planHtml+'</div>'+
     '<div id="gotsmsOnlyControls"><label class="f">Carrier (optional)</label><select class="f" id="carrierSel">'+carHtml+'</select>'+
     areaCodeFieldHtml()+qtyBlock+renewBlock+'</div>'+
     '<div class="total"><div class="lbl">Total</div><div class="amt" id="totalAmt">₦0</div><div class="total-break" id="totalBreak"><div class="tb-row base" id="tbBase" style="display:none"><span>Rental duration</span><span></span></div><div class="tb-row" id="tbCarrier" style="display:none"><span>Preferred carrier</span><span></span></div><div class="tb-row" id="tbArea" style="display:none"><span>Area code preference</span><span></span></div></div></div>'+
