@@ -388,14 +388,21 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
     r=r||{};
     var orderKey=String(r.order_id||r.id||orderId||'');
     var saved='';
+    var providerArea=String(r.area_code||'');
     try{
       if(orderKey)saved=localStorage.getItem('mj_smsbus_country_order_'+orderKey)||'';
+      var notes=typeof r.notes==='string'?JSON.parse(r.notes):(r.notes||{});
+      if(notes&&notes.area_code)providerArea=String(notes.area_code);
+      if(!saved&&providerArea){
+        var byArea=JSON.parse(localStorage.getItem('mj_smsbus_country_by_area')||'{}');
+        saved=byArea[providerArea]||localStorage.getItem('mj_smsbus_country_area_'+providerArea)||'';
+      }
     }catch(e){}
     var candidates=[
       saved,
       r.country_name,r.country_title,r.country_label,r.area_title,r.area_name,
       r.selected_country,r.country,r.country_code,r.country_iso,r.iso_country,
-      r.area_code
+      providerArea,r.area_code
     ];
     var map={
       US:'United States',USA:'United States',USA1:'United States',UNITEDSTATES:'United States',
