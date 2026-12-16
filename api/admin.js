@@ -1554,8 +1554,9 @@ async function wipeUnusedSmsNumbersHandle() {
   // Delete transaction history only when it is explicitly linked to the same
   // SMS order through number_order_id / sms_order / idempotency metadata.
   // Never use wallet_debit_id alone: it can point at an unrelated transaction.
-  const cutoff = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString();
-  const deadStatuses = ['expired', 'cancelled', 'canceled', 'refunded', 'failed'];
+  const cutoff = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+  // Only cancelled, expired or refunded orders qualify. Failed orders are retained.
+  const deadStatuses = ['expired', 'cancelled', 'canceled', 'refunded'];
 
   const { data: rows, error: selErr } = await supabase
     .from('number_orders')
