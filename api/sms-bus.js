@@ -4189,12 +4189,40 @@ export default async function handler(req, res) {
       if (transferCheckError) return json(res, 500, { success: false, message: 'Could not load rental transfer status.' });
       const till = row.code ? Date.parse(String(row.code)) : 0;
       const active = !(row.refunded) && (!till || till > Date.now()) && !['refunded','cancelled','canceled','expired'].includes(String(row.status||'').toLowerCase());
+
+      // Resolve the country from the provider's live area catalogue. The provider's
+      // area_code is an internal server identifier and is not necessarily an ISO code.
+      let rentalAreaCode = '';
+      let rentalCountryName = String(row.country_name || '').trim();
+      try {
+        const orderNotes = typeof row.notes === 'string' ? JSON.parse(row.notes) : (row.notes || {});
+        rentalAreaCode = String(orderNotes.area_code || '').trim();
+        if (rentalAreaCode) {
+          const areasResponse = await smsbusGet(RENT_BASE, '/v1/rent/list/area');
+          if (busOk(areasResponse.data)) {
+            const rawAreas = areasResponse.data.data;
+            const areas = Array.isArray(rawAreas) ? rawAreas : Object.values(rawAreas || {});
+            const match = areas.find((area) => String(area?.area_code || '').trim() === rentalAreaCode);
+            const liveTitle = String(match?.area_title || match?.area_name || '').trim();
+            if (liveTitle) rentalCountryName = liveTitle;
+          }
+        }
+      } catch (countryResolveError) {
+        console.warn('[smsbus_rent] Could not resolve rental country from provider catalogue', {
+          order_id: order_id,
+          has_area_code: !!rentalAreaCode
+        });
+      }
+      if (!rentalCountryName || /^\\d+$/.test(rentalCountryName)) {
+        rentalCountryName = rentCountryName(rentalAreaCode, rentalCountryName);
+      }
       return json(res, 200, {
         success: true,
         data: {
           ...row,
+          country_name: rentalCountryName,
           transfer_used: !!priorTransfer,
-          area_code: row.country_name,
+          area_code: rentalAreaCode || row.country_name,
           expire_at: row.code,
           active: !!active,
           time_left_ms: till && till > Date.now() ? till - Date.now() : 0
