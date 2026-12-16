@@ -59,17 +59,30 @@ select.f{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .plan .stock-status{display:block;margin-top:5px;font-size:10px;font-weight:900;letter-spacing:.04em;color:var(--danger);text-transform:uppercase}
 .plan .supplier{display:block;font-size:10px;font-weight:800;letter-spacing:.02em;color:var(--muted);margin-bottom:5px}.plan .dur{font-weight:800;font-size:12px;line-height:1.2;word-break:break-word}
 /* Mandatory USA rental information shown on every page entry */
-.entry-notice{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(2,6,23,.78);backdrop-filter:blur(10px)}
+.entry-notice{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,23,.82);backdrop-filter:blur(12px)}
 .entry-notice[hidden]{display:none}
-.entry-notice-card{width:100%;max-width:440px;max-height:90dvh;overflow-y:auto;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:22px;padding:22px;box-shadow:0 24px 70px rgba(0,0,0,.4)}
-.entry-notice-icon{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:var(--primary-glow);color:var(--primary);font-size:21px;margin-bottom:14px}
-.entry-notice-card h2{font-size:19px;font-weight:800;line-height:1.25;margin-bottom:9px}
-.entry-notice-card p{font-size:13px;line-height:1.65;color:var(--muted);margin-bottom:12px}
-.entry-notice-examples{display:grid;gap:8px;margin:14px 0}
-.entry-notice-example{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:11px;background:var(--bg);font-size:12px}
-.entry-notice-example strong{color:var(--text)}
-.entry-notice-warning{padding:12px 13px;border-radius:12px;background:var(--primary-glow);font-size:12px;line-height:1.6;color:var(--text);margin:14px 0}
-.entry-notice-btn{width:100%;border:0;border-radius:13px;padding:14px;background:var(--primary);color:#fff;font:800 14px inherit;cursor:pointer;margin-top:4px}
+.entry-notice-card{width:100%;max-width:430px;max-height:92dvh;overflow-y:auto;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:24px;padding:20px;box-shadow:0 28px 80px rgba(0,0,0,.48)}
+.entry-notice-top{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.entry-notice-icon{width:48px;height:48px;flex:0 0 48px;border-radius:15px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;font-size:21px;box-shadow:0 8px 22px rgba(37,99,235,.28)}
+.entry-notice-kicker{font-size:10px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:var(--primary);margin-bottom:4px}
+.entry-notice-card h2{font-size:19px;font-weight:800;line-height:1.2}
+.entry-notice-lead{font-size:13px;line-height:1.5;color:var(--muted);margin:0 0 14px}
+.entry-notice-section{border:1px solid var(--border);border-radius:15px;padding:13px;margin:10px 0;background:var(--bg)}
+.entry-notice-section-head{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:900;margin-bottom:9px}
+.entry-notice-section-head i{color:var(--primary);font-size:14px}
+.entry-notice-section p{font-size:12px;line-height:1.5;color:var(--muted)}
+.entry-notice-examples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.entry-notice-example{padding:10px 5px;text-align:center;border:1px solid var(--border);border-radius:11px;background:var(--card);min-width:0}
+.entry-notice-example strong{display:block;font-size:13px;font-weight:900;color:var(--text);margin-bottom:3px}
+.entry-notice-example span{display:block;font-size:10px;line-height:1.3;color:var(--muted)}
+.entry-notice-warning{display:flex;gap:10px;align-items:flex-start;padding:13px;border:1px solid rgba(245,158,11,.38);border-radius:14px;background:rgba(245,158,11,.10);margin:12px 0}
+.entry-notice-warning i{font-size:17px;color:#f59e0b;margin-top:1px;flex:0 0 auto}
+.entry-notice-warning strong{display:block;font-size:12px;color:var(--text);margin-bottom:4px}
+.entry-notice-warning span{display:block;font-size:11px;line-height:1.5;color:var(--muted)}
+.entry-notice-account{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:13px;background:var(--primary-glow);margin:10px 0 14px}
+.entry-notice-account i{color:var(--primary);font-size:16px;margin-top:1px}
+.entry-notice-account p{font-size:11px;line-height:1.5;color:var(--text)}
+.entry-notice-btn{width:100%;border:0;border-radius:14px;padding:15px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font:800 14px inherit;cursor:pointer;box-shadow:0 8px 20px rgba(37,99,235,.22)}
 body.notice-open{overflow:hidden}
 .duration-explainer{display:flex;gap:12px;align-items:flex-start;padding:14px;margin:0 0 14px;border:1px solid color-mix(in srgb,var(--primary) 38%,var(--border));border-radius:14px;background:var(--primary-glow)}
 .duration-explainer .de-icon{width:34px;height:34px;display:flex;align-items:center;justify-content:center;flex:0 0 34px;border-radius:10px;background:var(--primary);color:#fff;font-size:15px}
@@ -155,19 +168,43 @@ body.notice-open{overflow:hidden}
 <body class="notice-open">
 <div class="entry-notice" id="usaRentalEntryNotice" role="dialog" aria-modal="true" aria-labelledby="usaRentalNoticeTitle">
   <div class="entry-notice-card">
-    <div class="entry-notice-icon"><i class="fa-solid fa-circle-info"></i></div>
-    <h2 id="usaRentalNoticeTitle">Important: Understand your USA number rental</h2>
-    <p>When you rent a USA number, you are paying for access to that phone number for a specific period. During that period, you can use it to receive SMS verification codes from supported services such as WhatsApp, Telegram and other platforms.</p>
-    <p><strong>Your selected duration controls how long you can access the rented number and receive SMS messages. It does not control how long your WhatsApp, Telegram or other app account remains active.</strong></p>
-    <div class="entry-notice-examples">
-      <div class="entry-notice-example"><strong>1 hour</strong><span>Access to the number for 1 hour</span></div>
-      <div class="entry-notice-example"><strong>1 day</strong><span>Access to the number for 24 hours</span></div>
-      <div class="entry-notice-example"><strong>1 year</strong><span>Access to the number for 12 months</span></div>
+    <div class="entry-notice-top">
+      <div class="entry-notice-icon"><i class="fa-solid fa-sim-card"></i></div>
+      <div><div class="entry-notice-kicker">Before you continue</div><h2 id="usaRentalNoticeTitle">How USA number rental works</h2></div>
     </div>
-    <div class="entry-notice-warning"><strong>What happens when your rental expires?</strong><br>When the rental period ends, your access to the rented number and its SMS inbox may be discontinued. You will no longer be able to rely on that number to receive new verification codes through this rental.</div>
-    <p>Your WhatsApp, Telegram or other account is <strong>not automatically deleted, deactivated or expired</strong> just because the number rental ends. The account remains subject to that platform's own rules and verification requirements.</p>
-    <div class="entry-notice-warning"><strong>Why renewal matters:</strong><br>Renew before your rental expires if you need continued access to the number. If you lose access, you may have difficulty completing future verification or recovering an account that requires an SMS code sent to that number.</div>
-    <button type="button" class="entry-notice-btn" id="usaRentalNoticeUnderstand">I Understand</button>
+    <p class="entry-notice-lead">A quick guide to what you’re paying for, how long it lasts, and what happens at expiry.</p>
+
+    <section class="entry-notice-section">
+      <div class="entry-notice-section-head"><i class="fa-solid fa-mobile-screen-button"></i> 1. What you are renting</div>
+      <p>Temporary access to a USA phone number and its SMS inbox, so you can receive verification codes during your rental period.</p>
+    </section>
+
+    <section class="entry-notice-section">
+      <div class="entry-notice-section-head"><i class="fa-regular fa-clock"></i> 2. Your chosen duration</div>
+      <div class="entry-notice-examples">
+        <div class="entry-notice-example"><strong>1 hour</strong><span>Number access for 1 hour</span></div>
+        <div class="entry-notice-example"><strong>1 day</strong><span>Number access for 24 hours</span></div>
+        <div class="entry-notice-example"><strong>1 year</strong><span>Number access for 12 months</span></div>
+      </div>
+      <p style="margin-top:9px">The duration is for the number and SMS inbox, not for your app account.</p>
+    </section>
+
+    <div class="entry-notice-warning">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <div><strong>When the rental expires</strong><span>Your access to the number and inbox may end. You will no longer be able to rely on it to receive new SMS codes through this rental.</span></div>
+    </div>
+
+    <div class="entry-notice-account">
+      <i class="fa-solid fa-shield-halved"></i>
+      <p><strong>Your app account is separate.</strong> Expiry does not automatically delete or deactivate your WhatsApp, Telegram, or other app account. Each platform applies its own rules.</p>
+    </div>
+
+    <section class="entry-notice-section">
+      <div class="entry-notice-section-head"><i class="fa-solid fa-rotate"></i> 3. Need the number for longer?</div>
+      <p>Renew before expiry to maintain access. If you lose the number, future verification or account recovery by SMS may become difficult.</p>
+    </section>
+
+    <button type="button" class="entry-notice-btn" id="usaRentalNoticeUnderstand">I Understand · Continue</button>
   </div>
 </div>
 <header class="header">
