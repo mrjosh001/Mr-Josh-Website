@@ -130,7 +130,16 @@ async function headers() {
 function money(n){ return '₦' + Number(n||0).toLocaleString(); }
 function selected() {
   const code = document.getElementById('area').value;
-  return areas.find(function(a){ return a.area_code === code; });
+  return areas.find(function(a){ return String(a.area_code) === String(code); });
+}
+function rememberRentalCountries(){
+  try {
+    var map = {};
+    areas.forEach(function(item){
+      if(item && item.area_code && item.title) map[String(item.area_code)] = String(item.title);
+    });
+    localStorage.setItem('mj_smsbus_country_by_area', JSON.stringify(map));
+  } catch(e) {}
 }
 function updateCost() {
   const a = selected();
@@ -202,6 +211,7 @@ async function loadAreas() {
     return;
   }
   areas = j.data;
+  rememberRentalCountries();
   sel.innerHTML = areas.map(function(a){
     var iso = countryIso(a.title);
     var flag = iso ? ('https://flagcdn.com/w20/'+iso+'.png') : '';
@@ -271,6 +281,12 @@ document.getElementById('rentBtn').onclick = async function() {
     document.body.appendChild(t);
   } catch (e) {}
   if (oid) {
+    // Preserve the exact country selected at checkout so the inbox can show
+    // the matching VPN instruction even when the rental API only returns area_code.
+    try {
+      localStorage.setItem('mj_smsbus_country_order_' + String(oid), String(a.title || ''));
+      localStorage.setItem('mj_smsbus_country_area_' + String(a.area_code), String(a.title || ''));
+    } catch(e) {}
     location.href = 'mj-sms-rent-number.html?order_id=' + encodeURIComponent(oid) + '&ok=1';
   } else {
     location.href = 'mj-sms-history.html?view=rent';
