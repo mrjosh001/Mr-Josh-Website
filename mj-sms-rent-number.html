@@ -570,7 +570,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
         '</div>'+
 
         cancelHtml+
-        (active?'<div class="n3-tip"><b>Tip:</b> use a VPN from the same country as this number when verifying. New messages show up below on their own.</div>':'')+
+        (active?'<div class="n3-tip"><b>Tip:</b> use a <b>'+(country?country+' VPN':'VPN matching this number’s country')+'</b> when verifying. Your VPN location should match the country of your rented number. If no SMS arrives, tap <b>Wake up</b>, then request the code in the app. New messages will appear below automatically.</div>':'')+
         '<div class="inbox-head"><h2>Inbox</h2><div><span class="pill" id="msgCount">0 messages</span> '+(active?'<span class="pill live">Live</span>':'')+'</div></div>'+
         '<div class="n3" id="inbox"><div class="empty">Loading messages…</div></div>'+
       '</div>';
