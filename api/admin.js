@@ -1550,17 +1550,16 @@ async function smsOrdersInboxCountHandle(body = {}) {
 }
 
 async function wipeUnusedSmsNumbersHandle() {
-  // Remove only old, terminal SMS number orders with no received code.
-  // Delete transaction history only when it is explicitly linked to the same
-  // SMS order through number_order_id / sms_order / idempotency metadata.
-  // Never use wallet_debit_id alone: it can point at an unrelated transaction.
+  // Remove only old, terminal SMS number orders with no received verification code.
+  // Rental rows store an expiry timestamp in number_orders.code, not an SMS code.
+  // Their actual inbox/code data lives in notes.inbox (SMSBus) or
+  // virtualsms_rent_messages (VirtualSMS), so inspect those sources separately.
   const cutoff = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
-  // Only cancelled, expired or refunded orders qualify. Failed orders are retained.
   const deadStatuses = ['expired', 'cancelled', 'canceled', 'refunded'];
 
   const { data: rows, error: selErr } = await supabase
     .from('number_orders')
-    .select('id, status, code, created_at, user_id, order_id, idempotency_key')
+    .select('id, source, status, code, notes, created_at, user_id, order_id, idempotency_key')
     .lt('created_at', cutoff)
     .in('status', deadStatuses)
     .limit(5000);
@@ -1569,7 +1568,50 @@ async function wipeUnusedSmsNumbersHandle() {
     return { status: 500, body: { success: false, message: 'Could not scan SMS orders: ' + selErr.message } };
   }
 
-  const toWipe = (rows || []).filter((r) => !String(r.code || '').trim());
+  const candidates = rows || [];
+  const virtualRentalIds = candidates
+    .filter((r) => String(r.source || '').toLowerCase() === 'virtualsms_rent')
+    .map((r) => r.id)
+    .filter(Boolean);
+  const virtualRentalWithCode = new Set();
+
+  if (virtualRentalIds.length) {
+    const { data: messages, error: messageErr } = await supabase
+      .from('virtualsms_rent_messages')
+      .select('rental_id, code')
+      .in('rental_id', virtualRentalIds);
+    if (messageErr) {
+      return {
+        status: 500,
+        body: {
+          success: false,
+          message: 'Could not verify VirtualSMS rental inbox codes. No SMS orders were deleted: ' + messageErr.message
+        }
+      };
+    }
+    for (const message of messages || []) {
+      if (String(message.code || '').trim()) virtualRentalWithCode.add(String(message.rental_id));
+    }
+  }
+
+  const toWipe = candidates.filter((r) => {
+    const source = String(r.source || '').toLowerCase();
+    if (source === 'smsbus_rent') {
+      let notes = r.notes;
+      if (typeof notes === 'string') {
+        try { notes = JSON.parse(notes); } catch (_) { notes = null; }
+      }
+      const inbox = notes && Array.isArray(notes.inbox) ? notes.inbox : [];
+      // Any actual verification code in the rental inbox protects the order.
+      return !inbox.some((item) => String(item && item.code || '').trim());
+    }
+    if (source === 'virtualsms_rent') {
+      return !virtualRentalWithCode.has(String(r.id));
+    }
+    // For ordinary SMS activations, number_orders.code is the received code.
+    return !String(r.code || '').trim();
+  });
+
   if (!toWipe.length) {
     return { status: 200, body: { success: true, wiped: 0, transactions_removed: 0, transactions_unmatched: 0, message: 'Nothing to remove.' } };
   }
@@ -1614,7 +1656,6 @@ async function wipeUnusedSmsNumbersHandle() {
         };
       }
       for (const tx of matches || []) {
-        // A defensive second check prevents cross-user or non-SMS history removal.
         if (tx.id != null && tx.user_id === order.user_id && String(tx.category || '').toLowerCase() === 'mj sms') {
           matchedForOrder.add(tx.id);
         }
