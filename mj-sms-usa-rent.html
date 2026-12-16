@@ -907,7 +907,7 @@ function renderDetailForm(){
     '<div class="toggle-row"><div><div class="t-label">Auto-renew</div><div class="t-hint">Renew automatically when this period ends (wallet charged)</div></div><label class="switch"><input type="checkbox" id="autoRenewChk"><span class="slider"></span></label></div>'
   );
   body.innerHTML=
-    '<div class="duration-explainer" role="note" aria-label="Important information about rental duration"><div class="de-icon"><i class="fa-regular fa-clock"></i></div><div><div class="de-title">Understand the rental duration</div><div class="de-copy">The duration is <strong>how long this US number is available to you for receiving SMS verification codes</strong>. It is not how long your WhatsApp, Telegram or other app account will last.<span class="de-example">Examples: 1 hour = receive codes during a 1-hour rental. 1 day = receive codes during a 24-hour rental. 1 year = receive codes during a 1-year rental.</span>When the rental period ends, your access to the number and its SMS inbox may end. Your app account does not automatically get deleted or expire because the number rental ends. Renew before expiry if you need to keep receiving codes on the number.</div></div></div>'+
+
     '<label class="f">Choose your rental period</label><div class="plan-grid" id="planList">'+planHtml+'</div>'+
     '<div id="gotsmsOnlyControls"><label class="f">Carrier (optional)</label><select class="f" id="carrierSel">'+carHtml+'</select>'+
     areaCodeFieldHtml()+qtyBlock+renewBlock+'</div>'+
