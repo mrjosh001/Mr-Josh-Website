@@ -4213,7 +4213,7 @@ export default async function handler(req, res) {
           has_area_code: !!rentalAreaCode
         });
       }
-      if (!rentalCountryName || /^\\d+$/.test(rentalCountryName)) {
+      if (!rentalCountryName || /^\d+$/.test(rentalCountryName)) {
         rentalCountryName = rentCountryName(rentalAreaCode, rentalCountryName);
       }
       return json(res, 200, {
