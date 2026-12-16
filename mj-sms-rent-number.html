@@ -430,10 +430,10 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
     for(var i=0;i<candidates.length;i++){
       var raw=String(candidates[i]||'').trim();
       if(!raw)continue;
-      var key=raw.toUpperCase().replace(/[\\s_-]/g,'');
+      var key=raw.toUpperCase().replace(/[\s_-]/g,'');
       if(map[key])return map[key];
       // Never display an opaque numeric provider area ID as a country.
-      if(!/^\\d+$/.test(raw)&&raw.length>2&&!/^(null|undefined|unknown)$/i.test(raw))return raw;
+      if(!/^\d+$/.test(raw)&&raw.length>2&&!/^(null|undefined|unknown)$/i.test(raw))return raw;
     }
     return '';
   }
