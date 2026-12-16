@@ -1613,7 +1613,54 @@ async function wipeUnusedSmsNumbersHandle() {
   });
 
   if (!toWipe.length) {
-    return { status: 200, body: { success: true, wiped: 0, transactions_removed: 0, transactions_unmatched: 0, message: 'Nothing to remove.' } };
+    return { status: 200, body: { success: true, wiped: 0, transactions_removed: 0, transactions_unmatched: 0, skipped_linked_records: 0, message: 'Nothing to remove.' } };
+  }
+
+  // Preserve rental orders referenced by durable refund, transfer, or reactivation
+  // records. These rows are financial/audit history and use ON DELETE RESTRICT.
+  // Never delete linked transactions first and then discover the parent cannot
+  // be removed: filter protected parents before doing any transaction cleanup.
+  const candidateIds = toWipe.map((r) => r.id).filter(Boolean);
+  const protectedOrderIds = new Set();
+  const linkedLookups = [
+    supabase.from('smsbus_rent_refund_credits').select('rental_order_id').in('rental_order_id', candidateIds),
+    supabase.from('smsbus_rent_transfers').select('rental_order_id').in('rental_order_id', candidateIds),
+    supabase.from('herosms_reactivations').select('parent_order_id').in('parent_order_id', candidateIds)
+  ];
+  const linkedResults = await Promise.all(linkedLookups);
+  for (let i = 0; i < linkedResults.length; i += 1) {
+    const result = linkedResults[i];
+    if (result.error) {
+      return {
+        status: 500,
+        body: {
+          success: false,
+          message: 'Could not verify SMS order dependencies. No transactions or SMS orders were deleted: ' + result.error.message,
+          wiped: 0,
+          transactions_removed: 0
+        }
+      };
+    }
+  }
+  for (const row of linkedResults[0].data || []) if (row.rental_order_id) protectedOrderIds.add(String(row.rental_order_id));
+  for (const row of linkedResults[1].data || []) if (row.rental_order_id) protectedOrderIds.add(String(row.rental_order_id));
+  for (const row of linkedResults[2].data || []) if (row.parent_order_id) protectedOrderIds.add(String(row.parent_order_id));
+
+  const safeToWipe = toWipe.filter((r) => !protectedOrderIds.has(String(r.id)));
+  const skipped_linked_records = toWipe.length - safeToWipe.length;
+
+  if (!safeToWipe.length) {
+    return {
+      status: 200,
+      body: {
+        success: true,
+        wiped: 0,
+        transactions_removed: 0,
+        transactions_unmatched: 0,
+        skipped_linked_records,
+        message: skipped_linked_records + ' old order(s) retained because refund, transfer, or reactivation records reference them.'
+      }
+    };
   }
 
   // Resolve every transaction match before deleting anything. The transactions
@@ -1621,7 +1668,7 @@ async function wipeUnusedSmsNumbersHandle() {
   const transactionIds = new Set();
   let transactions_unmatched = 0;
 
-  for (const order of toWipe) {
+  for (const order of safeToWipe) {
     if (!order.id || !order.user_id) continue;
     const matchedForOrder = new Set();
     const base = () => supabase
@@ -1689,7 +1736,7 @@ async function wipeUnusedSmsNumbersHandle() {
   }
 
   let wiped = 0;
-  const ids = toWipe.map((r) => r.id).filter(Boolean);
+  const ids = safeToWipe.map((r) => r.id).filter(Boolean);
   for (let i = 0; i < ids.length; i += 200) {
     const chunk = ids.slice(i, i + 200);
     const { error, count } = await supabase
@@ -1704,7 +1751,8 @@ async function wipeUnusedSmsNumbersHandle() {
           message: 'SMS order cleanup failed after transaction cleanup: ' + error.message,
           wiped,
           transactions_removed,
-          transactions_unmatched
+          transactions_unmatched,
+          skipped_linked_records
         }
       };
     }
@@ -1718,6 +1766,7 @@ async function wipeUnusedSmsNumbersHandle() {
       wiped,
       transactions_removed,
       transactions_unmatched,
+      skipped_linked_records,
       message: wiped + ' unused number(s) removed; ' + transactions_removed + ' linked transaction record(s) removed.'
     }
   };
