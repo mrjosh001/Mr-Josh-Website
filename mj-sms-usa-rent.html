@@ -58,6 +58,19 @@ select.f{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .plan.sold-out{opacity:.55;cursor:not-allowed;border-style:dashed;background:var(--card);box-shadow:none}
 .plan .stock-status{display:block;margin-top:5px;font-size:10px;font-weight:900;letter-spacing:.04em;color:var(--danger);text-transform:uppercase}
 .plan .supplier{display:block;font-size:10px;font-weight:800;letter-spacing:.02em;color:var(--muted);margin-bottom:5px}.plan .dur{font-weight:800;font-size:12px;line-height:1.2;word-break:break-word}
+/* Mandatory USA rental information shown on every page entry */
+.entry-notice{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(2,6,23,.78);backdrop-filter:blur(10px)}
+.entry-notice[hidden]{display:none}
+.entry-notice-card{width:100%;max-width:440px;max-height:90dvh;overflow-y:auto;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:22px;padding:22px;box-shadow:0 24px 70px rgba(0,0,0,.4)}
+.entry-notice-icon{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:var(--primary-glow);color:var(--primary);font-size:21px;margin-bottom:14px}
+.entry-notice-card h2{font-size:19px;font-weight:800;line-height:1.25;margin-bottom:9px}
+.entry-notice-card p{font-size:13px;line-height:1.65;color:var(--muted);margin-bottom:12px}
+.entry-notice-examples{display:grid;gap:8px;margin:14px 0}
+.entry-notice-example{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:11px;background:var(--bg);font-size:12px}
+.entry-notice-example strong{color:var(--text)}
+.entry-notice-warning{padding:12px 13px;border-radius:12px;background:var(--primary-glow);font-size:12px;line-height:1.6;color:var(--text);margin:14px 0}
+.entry-notice-btn{width:100%;border:0;border-radius:13px;padding:14px;background:var(--primary);color:#fff;font:800 14px inherit;cursor:pointer;margin-top:4px}
+body.notice-open{overflow:hidden}
 .duration-explainer{display:flex;gap:12px;align-items:flex-start;padding:14px;margin:0 0 14px;border:1px solid color-mix(in srgb,var(--primary) 38%,var(--border));border-radius:14px;background:var(--primary-glow)}
 .duration-explainer .de-icon{width:34px;height:34px;display:flex;align-items:center;justify-content:center;flex:0 0 34px;border-radius:10px;background:var(--primary);color:#fff;font-size:15px}
 .duration-explainer .de-title{font-size:13px;font-weight:800;color:var(--text);margin-bottom:5px}
@@ -139,7 +152,21 @@ select.f{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 </style>
     <script src="/js/mj-pwa-pin.js" defer></script>
 </head>
-<body>
+<body class="notice-open">
+<div class="entry-notice" id="usaRentalEntryNotice" role="dialog" aria-modal="true" aria-labelledby="usaRentalNoticeTitle">
+  <div class="entry-notice-card">
+    <div class="entry-notice-icon"><i class="fa-solid fa-circle-info"></i></div>
+    <h2 id="usaRentalNoticeTitle">Important: Understand your USA number rental</h2>
+    <p>The rental duration is how long the USA number is assigned and available for you to receive SMS verification codes. It is <strong>not</strong> the lifespan of your WhatsApp, Telegram, or other app account.</p>
+    <div class="entry-notice-examples">
+      <div class="entry-notice-example"><strong>1 hour</strong><span>Number access for 1 hour</span></div>
+      <div class="entry-notice-example"><strong>1 day</strong><span>Number access for 24 hours</span></div>
+      <div class="entry-notice-example"><strong>1 year</strong><span>Number access for 1 year</span></div>
+    </div>
+    <div class="entry-notice-warning"><strong>When the rental expires:</strong> access to the rented number and its SMS inbox may end. Your app account is not automatically deleted or expired. Renew before the rental ends if you still need to receive verification codes on that number.</div>
+    <button type="button" class="entry-notice-btn" id="usaRentalNoticeUnderstand">I Understand</button>
+  </div>
+</div>
 <header class="header">
   <a href="mj-sms-choose-server.html" class="back"><i class="fa-solid fa-arrow-left"></i></a>
   <h1 class="page-title">USA Physical Rental</h1>
@@ -260,6 +287,15 @@ select.f{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 
 <script>
 (function(){
+var usaNotice=document.getElementById('usaRentalEntryNotice');
+var usaNoticeButton=document.getElementById('usaRentalNoticeUnderstand');
+if(usaNotice&&usaNoticeButton){
+  document.body.classList.add('notice-open');
+  usaNoticeButton.addEventListener('click',function(){
+    usaNotice.hidden=true;
+    document.body.classList.remove('notice-open');
+  });
+}
 const SUPABASE_URL='https://atczodlljmlayvldxfmv.supabase.co';
 const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,storage: (function () {
