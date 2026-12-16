@@ -808,7 +808,7 @@ export default async function handler(req, res) {
       ? process.env.ESIM_REMINDER_MANUAL_SECRET || ''
       : process.env.CRON_SECRET || '').trim();
     if (!expectedSecret) {
-      return res.status(503).json({ success: false, message: 'Scheduled reminder job is not configured.' });
+      return res.status(503).json({ success: false, message: isManualRun ? 'Manual reminder trigger is not configured.' : 'Scheduled reminder job is not configured.' });
     }
     if (String(req.headers.authorization || '') !== 'Bearer ' + expectedSecret) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
