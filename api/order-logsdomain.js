@@ -844,8 +844,17 @@ async function handleBulkmailProductOrder(req, res, body) {
       if (item && typeof item.details === 'string') return item.details.trim();
       return '';
     }).filter(Boolean);
-    const credentials = lines.join('\n\n');
+    const rawCredentials = lines.join('\n\n');
     const manualDelivery = isBulkmailManualDelivery(items, status);
+    // Use the shared supplier formatter for completed BulkMail deliveries.
+    // Keep the exact supplier payload separately for admin troubleshooting.
+    let credentials = rawCredentials;
+    if (!manualDelivery && /complete|success|delivered/.test(status) && lines.length >= quantity) {
+      try { credentials = formatCredentials(rawCredentials, customerProductName) || rawCredentials; }
+      catch (formatError) {
+        console.error('[bulkmail purchase] credential formatter failed; raw preserved', formatError?.message || formatError);
+      }
+    }
     const completed = !manualDelivery && /complete|success|delivered/.test(status) && lines.length >= quantity;
     const finalStatus = completed ? 'completed' : 'pending_review';
     const receiptText = completed ? credentials :
@@ -1046,7 +1055,12 @@ async function handleBulkmailOrderPoll(req, res) {
       // reconciliation after BulkMail has marked the order delivered.
       if (!supplierCompleted || lines.length < quantity) continue;
 
-      const credentials = lines.join('\n\n');
+      const rawCredentials = lines.join('\n\n');
+      let credentials = rawCredentials;
+      try { credentials = formatCredentials(rawCredentials, order.product_name) || rawCredentials; }
+      catch (formatError) {
+        console.error('[bulkmail poll] credential formatter failed; raw preserved', formatError?.message || formatError);
+      }
       const { data: updatedOrder, error: updateError } = await supabase.from('orders')
         .update({
           status: 'completed',
