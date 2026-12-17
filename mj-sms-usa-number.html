@@ -407,7 +407,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
         '</div>'+
         /* 2. primary actions */
         '<div class="n3-two">'+
-          (active && !isVsRent ? '<button type="button" class="n3-btn n3-primary" id="btnWake"><i class="fa-solid fa-bolt"></i> Wake up</button>' : '')+
+          (active && !isVsRent ? '<button type="button" class="n3-btn n3-primary" id="btnWake"><i class="fa-solid fa-bolt"></i> Activate SIM</button>' : '')+
           (active ? '<button type="button" class="n3-btn n3-ghost" id="btnRefresh"><i class="fa-solid fa-rotate"></i> Refresh SMS</button>' : '')+
         '</div>'+
         '<div class="flash" id="flash"></div>'+
@@ -425,7 +425,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
           '<div id="refundSlot">'+
             (isVsRent && active && !hasReceivedCode ? '' : (canCancel ? '<button type="button" class="n3-btn n3-danger n3-sm" id="btnCancel"><i class="fa-solid fa-ban"></i> Cancel &amp; refund</button>' : (active && hasReceivedCode ? LOCKED : '')))+
           '</div>'+
-          (active ? '<div class="n3-tip"><b>Tip:</b> use a USA VPN when verifying. '+(isMultiPack?'Codes for <b>both apps</b> land in this same inbox. ':'')+'If no SMS arrives, tap Wake up, then request the code in the app.</div>' : '')+
+          (active ? '<div class="n3-tip"><b>Tip:</b> use a USA VPN when verifying. '+(isMultiPack?'Codes for <b>both apps</b> land in this same inbox. ':'')+'If no SMS arrives, tap Activate SIM, then request the code in the app.</div>' : '')+
         '</div></div>'+
         /* 4. the inbox */
         '<div class="inbox-head"><h2>Inbox</h2><div class="pills"><span class="pill" id="messageCount">0 messages</span>'+(active?'<span class="pill live">Live</span>':'')+'</div></div>'+
@@ -442,11 +442,11 @@ body{font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;backgrou
       if(wake.classList.contains('is-busy')) return;
       wake.classList.add('is-busy'); wake.disabled = true;
       var prev = wake.innerHTML;
-      wake.innerHTML = '<i class="fa-solid fa-spinner spin"></i> Waking…';
-      setFlash('Waking number. please wait…', true);
+      wake.innerHTML = '<i class="fa-solid fa-spinner spin"></i> Activating…';
+      setFlash('Activating SIM. please wait…', true);
       var j = await api('wake', { method:'POST', body:{ rent_id: rentId } });
       wake.classList.remove('is-busy'); wake.disabled = false; wake.innerHTML = prev;
-      setFlash(j.message || (j.success ? (isMultiPack?'Number ready. both services can receive SMS':'Number is ready for SMS') : 'Wake failed'), !!j.success);
+      setFlash(j.message || (j.success ? (isMultiPack?'Number ready. both services can receive SMS':'Number is ready for SMS') : 'SIM activation failed'), !!j.success);
       if(j.success) loadMessages();
     };
     document.getElementById('btnRefresh').onclick = async function(){
