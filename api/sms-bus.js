@@ -1250,6 +1250,159 @@ async function gotsmsLoadRentIndex(wantedIds = []) {
   return { ok: false, status: 503, rows: [], partial: true };
 }
 
+
+/**
+ * Reconcile ambiguous single-rental purchases against GotSMS' documented
+ * GET /api/rents collection. Never repeat the purchase POST.
+ * A refund is allowed only after a complete supplier index has no plausible
+ * match and the attempt is older than the settlement window.
+ */
+async function gotsmsReconcilePendingRentals() {
+  const now = Date.now();
+  const refundAfterMs = 8 * 60 * 1000;
+  const matchWindowMs = 5 * 60 * 1000;
+  const { data: pending, error: pendingError } = await supabase
+    .from('number_orders')
+    .select('id,user_id,customer_id,order_id,idempotency_key,service_id,service_name,price,supplier_price,phone_number,code,status,refunded,notes,wallet_debit_id,created_at')
+    .eq('source', 'gotsms').eq('refunded', false)
+    .in('status', ['processing', 'reconciliation_required', 'refund_pending'])
+    .like('order_id', 'PENDING-GOTSMS-%').order('created_at', { ascending: true }).limit(100);
+  if (pendingError) throw pendingError;
+  const rows = (pending || []).filter((row) => Number(row.wallet_debit_id) > 0);
+  if (!rows.length) return { scanned: 0, recovered: 0, refunded: 0, unresolved: 0 };
+
+  // Fetch the complete unfiltered collection. Partial supplier data is never
+  // sufficient evidence to refund a customer.
+  const rents = [];
+  let page = 1;
+  while (page <= 100) {
+    const g = await gotsmsFetch('/api/rents?per_page=100&page=' + page, { timeoutMs: 12000, maxAttemptsOverride: 3 });
+    if (!g.ok || g.data?.success === false) {
+      return { scanned: rows.length, recovered: 0, refunded: 0, unresolved: rows.length, supplier_check_failed: true, supplier_http_status: g.status || null };
+    }
+    const chunk = gotsmsListPayload(g.data);
+    rents.push(...chunk);
+    const meta = gotsmsMetaPayload(g.data);
+    const lastPage = Number(meta.last_page || meta.lastPage || meta.total_pages || meta.pages || 0);
+    if ((lastPage > 0 && page >= lastPage) || (!lastPage && chunk.length < 100) || !chunk.length) break;
+    page += 1;
+  }
+  if (page > 100) return { scanned: rows.length, recovered: 0, refunded: 0, unresolved: rows.length, supplier_index_incomplete: true };
+
+  const rentInfo = rents.map((rent) => ({
+    rent,
+    id: String(rent?.id ?? rent?.rent_id ?? '').trim(),
+    planId: String(rent?.plan?.id ?? rent?.plan_id ?? '').trim(),
+    serviceId: String(rent?.service?.id ?? rent?.service_id ?? '').trim(),
+    activeFrom: Date.parse(String(rent?.active_from || rent?.created_at || '')),
+    supplierPrice: Number(rent?.plan?.price ?? rent?.price)
+  })).filter((x) => x.id && x.planId && Number.isFinite(x.activeFrom));
+
+  const candidates = new Map();
+  for (const row of rows) {
+    let meta = {};
+    try { meta = JSON.parse(String(row.notes || '{}')); } catch (_) {}
+    const planId = String(meta.plan_id || '').trim();
+    const serviceId = String(row.service_id || '').trim();
+    const created = Date.parse(String(row.created_at || ''));
+    const list = (!planId || !Number.isFinite(created)) ? [] : rentInfo.filter((item) => {
+      if (item.planId !== planId) return false;
+      if (serviceId && item.serviceId && item.serviceId !== serviceId) return false;
+      if (Math.abs(item.activeFrom - created) > matchWindowMs) return false;
+      const expected = Number(row.supplier_price || 0);
+      if (expected > 0 && item.supplierPrice > 0 && Math.abs(expected - item.supplierPrice) > Math.max(0.03, expected * 0.02)) return false;
+      return true;
+    }).map((item) => ({ ...item, delta: Math.abs(item.activeFrom - created) })).sort((a, b) => a.delta - b.delta);
+    candidates.set(row.id, list);
+  }
+
+  // A match must be the clear nearest candidate for both the attempt and rent.
+  const assignments = [];
+  const assignedRentIds = new Set();
+  for (const row of rows) {
+    const list = candidates.get(row.id) || [];
+    if (!list.length) continue;
+    const best = list[0];
+    if (list.length > 1 && list[1].delta - best.delta < 30000) continue;
+    const competitors = rows.flatMap((other) => {
+      if (other.id === row.id) return [];
+      const hit = (candidates.get(other.id) || []).find((x) => x.id === best.id);
+      return hit ? [{ delta: hit.delta }] : [];
+    }).sort((a, b) => a.delta - b.delta);
+    if (competitors.length && competitors[0].delta - best.delta < 30000) continue;
+    if (assignedRentIds.has(best.id)) continue;
+    assignedRentIds.add(best.id);
+    assignments.push({ row, rent: best.rent });
+  }
+
+  let recovered = 0, refunded = 0, unresolved = 0;
+  for (const { row, rent } of assignments) {
+    const rentId = String(rent.id ?? rent.rent_id);
+    let meta = {};
+    try { meta = JSON.parse(String(row.notes || '{}')); } catch (_) {}
+    const planLabel = rent.plan?.duration_translation || meta.duration_translation || '';
+    const serviceName = rent.service?.name || String(row.service_name || 'USA rental').split(' · ')[0];
+    const expiry = rent.active_till || rent.online_till || null;
+    const nextStatus = expiry && Date.parse(String(expiry)) <= now ? 'completed' : (rent.status || 'active');
+    const orderId = 'GS-' + rentId.slice(0, 8) + '-' + Date.now().toString(36);
+    const nextNotes = { ...meta, supplier_outcome: 'recovered_from_supplier_rent_list', linked_rent_ids: [rentId], reconciliation_checked_at: new Date().toISOString() };
+    const { data: changed, error: saveError } = await supabase.from('number_orders').update({
+      order_id: orderId, idempotency_key: 'gotsms-' + rentId,
+      phone_number: rent.phone || rent.number || null,
+      service_name: [serviceName, planLabel].filter(Boolean).join(' · '),
+      service_id: String(rent.service?.id || row.service_id || 'gotsms'),
+      code: expiry ? String(expiry) : row.code, status: nextStatus,
+      notes: JSON.stringify(nextNotes), updated_at: new Date().toISOString()
+    }).eq('id', row.id).eq('refunded', false)
+      .in('status', ['processing', 'reconciliation_required', 'refund_pending']).select('id');
+    if (saveError || !changed?.length) { unresolved += 1; continue; }
+    const { error: txError } = await supabase.from('transactions').update({
+      status: 'completed', external_reference: rentId,
+      title: 'USA number rental · ' + serviceName,
+      subtitle: String(rent.phone || rent.number || '') + ' · ' + String(planLabel || ''),
+      supplier_order: { provider: 'gotsms', rent_id: rentId, order_id: orderId, request_id: meta.request_id || null }
+    }).eq('user_id', row.user_id).eq('category', 'MJ SMS').eq('type', 'purchase')
+      .eq('external_reference', String(row.wallet_debit_id));
+    if (txError) console.error('[gotsms reconcile] transaction update failed', txError.message);
+    recovered += 1;
+    await notifyUserPush(row.user_id, 'Your number is ready', 'Your rental has been confirmed. Open Number History to access the number and inbox.', '/sms-history.html', 'sms_rent');
+  }
+
+  const assignedOrderIds = new Set(assignments.map((x) => x.row.id));
+  for (const row of rows) {
+    if (assignedOrderIds.has(row.id)) continue;
+    if ((candidates.get(row.id) || []).length) { unresolved += 1; continue; }
+    const age = now - (Date.parse(String(row.created_at || '')) || now);
+    if (age < refundAfterMs) { unresolved += 1; continue; }
+    const refund = await refundWalletDebit(supabase, row.user_id, row.wallet_debit_id);
+    if (!refund?.ok) {
+      await supabase.from('number_orders').update({ status: 'refund_pending', updated_at: new Date().toISOString() }).eq('id', row.id).eq('refunded', false);
+      console.error('[gotsms reconcile] exact wallet refund failed', { order_row: row.id, wallet_debit_id: row.wallet_debit_id });
+      unresolved += 1;
+      continue;
+    }
+    const checkedAt = new Date().toISOString();
+    let oldNotes = {};
+    try { oldNotes = JSON.parse(String(row.notes || '{}')); } catch (_) {}
+    const refundNotes = { ...oldNotes, supplier_outcome: 'no_matching_rent_found_after_complete_supplier_check', reconciliation_checked_at: checkedAt, wallet_refund: 'confirmed' };
+    const { data: changed, error: updateError } = await supabase.from('number_orders').update({
+      status: 'refunded', refunded: true, notes: JSON.stringify(refundNotes), updated_at: checkedAt
+    }).eq('id', row.id).eq('refunded', false)
+      .in('status', ['processing', 'reconciliation_required', 'refund_pending']).select('id');
+    if (updateError || !changed?.length) {
+      console.error('[gotsms reconcile] refund succeeded but order status update needs repair', { order_row: row.id, error: updateError?.message || 'row not changed' });
+      unresolved += 1;
+      continue;
+    }
+    await supabase.from('transactions').update({ status: 'refunded', subtitle: 'Rental was not created — wallet refunded' })
+      .eq('user_id', row.user_id).eq('category', 'MJ SMS').eq('type', 'purchase')
+      .eq('external_reference', String(row.wallet_debit_id));
+    refunded += 1;
+    await notifyUserPush(row.user_id, 'Rental failed — refunded', 'The number could not be confirmed. ₦' + Number(row.price || 0).toLocaleString() + ' has been returned to your wallet.', '/sms-history.html', 'sms_refund');
+  }
+  return { scanned: rows.length, supplier_rents_checked: rents.length, recovered, refunded, unresolved, supplier_index_complete: true };
+}
+
 function gotsmsFindRentInIndex(index, rentId) {
   const id = String(rentId || '');
   return (index?.rows || []).find((r) => String(r.id ?? r.rent_id ?? '') === id) || null;
@@ -4662,6 +4815,21 @@ export default async function handler(req, res) {
     // ===================== GotSMS USA rentals (gotsms_*) =====================
     if (String(action).startsWith('gotsms_')) {
       const ga = action;
+
+      if ((method === 'GET' || method === 'POST') && ga === 'gotsms_reconcile') {
+        const cronSecret = String(process.env.CRON_SECRET || '').trim();
+        if (!cronSecret || String(req.headers.authorization || '') !== 'Bearer ' + cronSecret) {
+          return json(res, 401, { success: false, message: 'Unauthorized' });
+        }
+        try {
+          const result = await gotsmsReconcilePendingRentals();
+          return json(res, 200, { success: true, message: 'Rental reconciliation completed.', data: result });
+        } catch (e) {
+          console.error('[gotsms reconcile] sweep failed', e?.message || e);
+          return json(res, 500, { success: false, message: 'Rental reconciliation could not be completed.' });
+        }
+      }
+
 
       if (method === 'GET' && ga === 'gotsms_balance') {
         const auth = await requireAuth(req);
