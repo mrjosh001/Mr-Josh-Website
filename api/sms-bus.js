@@ -5687,10 +5687,12 @@ export default async function handler(req, res) {
           const wanted = String(status).toLowerCase();
           filtered = filtered.filter((r) => {
             const liveStatus = String(r.status || '').toLowerCase();
-            const till = r.active_till || r.expires_at || r.online_till || null;
+            const rid = String(r.id ?? r.rent_id ?? '');
+            const saved = (mine || []).find((row) => String(row.idempotency_key || '') === `gotsms-${rid}`);
+            const till = r.active_till || r.expires_at || r.online_till || (saved && saved.code) || null;
             const tillMs = till ? Date.parse(String(till)) : 0;
             if (wanted === 'active') return ['active','pending','waiting','waiting_for_code'].includes(liveStatus) ||
-              (['completed','complete','success'].includes(liveStatus) && tillMs > Date.now());
+              (['completed','complete','success','finished','expired','ended'].includes(liveStatus) && tillMs > Date.now());
             if (wanted === 'finished') return ['finished','expired','ended'].includes(liveStatus) ||
               (['completed','complete','success'].includes(liveStatus) && (!tillMs || tillMs <= Date.now()));
             return liveStatus === wanted;
@@ -5830,11 +5832,14 @@ if (method === 'GET' && ga === 'gotsms_messages') {
         if (g.ok && msgs.length > 0) {
           try {
             const key = `gotsms-${rent_id}`;
-            const { data: row } = await supabase.from('number_orders').select('id, service_name, phone_number').eq('user_id', auth.userId).eq('source', 'gotsms').eq('idempotency_key', key).maybeSingle();
+            const { data: row } = await supabase.from('number_orders').select('id, service_name, phone_number, status, code').eq('user_id', auth.userId).eq('source', 'gotsms').eq('idempotency_key', key).maybeSingle();
             if (row && !/sms\s*received/i.test(String(row.service_name || ''))) {
               // SMS receipt marks usage, not the end of a timed rental.
               // Keep the rental active so its inbox remains available until expiry.
-              await supabase.from('number_orders').update({ service_name: (row.service_name || 'USA rental') + ' · SMS received' }).eq('id', row.id);
+              const patch = { service_name: (row.service_name || 'USA rental') + ' · SMS received' };
+              const expiryMs = row.code && !isNaN(Date.parse(String(row.code))) ? Date.parse(String(row.code)) : 0;
+              if (expiryMs > Date.now() && !['refunded','cancelled','canceled'].includes(String(row.status || '').toLowerCase())) patch.status = 'active';
+              await supabase.from('number_orders').update(patch).eq('id', row.id);
               const last = msgs[msgs.length - 1] || msgs[0] || {};
               const push = buildSmsCodePush({
                 phone: row.phone_number,
