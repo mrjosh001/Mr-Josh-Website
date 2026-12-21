@@ -703,6 +703,22 @@ async function gotsmsHandleWebhook(req, res) {
         return json(res, 200, { success: true, ignored: true, reason: 'terminal_wallet_state' });
       }
 
+      // A short timed rental must remain active for its full purchased window.
+      // Some provider "rent.ended" events can arrive after the first SMS rather
+      // than at the actual expiry, so do not let that event close a 15-minute
+      // rental while its locally saved expiry is still in the future.
+      const savedExpiryMs = order.code ? Date.parse(String(order.code)) : 0;
+      if (gotsmsIs15MinuteRental(order) && Number.isFinite(savedExpiryMs) && savedExpiryMs > Date.now()) {
+        await gotsmsWebhookUpdateOrder(order.id, {
+          notes: gotsmsPackNotes(meta.inbox, meta.wh_ids, meta),
+          status: 'active'
+        });
+        return json(res, 200, {
+          success: true, event, status: 'active',
+          ignored: true, reason: '15_minute_rental_still_within_purchased_window'
+        });
+      }
+
       let supplierMessagesVerified = false;
       let supplierHasSms = false;
       const checkRentId = rentId || String(order.idempotency_key || '').replace(/^gotsms-/, '');
