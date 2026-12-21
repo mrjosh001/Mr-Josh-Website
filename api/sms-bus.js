@@ -4823,6 +4823,7 @@ export default async function handler(req, res) {
         }
         try {
           const result = await gotsmsReconcilePendingRentals();
+          console.info('[gotsms reconcile] sweep completed', result);
           return json(res, 200, { success: true, message: 'Rental reconciliation completed.', data: result });
         } catch (e) {
           console.error('[gotsms reconcile] sweep failed', e?.message || e);
