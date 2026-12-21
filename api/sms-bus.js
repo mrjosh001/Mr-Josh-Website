@@ -1049,11 +1049,28 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
       const orderWindowMinutes = gotsmsIs15MinuteRental(order) ? 5 : windowMinutes;
       const orderWindowMs = Math.min(30, Math.max(3, Number(orderWindowMinutes) || 15)) * 60 * 1000;
       const left = till - Date.now();
-      if (left <= 0 || left > orderWindowMs) { skipped += 1; continue; }
-
-      checked += 1;
       const rentId = String(order.idempotency_key || '').replace(/^gotsms-/, '').trim();
       if (!rentId) { skipped += 1; continue; }
+
+      // Once a timed rental with an SMS has actually reached its expiry,
+      // complete its order and purchase ledger entry. Never do this on SMS receipt.
+      if (left <= 0) {
+        const metaAtExpiry = gotsmsNotesMeta(order.notes);
+        const hadSmsAtExpiry = /sms\s*received/i.test(String(order.service_name || ''))
+          || (Array.isArray(metaAtExpiry.inbox) && metaAtExpiry.inbox.length > 0);
+        if (hadSmsAtExpiry) {
+          const { data: ended } = await supabase.from('number_orders')
+            .update({ status: 'completed' })
+            .eq('id', order.id).eq('status', 'active').eq('refunded', false)
+            .select('id').maybeSingle();
+          if (ended) await gotsmsSetPurchaseTxStatus(order.user_id, rentId, ['pending'], 'completed');
+        }
+        skipped += 1;
+        continue;
+      }
+      if (left > orderWindowMs) { skipped += 1; continue; }
+
+      checked += 1;
 
       // Per-rental durable lock prevents overlapping minute-cron runs and
       // customer cancel/renew actions from racing the automatic cancellation.
