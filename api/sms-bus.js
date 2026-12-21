@@ -987,6 +987,19 @@ async function claimGotsmsRefund(orderId) {
  * GotSMS: refund only if requested (before/within window) and no SMS received.
  * We only credit the wallet when the supplier accepts the refund.
  */
+function gotsmsIs15MinuteRental(order) {
+  const name = String(order?.service_name || '');
+  let notes = order?.notes;
+  if (typeof notes === 'string') {
+    try { notes = JSON.parse(notes); } catch (_) { notes = {}; }
+  }
+  const minutes = Number(notes?.plan_duration_minutes || notes?.duration_in_minutes || 0);
+  if (minutes === 15 || String(notes?.plan_duration_key || '') === '15_minute') return true;
+  const durationText = String(notes?.duration_translation || notes?.plan_label || '');
+  const is15 = (value) => /(?:^|\\D)15\\s*(?:-|_)?\\s*(?:min|mins|minute|minutes)(?:\\D|$)/i.test(value);
+  return is15(name) || is15(durationText);
+}
+
 async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } = {}) {
   const now = Date.now();
   const windowMs = Math.min(30, Math.max(3, Number(windowMinutes) || 15)) * 60 * 1000;
@@ -1032,8 +1045,10 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
         errors.push(`Order ${order.id} has no reliable expiry timestamp; manual review required`);
         continue;
       }
+      const orderWindowMinutes = gotsmsIs15MinuteRental(order) ? 5 : windowMinutes;
+      const orderWindowMs = Math.min(30, Math.max(3, Number(orderWindowMinutes) || 15)) * 60 * 1000;
       const left = till - Date.now();
-      if (left <= 0 || left > windowMs) { skipped += 1; continue; }
+      if (left <= 0 || left > orderWindowMs) { skipped += 1; continue; }
 
       checked += 1;
       const rentId = String(order.idempotency_key || '').replace(/^gotsms-/, '').trim();
@@ -4823,7 +4838,7 @@ export default async function handler(req, res) {
           service_id: String(plan?.service?.id || service_id || 'gotsms'), service_name: String(plan?.service?.name || 'USA rental') + ' · processing',
           phone_number: null, price, wallet_debit_id: debit.wallet_debit_id, supplier_price: supplierUsd,
           currency: 'NGN', status: 'processing', refunded: false,
-          notes: JSON.stringify({ request_id: requestId, plan_id, supplier_outcome: 'pending' })
+          notes: JSON.stringify({ request_id: requestId, plan_id, plan_duration_minutes: Number(plan?.duration_in_minutes) || (gotsmsDurationKey(plan) === '15_minute' ? 15 : null), plan_duration_key: gotsmsDurationKey(plan), duration_translation: plan?.duration_translation || null, supplier_outcome: 'pending' })
         };
         const { data: pendingOrder, error: pendingOrderError } = await supabase.from('number_orders')
           .insert(pendingOrderRow).select('id').single();
@@ -4935,7 +4950,7 @@ export default async function handler(req, res) {
           service_name: displayBits.join(' · '), service_id: String(rent.service?.id || plan?.service?.id || service_id || 'gotsms'),
           phone_number: rent.phone, price, supplier_price: supplierUsd, status: rent.status || 'active',
           code: rent.active_till ? String(rent.active_till) : null,
-          notes: JSON.stringify({ request_id: requestId, linked_rent_ids: [String(rent.id)], multi: false, services: [], inbox: [], wh_ids: [] })
+          notes: JSON.stringify({ request_id: requestId, plan_id, plan_duration_minutes: Number(plan?.duration_in_minutes) || (gotsmsDurationKey(plan) === '15_minute' ? 15 : null), plan_duration_key: gotsmsDurationKey(plan), duration_translation: plan?.duration_translation || null, linked_rent_ids: [String(rent.id)], multi: false, services: [], inbox: [], wh_ids: [] })
         };
         let orderUpdate = await supabase.from('number_orders').update(finalOrder).eq('id', pendingOrder.id).select('id');
         if (orderUpdate.error || !orderUpdate.data?.length) {
