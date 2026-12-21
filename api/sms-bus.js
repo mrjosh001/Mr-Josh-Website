@@ -1392,21 +1392,36 @@ async function gotsmsFetch(path, { method = 'GET', body, timeoutMs = 20000, maxA
 }
 
 function gotsmsPlanUnavailable(plan) {
-  if (!plan || typeof plan !== 'object') return true;
-  const falseValues = new Set([false, 0, '0', 'false', 'no', 'unavailable', 'out_of_stock', 'out of stock', 'sold_out', 'sold out']);
-    for (const key of ['is_available', 'available', 'in_stock', 'has_stock', 'stock_available']) {
-    if (Object.prototype.hasOwnProperty.call(plan, key) && falseValues.has(
-      typeof plan[key] === 'string' ? plan[key].trim().toLowerCase() : plan[key]
-    )) return true;
+  // A missing/unknown stock field must not be interpreted as sold out.
+  // Only explicit availability flags, explicit unavailable statuses, and
+  // clearly named inventory counters can mark a live supplier plan unavailable.
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return true;
+
+  const unavailableValues = new Set([
+    false, 0, '0', 'false', 'no', 'unavailable',
+    'out_of_stock', 'out-of-stock', 'out of stock', 'outofstock',
+    'sold_out', 'sold-out', 'sold out'
+  ]);
+
+  for (const key of ['is_available', 'available', 'in_stock', 'has_stock', 'stock_available']) {
+    if (!Object.prototype.hasOwnProperty.call(plan, key) || plan[key] == null) continue;
+    const value = typeof plan[key] === 'string' ? plan[key].trim().toLowerCase() : plan[key];
+    if (unavailableValues.has(value)) return true;
   }
+
   for (const key of ['status', 'stock_status', 'availability']) {
     const value = plan[key];
-    if (typeof value === 'string' && falseValues.has(value.trim().toLowerCase())) return true;
+    if (typeof value === 'string' && unavailableValues.has(value.trim().toLowerCase())) return true;
   }
-  for (const key of ['stock', 'quantity', 'available_count', 'remaining']) {
-    if (Object.prototype.hasOwnProperty.call(plan, key) && plan[key] != null &&
-        Number.isFinite(Number(plan[key])) && Number(plan[key]) <= 0) return true;
+
+  // Do not use generic "quantity" or "remaining" fields as stock indicators:
+  // providers may use them for non-inventory metadata. These names are explicit.
+  for (const key of ['stock', 'available_count']) {
+    if (!Object.prototype.hasOwnProperty.call(plan, key) || plan[key] == null || plan[key] === '') continue;
+    const count = Number(plan[key]);
+    if (Number.isFinite(count) && count <= 0) return true;
   }
+
   return false;
 }
 
