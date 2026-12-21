@@ -5776,18 +5776,59 @@ export default async function handler(req, res) {
         if (!order) return json(res, 403, { success: false, message: 'Rental not found' });
         const ids = await gotsmsResolveLinkedRentIds(auth.userId, rent_id, order);
         let anyOk = false;
-        let lastMsg = 'Wake up failed';
+        let lastMsg = 'GotSMS could not activate this SIM. Please try again shortly.';
         let lastData = null;
+        const failures = [];
         for (const id of ids) {
           try {
+            // Check the provider's live wake-up state first. The UI can be stale
+            // while a SIM is already queued, activating, ready, or in cooldown.
+            const statusRes = await gotsmsFetch(`/api/numbers/${encodeURIComponent(id)}/status`, {
+              timeoutMs: 8000, maxAttemptsOverride: 1
+            });
+            const liveStatus = statusRes.data?.data || null;
+            if (statusRes.ok && statusRes.data?.success && liveStatus?.can_wake_up === false) {
+              const state = String(liveStatus.status || '').toLowerCase();
+              const seconds = Math.max(0, Number(liveStatus.wakeup_time_left_seconds) || 0);
+              if (['in_queue', 'queued', 'activating', 'waking', 'ready', 'online'].includes(state) || seconds > 0) {
+                anyOk = true;
+                lastData = liveStatus;
+                lastMsg = state === 'ready' || state === 'online'
+                  ? 'SIM is already active and ready to receive SMS.'
+                  : 'SIM activation is already in progress. Wait until it is ready before requesting the code.';
+                continue;
+              }
+              failures.push({ id, status: state || 'not_available', reason: 'can_wake_up_false' });
+              lastMsg = 'GotSMS says this SIM cannot be activated right now. Check the rental status and try again when activation is available.';
+              continue;
+            }
+
             const g = await gotsmsFetch(`/api/numbers/${encodeURIComponent(id)}/wake-up`, { method: 'POST' });
-            if (g.ok && g.data?.success) { anyOk = true; lastMsg = gotsmsSafeMsg(g.data?.message, 'Number ready for SMS'); lastData = g.data?.data || null; }
-            else if (g.data?.message) lastMsg = gotsmsSafeMsg(g.data.message, lastMsg);
-          } catch (_) {}
+            if (g.ok && g.data?.success) {
+              anyOk = true;
+              lastMsg = gotsmsSafeMsg(g.data?.message, 'SIM activation request sent.');
+              lastData = g.data?.data || null;
+            } else {
+              const providerMessage = gotsmsSafeMsg(g.data?.message || g.data?.error, '');
+              if (providerMessage) lastMsg = providerMessage;
+              failures.push({ id, http_status: g.status || null, provider_message: providerMessage || null });
+              console.warn('[gotsms_wake] provider rejected activation', {
+                rent_suffix: String(id).slice(-6),
+                http_status: g.status || null,
+                provider_message: providerMessage || 'No provider message'
+              });
+            }
+          } catch (e) {
+            failures.push({ id, reason: String(e?.message || e).slice(0, 160) });
+            console.warn('[gotsms_wake] activation request error', {
+              rent_suffix: String(id).slice(-6),
+              reason: String(e?.message || e).slice(0, 160)
+            });
+          }
         }
-        return json(res, anyOk ? 200 : 400, {
+        return json(res, anyOk ? 200 : (failures.length ? 409 : 400), {
           success: anyOk,
-          message: anyOk ? (ids.length > 1 ? 'Wake up sent for all services on this number' : lastMsg) : lastMsg,
+          message: anyOk ? (ids.length > 1 ? 'Activation status checked for all services on this number.' : lastMsg) : lastMsg,
           data: lastData
         });
       }
