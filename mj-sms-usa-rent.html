@@ -1388,6 +1388,27 @@ async function doRent(){
       }
       j=await api('rent_bulk',{method:'POST',body:body});
     }else{
+      // Durable idempotency for single GotSMS rentals. A 502/timeout can mean
+      // GotSMS created the rental but its response was lost. Reuse the same
+      // request_id after refresh/reopen so a retry checks the original order
+      // instead of charging for a second supplier rental.
+      var gsSignature=String(selectedPlan.id)+'|'+String(body.service_id||'')+'|'+String(body.area_code||'')+'|'+String(body.cellular_carrier_id||'');
+      var gsStored=null;
+      try{gsStored=JSON.parse(localStorage.getItem('mj_gotsms_single_request')||'null');}catch(e){}
+      if(gsStored&&gsStored.id&&gsStored.signature!==gsSignature){
+        unlockFail();
+        var gsPendingMsg='A previous rental request is still being reconciled. Open Number History and resolve it before starting a different rental.';
+        if(errEl)errEl.textContent=gsPendingMsg;
+        if(psErr)psErr.textContent=gsPendingMsg;
+        showRentToast(gsPendingMsg,false);
+        return;
+      }
+      var gsRequestId=gsStored&&gsStored.id&&gsStored.signature===gsSignature?gsStored.id:
+        ((window.crypto&&crypto.randomUUID)?crypto.randomUUID():('mjgs-'+Date.now()+'-'+Math.random().toString(36).slice(2)));
+      try{localStorage.setItem('mj_gotsms_single_request',JSON.stringify({id:gsRequestId,signature:gsSignature,created_at:Date.now()}));}catch(e){
+        try{sessionStorage.setItem('mj_gotsms_single_request',JSON.stringify({id:gsRequestId,signature:gsSignature,created_at:Date.now()}));}catch(_){}
+      }
+      body.request_id=gsRequestId;
       j=await api('rent',{method:'POST',body:body});
     }
 
@@ -1430,6 +1451,13 @@ async function doRent(){
       showRentToast('VS price changed. Review the updated price and confirm again.',false);
       return;
     }
+    // Clear the durable request key only after a definitive outcome. Keep it
+    // whenever supplier status is uncertain, including after a page reload.
+    if(selectedPlan.source==='gotsms' && j && j.reconciliation_required!==true){
+      try{localStorage.removeItem('mj_gotsms_single_request');}catch(e){}
+      try{sessionStorage.removeItem('mj_gotsms_single_request');}catch(e){}
+    }
+
     if(!j || !j.success){
       if(selectedPlan.source==='virtualsms_rent' && j && j.data && j.data.out_of_stock) await refreshVirtualSmsCatalog();
       unlockFail();
