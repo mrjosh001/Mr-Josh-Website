@@ -1388,14 +1388,13 @@ async function gotsmsReconcilePendingRentals() {
     let oldNotes = {};
     try { oldNotes = JSON.parse(String(row.notes || '{}')); } catch (_) {}
     const refundNotes = { ...oldNotes, supplier_outcome: 'no_matching_rent_found_after_complete_supplier_check', reconciliation_checked_at: checkedAt, wallet_refund: 'confirmed' };
+    // refundWalletDebit() already finalizes linked number_orders rows.
+    // Update the reconciliation metadata against that now-refunded row.
     const { data: changed, error: updateError } = await supabase.from('number_orders').update({
       status: 'refunded', refunded: true, notes: JSON.stringify(refundNotes), updated_at: checkedAt
-    }).eq('id', row.id).eq('refunded', false)
-      .in('status', ['processing', 'reconciliation_required', 'refund_pending']).select('id');
+    }).eq('id', row.id).eq('refunded', true).eq('status', 'refunded').select('id');
     if (updateError || !changed?.length) {
-      console.error('[gotsms reconcile] refund succeeded but order status update needs repair', { order_row: row.id, error: updateError?.message || 'row not changed' });
-      unresolved += 1;
-      continue;
+      console.error('[gotsms reconcile] refund was confirmed but reconciliation metadata could not be saved', { order_row: row.id, error: updateError?.message || 'refunded row not found' });
     }
     await supabase.from('transactions').update({ status: 'refunded', subtitle: 'Rental was not created — wallet refunded' })
       .eq('user_id', row.user_id).eq('category', 'MJ SMS').eq('type', 'purchase')
