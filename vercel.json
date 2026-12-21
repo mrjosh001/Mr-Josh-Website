@@ -87,6 +87,10 @@
   ],
   "crons": [
     {
+      "path": "/api/sms-bus?action=gotsms_reconcile",
+      "schedule": "*/2 * * * *"
+    },
+    {
       "path": "/api/grizzly-sync",
       "schedule": "0 3 * * *"
     },
