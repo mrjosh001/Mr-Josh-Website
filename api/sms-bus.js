@@ -5817,7 +5817,7 @@ export default async function handler(req, res) {
                 continue;
               }
               failures.push({ id, status: state || 'not_available', reason: 'can_wake_up_false' });
-              lastMsg = 'GotSMS says this SIM cannot be activated right now. Check the rental status and try again when activation is available.';
+              lastMsg = 'Activation is not available for this number right now. Refresh your inbox and try again shortly. If the number remains inactive, contact MJ HUB support.';
               continue;
             }
 
@@ -5828,7 +5828,7 @@ export default async function handler(req, res) {
               lastData = g.data?.data || null;
             } else {
               const providerMessage = gotsmsSafeMsg(g.data?.message || g.data?.error, '');
-              if (providerMessage) lastMsg = providerMessage;
+              if (providerMessage) lastMsg = 'Activation could not be started for this number. Refresh your inbox and try again shortly. If the problem continues, contact MJ HUB support.';
               failures.push({ id, http_status: g.status || null, provider_message: providerMessage || null });
               console.warn('[gotsms_wake] provider rejected activation', {
                 rent_suffix: String(id).slice(-6),
