@@ -1394,7 +1394,9 @@ async function doRent(){
       // instead of charging for a second supplier rental.
       var gsSignature=String(selectedPlan.id)+'|'+String(body.service_id||'')+'|'+String(body.area_code||'')+'|'+String(body.cellular_carrier_id||'');
       var gsStored=null;
-      try{gsStored=JSON.parse(localStorage.getItem('mj_gotsms_single_request')||'null');}catch(e){}
+      try{gsStored=JSON.parse(localStorage.getItem('mj_gotsms_single_request')||'null');}catch(e){
+        try{gsStored=JSON.parse(sessionStorage.getItem('mj_gotsms_single_request')||'null');}catch(_){}
+      }
       if(gsStored&&gsStored.id&&gsStored.signature!==gsSignature){
         unlockFail();
         var gsPendingMsg='A previous rental request is still being reconciled. Open Number History and resolve it before starting a different rental.';
@@ -1464,7 +1466,7 @@ async function doRent(){
       var msg2=(j&&j.message)||'Rental failed';
       var statusPending=!!(j&&j.reconciliation_required);
       if(/gotsms|unknown.*action|supplier|api\s*key/i.test(msg2)) msg2='Purchase could not be completed. Please refresh and try again.';
-      if(statusPending) msg2='Rental status is being confirmed. Please check Number History before trying again.';
+      if(statusPending) msg2='We are checking the original rental request with the provider. Your wallet debit is being held safely. Do not start a new purchase. Check Number History for updates.';
       else msg2='Rental declined. '+msg2;
       if(psErr) psErr.textContent=msg2;
       if(errEl) errEl.textContent=msg2;
