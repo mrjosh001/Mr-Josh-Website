@@ -1062,8 +1062,6 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
         errors.push(`Order ${order.id} has no reliable expiry timestamp; manual review required`);
         continue;
       }
-      const orderWindowMinutes = gotsmsIs15MinuteRental(order) ? 5 : windowMinutes;
-      const orderWindowMs = Math.min(30, Math.max(3, Number(orderWindowMinutes) || 15)) * 60 * 1000;
       const left = till - Date.now();
       const rentId = String(order.idempotency_key || '').replace(/^gotsms-/, '').trim();
       if (!rentId) { skipped += 1; continue; }
@@ -1084,6 +1082,13 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
         skipped += 1;
         continue;
       }
+      // 15-minute GotSMS rentals must remain open for their full purchased window.
+      // Never pre-expire/refund them while the supplier timer is still running,
+      // even when the generic sweep enters its cancellation window.
+      if (gotsmsIs15MinuteRental(order)) { skipped += 1; continue; }
+
+      const orderWindowMinutes = windowMinutes;
+      const orderWindowMs = Math.min(30, Math.max(3, Number(orderWindowMinutes) || 15)) * 60 * 1000;
       if (left > orderWindowMs) { skipped += 1; continue; }
 
       checked += 1;
