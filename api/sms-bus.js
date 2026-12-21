@@ -5663,7 +5663,7 @@ export default async function handler(req, res) {
         const requestedRentId = String(url.searchParams.get('rent_id') || '').trim();
         const includeTransitions = url.searchParams.get('include_transitions') === '1';
         const { data: mine, error: mineError } = await supabase.from('number_orders')
-          .select('idempotency_key, notes')
+          .select('idempotency_key, notes, code, status, service_name, phone_number, price, created_at, refunded')
           .eq('user_id', auth.userId).eq('source', 'gotsms').limit(1000);
         if (mineError) return json(res, 503, { success: false, message: 'Could not verify your rental ownership. Please retry shortly.' });
         const mineRentIds = new Set();
@@ -5681,8 +5681,30 @@ export default async function handler(req, res) {
         const index = await gotsmsLoadRentIndex(targetIds);
         if (!index.ok) return json(res, index.status || 503, { success: false, message: 'Could not verify all of your rentals with GotSMS. Please retry shortly.' });
         let filtered = index.rows.filter((r) => mineRentIds.has(String(r.id ?? r.rent_id ?? '')));
-        if (status) filtered = filtered.filter((r) => String(r.status || '').toLowerCase() === String(status).toLowerCase());
         if (requestedRentId) filtered = filtered.filter((r) => String(r.id ?? r.rent_id ?? '') === requestedRentId);
+        // SMS receipt can change a provider's status to completed while the timed number remains live.
+        if (status) {
+          const wanted = String(status).toLowerCase();
+          filtered = filtered.filter((r) => {
+            const liveStatus = String(r.status || '').toLowerCase();
+            const till = r.active_till || r.expires_at || r.online_till || null;
+            const tillMs = till ? Date.parse(String(till)) : 0;
+            if (wanted === 'active') return ['active','pending','waiting','waiting_for_code'].includes(liveStatus) ||
+              (['completed','complete','success'].includes(liveStatus) && tillMs > Date.now());
+            if (wanted === 'finished') return ['finished','expired','ended'].includes(liveStatus) ||
+              (['completed','complete','success'].includes(liveStatus) && (!tillMs || tillMs <= Date.now()));
+            return liveStatus === wanted;
+          });
+        }
+        // Restore saved expiry where provider omits active_till. number_orders.code stores expiry.
+        for (const r of filtered) {
+          const rid = String(r.id ?? r.rent_id ?? '');
+          const saved = (mine || []).find((row) => String(row.idempotency_key || '') === `gotsms-${rid}`);
+          const savedExpiry = saved && saved.code && !isNaN(Date.parse(String(saved.code))) ? String(saved.code) : null;
+          if (!r.active_till && savedExpiry) r.active_till = savedExpiry;
+          const tillMs = r.active_till ? Date.parse(String(r.active_till)) : 0;
+          if (tillMs > Date.now() && ['completed','complete','success','finished','expired','ended'].includes(String(r.status || '').toLowerCase())) r.status = 'active';
+        }
         // Auto-renew: charge same NGN as original rental when period extends; disable if wallet too low
         try {
           for (const r of filtered.slice(0, 30)) {
@@ -5767,14 +5789,15 @@ export default async function handler(req, res) {
         if (!rent_id) return json(res, 400, { success: false, message: 'rent_id required' });
         if (!(await gotsmsAssertOwns(auth.userId, rent_id))) return json(res, 403, { success: false, message: 'Rental not found' });
         const key = `gotsms-${rent_id}`;
-        const { data: row } = await supabase.from('number_orders').select('id, service_name, status').eq('user_id', auth.userId).eq('source', 'gotsms').eq('idempotency_key', key).maybeSingle();
+        const { data: row } = await supabase.from('number_orders').select('id, service_name, status, code').eq('user_id', auth.userId).eq('source', 'gotsms').eq('idempotency_key', key).maybeSingle();
         if (!row) return json(res, 404, { success: false, message: 'Order not found' });
         const name = String(row.service_name || '');
-        if (!/sms\s*received/i.test(name)) {
-          const next = (name || 'USA rental') + ' · SMS received';
-          // Preserve the rental lifecycle status; it ends only at expiry/cancellation.
-          await supabase.from('number_orders').update({ service_name: next }).eq('id', row.id);
-        }
+        const patch = {};
+        if (!/sms\\s*received/i.test(name)) patch.service_name = (name || 'USA rental') + ' · SMS received';
+        const expiryMs = row.code && !isNaN(Date.parse(String(row.code))) ? Date.parse(String(row.code)) : 0;
+        if (expiryMs > Date.now() && !['refunded','cancelled','canceled'].includes(String(row.status || '').toLowerCase())) patch.status = 'active';
+        // Receiving an SMS does not complete the timed rental.
+        if (Object.keys(patch).length) await supabase.from('number_orders').update(patch).eq('id', row.id);
         await gotsmsSetPurchaseTxStatus(auth.userId, rent_id, ['pending'], 'completed');
         return json(res, 200, { success: true, marked: true });
       }
