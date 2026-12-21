@@ -1390,7 +1390,7 @@ async function gotsmsReconcilePendingRentals() {
       status: 'completed', external_reference: rentId,
       title: 'USA number rental · ' + serviceName,
       subtitle: String(rent.phone || rent.number || '') + ' · ' + String(planLabel || ''),
-      supplier_order: { provider: 'gotsms', rent_id: rentId, order_id: orderId, request_id: meta.request_id || null }
+
     }).eq('user_id', row.user_id).eq('category', 'MJ SMS').eq('type', 'purchase')
       .eq('external_reference', String(row.wallet_debit_id));
     if (txError) console.error('[gotsms reconcile] transaction update failed', txError.message);
@@ -1973,7 +1973,7 @@ async function gotsmsRecordPurchaseTx({ userId, customerId, rent, priceNgn, orde
       status: 'pending',
       external_reference: ref,
       notes: orderId ? `order_id:${orderId}` : null,
-      supplier_order: { provider: 'gotsms', rent_id: ref, order_id: orderId || null }
+
     });
     if (!tx.error) return true;
     console.error('[gotsms] purchase tx insert attempt ' + (attempt + 1), tx.error.message);
@@ -5214,7 +5214,7 @@ export default async function handler(req, res) {
         const { data: txFinalizedRows, error: txFinalizeError } = await supabase.from('transactions').update({
           external_reference: String(rent.id), title: `USA number rental · ${rent.service?.name || 'SMS'}`,
           subtitle: `${rent.phone || ''} · ${rent.plan?.duration_translation || ''}`.trim(),
-          supplier_order: { provider: 'gotsms', rent_id: String(rent.id), order_id: orderId, request_id: requestId }
+
         }).eq('user_id', auth.userId).eq('category', 'MJ SMS').eq('type', 'purchase')
           .eq('external_reference', String(debit.wallet_debit_id)).select('id');
         if (txFinalizeError || !txFinalizedRows?.length) {
@@ -5467,7 +5467,7 @@ export default async function handler(req, res) {
         await supabase.from('transactions').update({
           external_reference: String(rentId), title: 'USA multi-pack · ' + primaryName,
           subtitle: phone + ' · second service being attached',
-          supplier_order: { provider: 'gotsms', rent_id: String(rentId), request_id: requestId }
+
         }).eq('user_id', auth.userId).eq('category', 'MJ SMS').eq('type', 'purchase').eq('external_reference', pendingRef);
         const secondId = serviceIds[1];
         let g2 = await gotsmsFetch(`/api/rents/${encodeURIComponent(rentId)}/services`, {
@@ -5507,7 +5507,7 @@ export default async function handler(req, res) {
               await supabase.from('transactions').update({
                 title: 'USA multi-pack · ' + primaryName,
                 subtitle: phone || 'Second service attachment under review',
-                supplier_order: { provider: 'gotsms', rent_id: String(rentId), request_id: requestId, multi_pack_review: true }
+
               }).eq('user_id', auth.userId).eq('category', 'MJ SMS').eq('type', 'purchase')
                 .eq('external_reference', String(rentId));
             } catch (saveErr) {
@@ -5583,7 +5583,7 @@ export default async function handler(req, res) {
           await supabase.from('transactions').update({
             title: 'USA multi-pack · ' + combinedName,
             subtitle: phone || planLabel,
-            supplier_order: { provider: 'gotsms', rent_id: String(rentId), request_id: requestId, services: [name1, name2] }
+
           }).eq('user_id', auth.userId).eq('category', 'MJ SMS').eq('type', 'purchase')
             .eq('external_reference', String(rentId));
           if (secondaryRentId && String(secondaryRentId) !== String(rentId)) {
