@@ -996,7 +996,7 @@ function gotsmsIs15MinuteRental(order) {
   const minutes = Number(notes?.plan_duration_minutes || notes?.duration_in_minutes || 0);
   if (minutes === 15 || String(notes?.plan_duration_key || '') === '15_minute') return true;
   const durationText = String(notes?.duration_translation || notes?.plan_label || '');
-  const is15 = (value) => /(?:^|\\D)15\\s*(?:-|_)?\\s*(?:min|mins|minute|minutes)(?:\\D|$)/i.test(value);
+  const is15 = (value) => /(?:^|\D)15\s*(?:-|_)?\s*(?:min|mins|minute|minutes)(?:\D|$)/i.test(value);
   return is15(name) || is15(durationText);
 }
 
