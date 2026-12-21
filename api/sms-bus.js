@@ -5772,7 +5772,8 @@ export default async function handler(req, res) {
         const name = String(row.service_name || '');
         if (!/sms\s*received/i.test(name)) {
           const next = (name || 'USA rental') + ' · SMS received';
-          await supabase.from('number_orders').update({ service_name: next, status: 'completed' }).eq('id', row.id);
+          // Preserve the rental lifecycle status; it ends only at expiry/cancellation.
+          await supabase.from('number_orders').update({ service_name: next }).eq('id', row.id);
         }
         await gotsmsSetPurchaseTxStatus(auth.userId, rent_id, ['pending'], 'completed');
         return json(res, 200, { success: true, marked: true });
@@ -5808,7 +5809,9 @@ if (method === 'GET' && ga === 'gotsms_messages') {
             const key = `gotsms-${rent_id}`;
             const { data: row } = await supabase.from('number_orders').select('id, service_name, phone_number').eq('user_id', auth.userId).eq('source', 'gotsms').eq('idempotency_key', key).maybeSingle();
             if (row && !/sms\s*received/i.test(String(row.service_name || ''))) {
-              await supabase.from('number_orders').update({ status: 'completed', service_name: (row.service_name || 'USA rental') + ' · SMS received' }).eq('id', row.id);
+              // SMS receipt marks usage, not the end of a timed rental.
+              // Keep the rental active so its inbox remains available until expiry.
+              await supabase.from('number_orders').update({ service_name: (row.service_name || 'USA rental') + ' · SMS received' }).eq('id', row.id);
               const last = msgs[msgs.length - 1] || msgs[0] || {};
               const push = buildSmsCodePush({
                 phone: row.phone_number,
