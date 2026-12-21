@@ -1266,7 +1266,10 @@ async function gotsmsReconcilePendingRentals() {
     .select('id,user_id,customer_id,order_id,idempotency_key,service_id,service_name,price,supplier_price,phone_number,code,status,refunded,notes,wallet_debit_id,created_at')
     .eq('source', 'gotsms').eq('refunded', false)
     .in('status', ['processing', 'reconciliation_required', 'refund_pending'])
-    .like('order_id', 'PENDING-GOTSMS-%').order('created_at', { ascending: true }).limit(100);
+    .like('order_id', 'PENDING-GOTSMS-%')
+    .not('order_id', 'like', 'PENDING-GOTSMS-MULTI-%')
+    .not('order_id', 'like', 'PENDING-GOTSMS-BULK-%')
+    .order('created_at', { ascending: true }).limit(100);
   if (pendingError) throw pendingError;
   const rows = (pending || []).filter((row) => Number(row.wallet_debit_id) > 0);
   if (!rows.length) return { scanned: 0, recovered: 0, refunded: 0, unresolved: 0 };
