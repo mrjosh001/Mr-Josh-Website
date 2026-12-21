@@ -826,6 +826,8 @@ async function gotsmsHandleWebhook(req, res) {
 
 /** Fixed customer prices by duration (NGN). Admin override still wins per plan. */
 const GOTSMS_DURATION_PRICE_NGN = {
+  '15_minute': 1200,
+  '15_minutes': 1200,
   '1_hour': 1800,
   '1_hours': 1800,
   '1_day': 2500,
@@ -867,19 +869,23 @@ const GOTSMS_MULTI_MAX_SERVICES = 2;
 
 function gotsmsDurationKey(plan) {
   if (!plan) return '';
-  let t = String(plan.duration_type || '').toLowerCase().replace(/s$/, ''); // hour, day, month, year
-  // normalise "hr" / "hrs"
-  if (t === 'hr' || t === 'hrs') t = 'hour';
+  let t = String(plan.duration_type || '').toLowerCase().replace(/s$/, ''); // minute, hour, day, month, year
+  // normalise "min" and "hr" duration aliases
+  if (t === 'min') t = 'minute';
+  if (t === 'hr') t = 'hour';
   let n = Number(plan.duration_in_type || 0);
+  if (t === 'minute' && n === 15) return '15_minute';
+  if (!n && Number(plan.duration_in_minutes) === 15) return '15_minute';
   // GotSMS may express 14/21-day rentals as 2/3 weeks. Normalize these
   // to the same day-based keys used by MJ HUB pricing and checkout.
   if (t === 'week' && n > 0) return `${n * 7}_day`;
   if (!(n > 0) || !t) {
     // parse "1 hour", "1 day", "3 days", "1 month" from translation
     const tr = String(plan.duration_translation || plan.name || '').toLowerCase();
-    const m = tr.match(/(\d+)\s*(hour|hours|hr|hrs|day|days|month|months|year|years|week|weeks)/);
+    const m = tr.match(/(\d+)\s*(minute|minutes|min|mins|hour|hours|hr|hrs|day|days|month|months|year|years|week|weeks)/);
     if (m) {
       let unit = m[2].replace(/s$/, '');
+      if (unit === 'min') unit = 'minute';
       if (unit === 'hr') unit = 'hour';
       const amount = Number(m[1]);
       if (unit === 'week') return `${amount * 7}_day`;
@@ -1674,7 +1680,7 @@ async function gotsmsApplyAdminPlanPrices(options) {
       const db = by.get(String(o.plan_id != null ? o.plan_id : o.id));
       if (!db) return o;
       const out = { ...o };
-      if (db.price_source === 'admin' && Number(db.price) > 0) out.price_ngn = Number(db.price);
+      if (db.price_source === 'admin' && Number(db.price) > 0 && gotsmsDurationKey(o) !== '15_minute') out.price_ngn = Number(db.price);
       if (db.is_available === false && db.price_source === 'admin') out.is_available = false;
       return out;
     });
@@ -4758,7 +4764,7 @@ export default async function handler(req, res) {
           if (dbPlan && dbPlan.is_available === false) {
             return json(res, 400, { success: false, message: 'This plan is not available' });
           }
-          if (dbPlan && dbPlan.price_source === 'admin' && Number(dbPlan.price) > 0) {
+          if (dbPlan && dbPlan.price_source === 'admin' && Number(dbPlan.price) > 0 && gotsmsDurationKey(plan) !== '15_minute') {
             price = Number(dbPlan.price);
           }
         } catch (_) {}
@@ -5424,7 +5430,7 @@ export default async function handler(req, res) {
           if (dbPlan && dbPlan.is_available === false) {
             return json(res, 400, { success: false, message: 'This plan is not available' });
           }
-          if (dbPlan && dbPlan.price_source === 'admin' && Number(dbPlan.price) > 0) {
+          if (dbPlan && dbPlan.price_source === 'admin' && Number(dbPlan.price) > 0 && gotsmsDurationKey(plan) !== '15_minute') {
             unitNgn = Number(dbPlan.price);
           }
         } catch (_) {}
@@ -6449,7 +6455,7 @@ if (method === 'GET' && ga === 'gotsms_my_orders') {
                 available_quantity: avail ? 1 : 0,
                 updated_at: now
               };
-              if (existing.price_source === 'system' || existing.price_source == null) {
+              if (gotsmsDurationKey(pl) === '15_minute' || existing.price_source === 'system' || existing.price_source == null) {
                 patch.price = priceNgn;
                 patch.price_source = 'system';
               }
