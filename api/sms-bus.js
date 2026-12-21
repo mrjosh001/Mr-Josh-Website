@@ -592,18 +592,19 @@ async function gotsmsHandleWebhook(req, res) {
       const notes = gotsmsPackNotes(inbox, meta.wh_ids, meta);
 
       const patch = { notes };
-      // Preserve terminal wallet states if a delayed message webhook arrives.
-      const terminalWalletState = ['refunded', 'cancelled', 'canceled'].includes(String(order.status || '').toLowerCase()) || !!order.refunded;
+      // SMS receipt is usage, not rental completion. Keep the timed rental active
+      // until its saved expiry; only mark it completed when that expiry has passed.
+      const currentStatus = String(order.status || '').toLowerCase();
+      const terminalWalletState = ['refunded', 'cancelled', 'canceled'].includes(currentStatus) || !!order.refunded;
       const sn = String(order.service_name || '');
       if (!/sms\s*received/i.test(sn)) patch.service_name = (sn || 'USA rental') + ' · SMS received';
-      if (!terminalWalletState && order.status !== 'completed') patch.status = 'completed';
-      await gotsmsWebhookUpdateOrder(order.id, patch);
-      if (!terminalWalletState) {
-        try {
-          const rid = rentId || String(order.idempotency_key || '').replace(/^gotsms-/, '');
-          if (rid) await gotsmsSetPurchaseTxStatus(order.user_id, rid, ['pending'], 'completed');
-        } catch (_) {}
+      const expiryMs = order.code ? Date.parse(String(order.code)) : 0;
+      if (!terminalWalletState && Number.isFinite(expiryMs) && expiryMs > Date.now()) {
+        patch.status = 'active';
+      } else if (!terminalWalletState && Number.isFinite(expiryMs) && expiryMs > 0 && expiryMs <= Date.now()) {
+        patch.status = 'completed';
       }
+      await gotsmsWebhookUpdateOrder(order.id, patch);
       {
         const push = buildSmsCodePush({
           phone: order.phone_number,
@@ -5851,12 +5852,13 @@ export default async function handler(req, res) {
         if (!row) return json(res, 404, { success: false, message: 'Order not found' });
         const name = String(row.service_name || '');
         const patch = {};
-        if (!/sms\\s*received/i.test(name)) patch.service_name = (name || 'USA rental') + ' · SMS received';
-        const expiryMs = row.code && !isNaN(Date.parse(String(row.code))) ? Date.parse(String(row.code)) : 0;
-        if (expiryMs > Date.now() && !['refunded','cancelled','canceled'].includes(String(row.status || '').toLowerCase())) patch.status = 'active';
-        // Receiving an SMS does not complete the timed rental.
+        if (!/sms\s*received/i.test(name)) patch.service_name = (name || 'USA rental') + ' · SMS received';
+        const expiryMs = row.code ? Date.parse(String(row.code)) : 0;
+        const terminal = ['refunded','cancelled','canceled'].includes(String(row.status || '').toLowerCase());
+        if (!terminal && Number.isFinite(expiryMs) && expiryMs > Date.now()) patch.status = 'active';
+        else if (!terminal && Number.isFinite(expiryMs) && expiryMs > 0 && expiryMs <= Date.now()) patch.status = 'completed';
+        // Do not complete the rental or its status transaction on first SMS.
         if (Object.keys(patch).length) await supabase.from('number_orders').update(patch).eq('id', row.id);
-        await gotsmsSetPurchaseTxStatus(auth.userId, rent_id, ['pending'], 'completed');
         return json(res, 200, { success: true, marked: true });
       }
 
@@ -5889,23 +5891,29 @@ if (method === 'GET' && ga === 'gotsms_messages') {
           try {
             const key = `gotsms-${rent_id}`;
             const { data: row } = await supabase.from('number_orders').select('id, service_name, phone_number, status, code').eq('user_id', auth.userId).eq('source', 'gotsms').eq('idempotency_key', key).maybeSingle();
-            if (row && !/sms\s*received/i.test(String(row.service_name || ''))) {
-              // SMS receipt marks usage, not the end of a timed rental.
-              // Keep the rental active so its inbox remains available until expiry.
-              const patch = { service_name: (row.service_name || 'USA rental') + ' · SMS received' };
-              const expiryMs = row.code && !isNaN(Date.parse(String(row.code))) ? Date.parse(String(row.code)) : 0;
-              if (expiryMs > Date.now() && !['refunded','cancelled','canceled'].includes(String(row.status || '').toLowerCase())) patch.status = 'active';
-              await supabase.from('number_orders').update(patch).eq('id', row.id);
-              const last = msgs[msgs.length - 1] || msgs[0] || {};
-              const push = buildSmsCodePush({
-                phone: row.phone_number,
-                body: last.text || last.body || last.message || last.content || '',
-                code: last.code || extractRentOtp(String(last.text || last.body || '')),
-                service: row.service_name
-              });
-              await notifyUserPush(auth.userId, push.title, push.body, '/sms-history.html', 'sms_code');
+            if (row) {
+              const name = String(row.service_name || 'USA rental');
+              const alreadyMarked = /sms\s*received/i.test(name);
+              const patch = {};
+              if (!alreadyMarked) patch.service_name = name + ' · SMS received';
+              // Always restore a still-live rental, even when the SMS marker was
+              // written by an earlier request and the row was incorrectly completed.
+              const expiryMs = row.code ? Date.parse(String(row.code)) : 0;
+              const terminal = ['refunded','cancelled','canceled'].includes(String(row.status || '').toLowerCase());
+              if (!terminal && Number.isFinite(expiryMs) && expiryMs > Date.now()) patch.status = 'active';
+              else if (!terminal && Number.isFinite(expiryMs) && expiryMs > 0 && expiryMs <= Date.now()) patch.status = 'completed';
+              if (Object.keys(patch).length) await supabase.from('number_orders').update(patch).eq('id', row.id);
+              if (!alreadyMarked) {
+                const last = msgs[msgs.length - 1] || msgs[0] || {};
+                const push = buildSmsCodePush({
+                  phone: row.phone_number,
+                  body: last.text || last.body || last.message || last.content || '',
+                  code: last.code || extractRentOtp(String(last.text || last.body || '')),
+                  service: row.service_name
+                });
+                await notifyUserPush(auth.userId, push.title, push.body, '/sms-history.html', 'sms_code');
+              }
             }
-            await gotsmsSetPurchaseTxStatus(auth.userId, rent_id, ['pending'], 'completed');
           } catch (e) {
             console.warn('[gotsms] mark sms received', e.message || e);
           }
