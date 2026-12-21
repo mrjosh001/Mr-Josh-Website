@@ -596,6 +596,10 @@ async function gotsmsHandleWebhook(req, res) {
       // until its saved expiry; only mark it completed when that expiry has passed.
       const currentStatus = String(order.status || '').toLowerCase();
       const terminalWalletState = ['refunded', 'cancelled', 'canceled'].includes(currentStatus) || !!order.refunded;
+      if (terminalWalletState) {
+        // A late webhook must never attach a code to an already-refunded rental.
+        return json(res, 200, { success: true, ignored: true, reason: 'terminal_order' });
+      }
       const sn = String(order.service_name || '');
       if (!/sms\s*received/i.test(sn)) patch.service_name = (sn || 'USA rental') + ' · SMS received';
       const expiryMs = order.code ? Date.parse(String(order.code)) : 0;
@@ -981,14 +985,33 @@ async function debitWalletStrict(userId, amount, label) {
 
 /** Claim order for refund once — prevents double credit. */
 async function claimGotsmsRefund(orderId) {
+  // Re-read the durable order immediately before claiming the wallet refund.
+  // A prior supplier-inbox check is not enough if an SMS webhook arrived meanwhile.
+  const { data: current, error: readError } = await supabase
+    .from('number_orders')
+    .select('id, user_id, status, refunded, service_name, notes, price')
+    .eq('id', orderId)
+    .eq('source', 'gotsms')
+    .maybeSingle();
+  if (readError || !current || current.refunded ||
+      !['active', 'pending', 'waiting', 'processing'].includes(String(current.status || '').toLowerCase())) {
+    return null;
+  }
+  const meta = gotsmsNotesMeta(current.notes);
+  const hasSms = /sms\\s*received/i.test(String(current.service_name || '')) ||
+    (Array.isArray(meta.inbox) && meta.inbox.length > 0);
+  if (hasSms) {
+    console.warn('[gotsms refund] blocked: SMS already recorded', { order_row: orderId });
+    return null;
+  }
   const { data, error } = await supabase
     .from('number_orders')
     .update({ refunded: true, status: 'refunded' })
     .eq('id', orderId)
+    .eq('source', 'gotsms')
     .eq('refunded', false)
-    // The database claim must reject terminal orders even if the caller's
-    // earlier supplier-inbox check raced with a new SMS/webhook event.
     .in('status', ['active', 'pending', 'waiting', 'processing'])
+    .not('service_name', 'ilike', '%sms received%')
     .select('id, price, user_id')
     .maybeSingle();
   if (error) {
@@ -5184,8 +5207,8 @@ export default async function handler(req, res) {
         if (orderUpdate.error || !orderUpdate.data?.length) {
           return json(res, 200, {
             success: true, reconciliation_required: true,
-            message: 'GotSMS created your rental and your wallet was charged. Order history is being reconciled. Do not purchase again. Reference ' + String(rent.id),
-            data: { supplier_rent_id: rent.id, phone: rent.phone, order_id: orderId, price_ngn: price }
+            message: 'Your number rental was created and your wallet was charged. Order history is being reconciled. Do not purchase again. Reference ' + String(rent.id),
+            data: { phone: rent.phone, order_id: orderId, price_ngn: price }
           });
         }
         const { data: txFinalizedRows, error: txFinalizeError } = await supabase.from('transactions').update({
@@ -5197,7 +5220,7 @@ export default async function handler(req, res) {
         if (txFinalizeError || !txFinalizedRows?.length) {
           return json(res, 200, { success: true, reconciliation_required: true,
             message: 'GotSMS created your rental and your wallet was charged. Transaction history is being reconciled. Do not purchase again.',
-            data: { supplier_rent_id: rent.id, phone: rent.phone, order_id: orderId, price_ngn: price }
+            data: { phone: rent.phone, order_id: orderId, price_ngn: price }
           });
         }
         const transactionSaved = true;
@@ -6660,7 +6683,7 @@ if (method === 'GET' && ga === 'gotsms_my_orders') {
         const { data: prof } = await supabase.from('profiles').select('is_admin').eq('id', auth.userId).single();
         if (!prof?.is_admin) return json(res, 403, { success: false, message: 'Admin only' });
         const g = await gotsmsFetch('/api/account');
-        if (!g.ok) return json(res, 400, { success: false, message: g.data?.message || 'GotSMS balance failed' });
+        if (!g.ok) return json(res, 400, { success: false, message: g.data?.message || 'Could not verify rental service balance' });
         return json(res, 200, { success: true, balance: g.data?.data?.balance, currency: 'USD' });
       }
 
@@ -6668,7 +6691,7 @@ if (method === 'GET' && ga === 'gotsms_my_orders') {
         if (!GOTSMS_TOKEN) {
           return json(res, 503, {
             success: false,
-            message: 'GotSMS not configured. Add GOTSMS_API_TOKEN in Vercel → Environment Variables, then Redeploy.'
+            message: 'Number rental service is temporarily unavailable. Please contact support.'
           });
         }
 
