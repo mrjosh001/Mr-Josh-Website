@@ -1082,11 +1082,10 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
         skipped += 1;
         continue;
       }
-      // 15-minute GotSMS rentals must remain open for their full purchased window.
-      // Never pre-expire/refund them while the supplier timer is still running,
-      // even when the generic sweep enters its cancellation window.
-      if (gotsmsIs15MinuteRental(order)) { skipped += 1; continue; }
-
+      // The 15-minute plan may use its normal pre-expiry cancellation window
+      // only while no SMS has arrived. The fresh database + supplier inbox
+      // checks below are mandatory safeguards before any supplier refund.
+      // Once an SMS is present, the rental stays active until its full timer ends.
       const orderWindowMinutes = windowMinutes;
       const orderWindowMs = Math.min(30, Math.max(3, Number(orderWindowMinutes) || 15)) * 60 * 1000;
       if (left > orderWindowMs) { skipped += 1; continue; }
