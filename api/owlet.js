@@ -148,12 +148,17 @@ function boosterCategoryGroupKey(category) {
 }
 
 function boosterServiceCategoryKey(service) {
-  // The service name is the strongest signal. Supplier category labels are
-  // frequently generic or incorrectly assigned (e.g. Twitter Followers in
-  // an "Instagram Likes" category).
+  // Preserve the supplier's established action category when it agrees with
+  // the service platform. Only override it when the supplier put a service
+  // under a different platform (for example, Twitter Followers in Instagram).
   const nameKey = boosterCategoryGroupKey(service && service.name);
-  if (nameKey) return nameKey;
-  return boosterCategoryGroupKey(service && service.category);
+  const categoryKey = boosterCategoryGroupKey(service && service.category);
+  if (nameKey && categoryKey) {
+    const namePlatform = nameKey.split('|')[0];
+    const categoryPlatform = categoryKey.split('|')[0];
+    return namePlatform !== categoryPlatform ? nameKey : categoryKey;
+  }
+  return nameKey || categoryKey;
 }
 function boosterServiceCategoryLabel(service) {
   const key = boosterServiceCategoryKey(service);
