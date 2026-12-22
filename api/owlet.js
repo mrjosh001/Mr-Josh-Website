@@ -826,6 +826,7 @@ async function handleCatalog(req, res) {
       if (src === 'casper' || src === 'caspersmm') srcMap[k].add('casper');
       else if (src === 'jap') srcMap[k].add('jap');
       else if (src === 'smmkings') srcMap[k].add('smmkings');
+      else if (src === 'peakerr') srcMap[k].add('peakerr');
     }
     const cards = Object.entries(counts)
       .map(([name, count]) => ({
