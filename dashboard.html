@@ -8235,7 +8235,7 @@ async function fetchUserSpendingSummary(userId) {
         return lagosMonth(row.created_at) === currentMonth ? sum + ngnEquivalent(row) : sum;
     }, 0);
 
-    safeSet('homeTotalOrders', orderRows.length.toLocaleString('en-NG'));
+    safeSet('homeTotalOrders', completed.length.toLocaleString('en-NG'));
     safeSet('homeTotalSpent', '₦' + totalSpent.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     safeSet('homeMonthSpent', '₦' + monthSpent.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
