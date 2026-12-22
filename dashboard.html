@@ -8254,7 +8254,7 @@ async function fetchUserSpendingSummary(userId) {
                 .eq('user_id', userId)
                 .eq('refunded', false),
             supabaseClient.from('transactions')
-                .select('id, amount, amount_ngn, amount_usd, status, type, created_at')
+                .select('id, amount, amount_ngn, amount_usd, status, type, created_at, meta')
                 .eq('user_id', userId)
                 .eq('type', 'purchase')
                 .gt('amount_usd', 0)
