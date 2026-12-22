@@ -735,6 +735,7 @@ try{
 setStatus('Connecting to database...');
 if(!window.supabase){showError('Supabase library did not load.');return}
 if(!sbClient) sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  global: { fetch: (url, options) => fetch(url, { ...(options || {}), cache: 'no-store' }) },
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: (function () {
   try {
     var ua = String(navigator.userAgent || '');
@@ -759,16 +760,23 @@ const sb = sbClient;
 setStatus('Fetching products...');
 const {data:products,error} = await sb.from('products_public').select('id, product_key, name, display_name, category, price, stock_quantity, is_available, fulfillment_mode, description, display_description').eq('is_available',true).order('category',{ascending:true});
 if(error){showError('Database error: '+error.message);return}
-if(!products||!products.length){
+// Logs Domain is strictly stock-backed. Never show an ld_ product without
+// positive stock, even if a stale response still marks it as active.
+const visibleProducts = (products || []).filter(function (p) {
+  const key = String(p && p.product_key || '').toLowerCase();
+  if (key.startsWith('ld_')) return p.is_available === true && Number(p.stock_quantity) > 0;
+  return true;
+});
+if(!visibleProducts.length){
 productGrid.innerHTML='<div class="empty-state"><div class="empty-state-icon">📦</div><h4>No Products</h4><p>Check back later</p></div>';
 categoryFilter.innerHTML='<option value="all">No categories</option>';
 return;
 }
-allProducts = products;
-const categories = [...new Set(products.flatMap(p=>(p.category||'').split('|').map(v=>v.trim()).filter(Boolean)))].sort((a,b)=>{const rank=v=>/9\s*proxy/i.test(v)?0:/^residential\s+proxy$/i.test(v)?1:2;return rank(a)-rank(b)||a.localeCompare(b);});
+allProducts = visibleProducts;
+const categories = [...new Set(visibleProducts.flatMap(p=>(p.category||'').split('|').map(v=>v.trim()).filter(Boolean)))].sort((a,b)=>{const rank=v=>/9\s*proxy/i.test(v)?0:/^residential\s+proxy$/i.test(v)?1:2;return rank(a)-rank(b)||a.localeCompare(b);});
 categoryFilter.innerHTML='<option value="all">All Categories ('+products.length+')</option>';
 categories.forEach(cat=>{
-const count=products.filter(p=>(p.category||'').split('|').map(v=>v.trim()).includes(cat)).length;
+const count=visibleProducts.filter(p=>(p.category||'').split('|').map(v=>v.trim()).includes(cat)).length;
 const opt=document.createElement('option');opt.value=cat;opt.textContent=cat+' ('+count+')';categoryFilter.appendChild(opt);
 });
 renderProducts(getFilteredProducts());
@@ -811,6 +819,7 @@ async function initSession(){
 try{
 if(!window.supabase) return;
 if(!sbClient) sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  global: { fetch: (url, options) => fetch(url, { ...(options || {}), cache: 'no-store' }) },
   // Match auth.html/dashboard.html. The shared session is stored in localStorage.
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: (function () {
   try {
