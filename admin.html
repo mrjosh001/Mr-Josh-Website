@@ -872,6 +872,7 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
   color: #1d4ed8 !important;
 }
 
+.peakerr-brand{color:#800020!important;}
 </style>
  <script src="/js/mj-page-loader.js"></script>
 
@@ -1009,7 +1010,7 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
 <button class="nav-item" data-tab="boosters" onclick="switchTab('boosters')"><i class="fas fa-bolt"></i> MJ Boosters (Owlet)</button>
 <button class="nav-item" data-tab="boosters-jap" onclick="switchTab('boosters-jap')"><i class="fas fa-bolt"></i> JAP Boosters</button>
 <button class="nav-item" data-tab="boosters-casper" onclick="switchTab('boosters-casper')"><i class="fas fa-bolt"></i> Casper Boosters</button>
-<button class="nav-item" data-tab="boosters-peakerr" onclick="switchTab('boosters-peakerr')"><i class="fas fa-bolt"></i> Peakerr Boosters</button>
+<button class="nav-item peakerr-brand" data-tab="boosters-peakerr" onclick="switchTab('boosters-peakerr')"><i class="fas fa-bolt"></i> Peakerr Boosters</button>
 <button class="nav-item" data-tab="boosters-smmkings" onclick="switchTab('boosters-smmkings')"><i class="fas fa-paper-plane"></i> SMMKings (Telegram)</button>
 <button class="nav-item" data-tab="boosters-smmkings-boosters" onclick="switchTab('boosters-smmkings-boosters')"><i class="fas fa-bolt"></i> KING Boosters</button>
 <button class="nav-item" data-tab="booster-orders" onclick="switchTab('booster-orders')"><i class="fas fa-receipt"></i> Booster Orders</button>
@@ -1138,7 +1139,7 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  <div class="metric-card"><div class="metric-label">Owlet (Boosters)</div><div class="metric-value" id="balOwlet"> </div><div class="metric-sub" id="balOwletSub">Loading…</div></div>
  <div class="metric-card"><div class="metric-label">JAP (Boosters)</div><div class="metric-value" id="balJap">—</div><div class="metric-sub" id="balJapSub">Loading…</div></div>
  <div class="metric-card"><div class="metric-label">Casper (Boosters)</div><div class="metric-value" id="balCasper">—</div><div class="metric-sub" id="balCasperSub">Loading…</div></div>
- <div class="metric-card"><div class="metric-label">Peakerr (Boosters)</div><div class="metric-value" id="balPeakerr">—</div><div class="metric-sub" id="balPeakerrSub">Loading…</div></div>
+ <div class="metric-card"><div class="metric-label peakerr-brand">Peakerr (Boosters)</div><div class="metric-value" id="balPeakerr">—</div><div class="metric-sub" id="balPeakerrSub">Loading…</div></div>
  <div class="metric-card"><div class="metric-label">SMMKings (Telegram)</div><div class="metric-value" id="balSmmkings">—</div><div class="metric-sub" id="balSmmkingsSub">Loading…</div></div>
  </div>
  </div>
@@ -1646,7 +1647,7 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  <div id="tab-boosters-peakerr" class="tab-content">
  <div class="panel">
  <div class="panel-header">
- <div class="panel-title">Peakerr Boosters Catalog</div>
+ <div class="panel-title peakerr-brand">Peakerr Boosters Catalog</div>
  <div style="display:flex;gap:8px;flex-wrap:wrap;">
  <button class="btn btn-primary btn-sm" id="btnPeakerrSync" onclick="syncBoosterProvider('peakerr')"><i class="fas fa-sync"></i> Sync Peakerr</button>
  </div>
