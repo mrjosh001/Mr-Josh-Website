@@ -147,6 +147,35 @@ function boosterCategoryGroupKey(category) {
   return platforms[0] + '|' + context + '|' + actions.join('+');
 }
 
+function boosterServiceCategoryKey(service) {
+  // The service name is the strongest signal. Supplier category labels are
+  // frequently generic or incorrectly assigned (e.g. Twitter Followers in
+  // an "Instagram Likes" category).
+  const nameKey = boosterCategoryGroupKey(service && service.name);
+  if (nameKey) return nameKey;
+  return boosterCategoryGroupKey(service && service.category);
+}
+function boosterServiceCategoryLabel(service) {
+  const key = boosterServiceCategoryKey(service);
+  if (!key) return String(service && service.category || 'Other').trim() || 'Other';
+  const [platform, context, actionList] = key.split('|');
+  const platformLabel = platform === 'x' ? 'X' : platform.charAt(0).toUpperCase() + platform.slice(1);
+  const contextLabel = context ? context.charAt(0).toUpperCase() + context.slice(1) + ' ' : '';
+  const actionLabels = actionList.split('+').map(action => action.charAt(0).toUpperCase() + action.slice(1)).join(' + ');
+  return platformLabel + ' ' + contextLabel + actionLabels;
+}
+function searchTokenMatches(token, haystack) {
+  const aliases = {
+    twitter: ['twitter', 'x'],
+    x: ['twitter', 'x'],
+    insta: ['instagram', 'insta'],
+    tik: ['tiktok', 'tik tok', 'tik-tok'],
+    tiktok: ['tiktok', 'tik tok', 'tik-tok']
+  };
+  const choices = aliases[token] || [token];
+  return choices.some(value => haystack.includes(value));
+}
+
 function boosterCategoryGroupLabel(category) {
   const key = boosterCategoryGroupKey(category);
   if (!key) return String(category || 'Other').trim() || 'Other';
@@ -838,7 +867,7 @@ async function fetchAllCategoryRows() {
     CUSTOMER_SOURCES.map((src) =>
       supabase
         .from('booster_services')
-        .select('category, source')
+        .select('name, category, source')
         .eq('source', src)
         .or('is_available.eq.true,is_available.is.null')
         .limit(20000)
@@ -874,10 +903,10 @@ async function handleCatalog(req, res) {
   for (const row of catRows) {
     const rawCategory = String(row.category || '').trim();
     if (!rawCategory) continue;
-    const groupKey = boosterCategoryGroupKey(rawCategory) || ('raw|' + rawCategory.toLowerCase());
+    const groupKey = boosterServiceCategoryKey(row) || ('raw|' + rawCategory.toLowerCase());
     if (!categoryGroups.has(groupKey)) {
       categoryGroups.set(groupKey, {
-        name: boosterCategoryGroupLabel(rawCategory),
+        name: boosterServiceCategoryLabel(row),
         count: 0,
         sources: new Set()
       });
@@ -920,28 +949,14 @@ async function handleCatalog(req, res) {
     .order('price_ngn', { ascending: true });
 
   if (category) {
-    const matchingCategories = [...new Set(catRows
-      .map(row => String(row.category || '').trim())
-      .filter(name => name && boosterCategoryMatches(category, name)))];
-    if (matchingCategories.length) query = query.in('category', matchingCategories);
-    else query = query.eq('category', category);
+    // Do not filter by supplier category in SQL: it may be mislabeled.
+    // Classification is performed against each service name after retrieval.
   }
 
-  if (tokens.length) {
-    const orParts = [];
-    for (const t of tokens.slice(0, 6)) {
-      const safe = t.replace(/[%_,]/g, '');
-      if (!safe) continue;
-      orParts.push(`name.ilike.%${safe}%`);
-      orParts.push(`category.ilike.%${safe}%`);
-      orParts.push(`service_id.eq.${safe}`);
-    }
-    if (orParts.length) query = query.or(orParts.join(','));
-    query = query.limit(5000);
-  } else if (platform || category) {
-    // Fetch all candidate rows before platform/category-family filtering and
-    // pagination. Exact-category pagination would hide equivalent suppliers.
-    query = query.limit(5000);
+  if (tokens.length || platform || category) {
+    // Fetch candidates before classification/search/pagination. Supplier
+    // category text is unreliable, so SQL text filtering would hide matches.
+    query = query.limit(20000);
   } else {
     query = query.range(from, to);
   }
@@ -955,13 +970,21 @@ async function handleCatalog(req, res) {
   if (tokens.length) {
     rows = rows.filter(s => {
       const hay = `${s.name || ''} ${s.category || ''} ${s.service_id || ''}`.toLowerCase();
-      return tokens.every(t => hay.includes(t));
+      return tokens.every(t => searchTokenMatches(t, hay));
     });
   }
   if (platform) {
     rows = rows.filter(s => platform === 'other'
       ? !boosterServicePlatform(s)
       : boosterServicePlatform(s) === platform);
+  }
+  if (category) {
+    rows = rows.filter(s => {
+      const serviceKey = boosterServiceCategoryKey(s);
+      const selectedKey = boosterCategoryGroupKey(category);
+      if (serviceKey && selectedKey) return serviceKey === selectedKey;
+      return boosterCategoryMatches(category, s.category);
+    });
   }
 
   if (tokens.length || platform || category) {
