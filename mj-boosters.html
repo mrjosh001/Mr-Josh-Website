@@ -666,15 +666,12 @@ function showCategoryCards(list){
     return;
   }
   content.innerHTML = list.map((c, i) => {
-    const srcs = Array.isArray(c.sources) ? c.sources : [];
-    const pills = (srcs.length ? srcs : ['jap']).map(function(s){ return sourcePillHtml(s); }).join('');
     return '<div class="card cat-card" data-idx="' + i + '" role="button" tabindex="0">' +
       '<div class="card-top">' +
         '<div class="icon">' + iconFor(c.name, '') + '</div>' +
         '<div class="card-body">' +
           '<h3>' + esc(c.name) + '</h3>' +
           '<div class="meta" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px">' +
-            pills +
             '<span>' + c.count + ' services available</span>' +
           '</div>' +
         '</div>' +
@@ -732,7 +729,6 @@ function serviceCardHtml(s){
         <div class="card-body">
           <h3>${esc(s.name)}${s.refill ? '<span class="badge">Refill</span>' : ''}</h3>
           <div class="meta service-source-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px">
-            ${sourcePillHtml(s.source)}
             <span>Min ${min.toLocaleString()} · Instant start</span>
           </div>
         </div>
@@ -847,18 +843,6 @@ async function loadServices(reset=true){
   }
 }
 
-function sourceLabel(src){
-  const s = String(src || 'jap').toLowerCase();
-  if (s === 'smmkings' || s === 'smmking' || s === 'smmkings_boosters' || s === 'smmkings-boosters') return { text: 'KING', cls: 'king' };
-  if (s === 'casper' || s === 'caspersmm' || s === 'casper_smm') return { text: 'CASP', cls: 'casp' };
-  if (s === 'peakerr' || s === 'peakerr.com') return { text: 'PEAK', cls: 'peak' };
-  return { text: 'JAP', cls: 'jp' };
-}
-function sourcePillHtml(src){
-  const p = sourceLabel(src);
-  const title = p.cls === 'king' ? 'SMMKings · KING' : (p.cls === 'casp' ? 'Casper' : (p.cls === 'peak' ? 'Peakerr' : 'JAP'));
-  return '<span class="src-pill ' + p.cls + '" title="' + title + '">' + p.text + '</span>';
-}
 function openOrderFromEl(el){
   const sid = el.getAttribute('data-sid');
   const src = el.getAttribute('data-source') || 'jap';
