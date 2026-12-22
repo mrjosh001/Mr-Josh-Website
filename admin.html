@@ -1138,6 +1138,7 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  <div class="metric-card"><div class="metric-label">Owlet (Boosters)</div><div class="metric-value" id="balOwlet"> </div><div class="metric-sub" id="balOwletSub">Loading…</div></div>
  <div class="metric-card"><div class="metric-label">JAP (Boosters)</div><div class="metric-value" id="balJap">—</div><div class="metric-sub" id="balJapSub">Loading…</div></div>
  <div class="metric-card"><div class="metric-label">Casper (Boosters)</div><div class="metric-value" id="balCasper">—</div><div class="metric-sub" id="balCasperSub">Loading…</div></div>
+ <div class="metric-card"><div class="metric-label">Peakerr (Boosters)</div><div class="metric-value" id="balPeakerr">—</div><div class="metric-sub" id="balPeakerrSub">Loading…</div></div>
  <div class="metric-card"><div class="metric-label">SMMKings (Telegram)</div><div class="metric-value" id="balSmmkings">—</div><div class="metric-sub" id="balSmmkingsSub">Loading…</div></div>
  </div>
  </div>
@@ -3464,7 +3465,7 @@ async function testVirtualSmsRentWebhook(){
 async function loadSupplierBalances() {
  const btn = document.getElementById('btnRefreshSupplierBalances');
  setBtnBusy(btn, true, 'Refreshing...');
- ['Fadded', 'Logsdomain', 'Grizzly', 'Sujan', 'Classy', 'Owlet', 'Jap', 'Smmkings', 'Smsbus', 'Virtualsms', 'Gotsms', 'Bulkmail', 'Accszone', 'Herosms', 'Casper'].forEach(p => {
+ ['Fadded', 'Logsdomain', 'Grizzly', 'Sujan', 'Classy', 'Owlet', 'Jap', 'Smmkings', 'Smsbus', 'Virtualsms', 'Gotsms', 'Bulkmail', 'Accszone', 'Herosms', 'Casper', 'Peakerr'].forEach(p => {
  const sub = document.getElementById('bal' + p + 'Sub');
  if (sub) sub.textContent = 'Loading…';
  });
@@ -3504,6 +3505,7 @@ async function loadSupplierBalances() {
  renderSupplierBalance('Owlet', data.suppliers.owlet);
  renderSupplierBalance('Jap', data.suppliers.jap);
  renderSupplierBalance('Casper', data.suppliers.casper);
+ renderSupplierBalance('Peakerr', data.suppliers.peakerr);
  renderSupplierBalance('Smmkings', data.suppliers.smmkings);
  renderSupplierBalance('Smsbus', data.suppliers.smsbus);
  renderSupplierBalance('Virtualsms', data.suppliers.virtualsms);
