@@ -4606,13 +4606,23 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 // Profile first (needed for name/Customer ID), then parallel data.
                 await initUserData(session.user);
+                // Load the unified activity list first. The dashboard summary must
+                // derive from this same successful customer-scoped data load, not run
+                // a second independent ledger query that can fail separately.
+                const activityLoaded = await fetchUserTransactions(currentUserId).catch(function(e){
+                    console.warn('[dashboard] transaction history load failed', e);
+                    return false;
+                });
                 await Promise.all([
                     fetchUserBalance(currentUserId).catch(function(e){ console.warn('balance', e); }),
-                    fetchUserTransactions(currentUserId).catch(function(e){ console.warn('tx', e); }),
                     fetchUserOrders(currentUserId).catch(function(e){ console.warn('orders', e); }),
-                    loadAdminNotifications().catch(function(e){ console.warn('notifs', e); }),
-                    Promise.resolve().then(function(){ try { fetchUserSpendingSummary(currentUserId); } catch (e) {} })
+                    loadAdminNotifications().catch(function(e){ console.warn('notifs', e); })
                 ]);
+                if (activityLoaded) {
+                    await fetchUserSpendingSummary(currentUserId).catch(function(e){
+                        console.warn('[dashboard] spending summary failed', e);
+                    });
+                }
                 try { buildNotificationsFromActivity(); renderNotifications(); } catch (e) {}
                 try { subscribeNotifRealtime(); } catch (e) {}
                 try { await checkSupportReplyOnLogin(); } catch (e) {}
@@ -5886,7 +5896,8 @@ async function fetchUserTransactions(userId) {
                 status: tx.status || 'Success',
                 paymentProvider: 'MJ HUB',
                 channel: 'Wallet',
-                _source: 'transactions'
+                _source: 'transactions',
+                _ledgerType: String(tx.type || '').toLowerCase().trim()
             };
         });
 
@@ -8179,81 +8190,62 @@ async function fetchUserOrders(userId) {
 // Logs + SMS + Boosters + eSIM + MJ Mails. MJ Mail activations are counted once per order.
 // "This month" uses Africa/Lagos calendar month.
 async function fetchUserSpendingSummary(userId) {
-    if (!supabaseClient || !userId) return;
+    if (!userId || !Array.isArray(transactions)) {
+        console.warn('[dashboard spending] summary skipped: user/activity data unavailable');
+        return;
+    }
 
     function isCompletedStatus(status) {
         const value = String(status || '').trim().toLowerCase();
         if (/cancel|refund|fail|reject|expire|pending|progress|processing|awaiting|waiting/.test(value)) return false;
-        return value === 'completed' || value === 'complete' || value === 'paid' ||
-            value === 'success' || value === 'delivered' || value === 'partial';
+        return ['completed', 'complete', 'paid', 'success', 'delivered', 'partial'].includes(value);
     }
 
-    function lagosYearMonth(value) {
-        try {
-            const date = value ? new Date(value) : new Date();
-            if (Number.isNaN(date.getTime())) return '';
-            const parts = new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit'
-            }).formatToParts(date);
-            const year = (parts.find((part) => part.type === 'year') || {}).value || '';
-            const month = (parts.find((part) => part.type === 'month') || {}).value || '';
-            return year && month ? year + '-' + month : '';
-        } catch (_) { return ''; }
-    }
-
-    function ngnEquivalent(transaction) {
-        // amount is the customer's full NGN-equivalent charge, including orders
-        // funded partly or fully from USD. amount_ngn is only the NGN wallet
-        // portion and must NOT be used as the retail spend total.
-        const raw = transaction && transaction.amount;
-        if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
-        const parsed = Number(String(raw == null ? '' : raw).replace(/[^0-9.-]/g, ''));
+    function ngnEquivalent(row) {
+        // Ledger amount is the full NGN-equivalent retail charge, including USD purchases.
+        const raw = row && row.amount;
+        const parsed = Number(String(raw == null ? '' : raw).replace(/,/g, '').replace(/[^0-9.\\-]/g, ''));
         if (Number.isFinite(parsed) && parsed > 0) return parsed;
-        const explicit = Number(transaction && transaction.amount_ngn);
-        return Number.isFinite(explicit) && explicit > 0 ? explicit : 0;
+        const fallback = Number(row && row.amount_ngn);
+        return Number.isFinite(fallback) && fallback > 0 ? fallback : 0;
     }
 
-    try {
-        // The transactions ledger is the common purchase record across MJ HUB
-        // services. Using it avoids omitting service families and avoids counting
-        // both an order-table row and its linked wallet debit as two purchases.
-        // Match the customer-safe columns used by fetchUserTransactions.
-        // amount_usd is intentionally excluded: authenticated customers do not
-        // have SELECT permission on that column, and selecting it rejects the
-        // entire query. The amount field already stores the full NGN-equivalent
-        // retail charge for USD-funded purchases.
-        const orderRows = [];
-        const pageSize = 500;
-        const maxRows = 10000;
-        for (let offset = 0; offset < maxRows; offset += pageSize) {
-            const { data: page, error } = await supabaseClient.from('transactions')
-                .select('id, user_id, type, status, amount, amount_ngn, created_at')
-                .eq('user_id', userId)
-                .in('type', ['purchase', 'purchase_failed', 'log', 'booster', 'esim', 'email'])
-                .order('created_at', { ascending: false })
-                .order('id', { ascending: false })
-                .range(offset, offset + pageSize - 1);
-
-            if (error) throw error;
-            orderRows.push(...(page || []));
-            if (!page || page.length < pageSize) break;
+    const ledgerOrderTypes = new Set(['purchase', 'purchase_failed', 'log', 'booster', 'esim', 'email']);
+    const fallbackOrderTypes = new Set(['log', 'sms', 'booster', 'telegram', 'esim', 'email']);
+    const orderRows = transactions.filter(row => {
+        if (row && row._source === 'transactions') {
+            return ledgerOrderTypes.has(String(row._ledgerType || '').toLowerCase());
         }
-        const purchases = orderRows.filter((row) => isCompletedStatus(row.status));
-        // Orders counts every submitted order, including failed/cancelled/refunded
-        // attempts. Spent only counts completed, non-refunded purchases.
-        const totalOrders = orderRows.length;
-        const currentMonth = lagosYearMonth(null);
-        const totalSpent = purchases.reduce((sum, row) => sum + ngnEquivalent(row), 0);
-        const monthSpent = purchases
-            .filter((row) => lagosYearMonth(row.created_at) === currentMonth)
-            .reduce((sum, row) => sum + ngnEquivalent(row), 0);
+        return row && fallbackOrderTypes.has(String(row.type || '').toLowerCase());
+    });
 
-        safeSet('homeTotalOrders', totalOrders.toLocaleString());
-        safeSet('homeTotalSpent', '₦' + totalSpent.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-        safeSet('homeMonthSpent', '₦' + monthSpent.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    } catch (error) {
-        console.error('[dashboard spending summary] Unable to load transaction totals:', error);
-    }
+    const completed = orderRows.filter(row => isCompletedStatus(row.status));
+    const totalSpent = completed.reduce((sum, row) => sum + ngnEquivalent(row), 0);
+    const lagosMonth = (value) => {
+        if (!value) return '';
+        const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit'
+        }).formatToParts(new Date(value));
+        const year = (parts.find(part => part.type === 'year') || {}).value || '';
+        const month = (parts.find(part => part.type === 'month') || {}).value || '';
+        return year && month ? year + '-' + month : '';
+    };
+    const currentMonth = lagosMonth(new Date());
+    const monthSpent = completed.reduce((sum, row) => {
+        return lagosMonth(row.created_at) === currentMonth ? sum + ngnEquivalent(row) : sum;
+    }, 0);
+
+    safeSet('homeTotalOrders', orderRows.length.toLocaleString('en-NG'));
+    safeSet('homeTotalSpent', '₦' + totalSpent.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    safeSet('homeMonthSpent', '₦' + monthSpent.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+    console.info('[dashboard spending] calculated from loaded customer activity', {
+        userId,
+        orderRows: orderRows.length,
+        completedRows: completed.length,
+        totalSpentNgn: totalSpent,
+        monthSpentNgn: monthSpent
+    });
 }
 // The backend saves ONE row per unit purchased (so quantity 2 = 2 rows) all
 // sharing the same order_id. This groups those rows back into a single
