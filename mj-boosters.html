@@ -397,8 +397,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       if (legacy) {
         try {
           var parsed = JSON.parse(legacy);
-          if (parsed && parsed.access_token && parsed.refresh_token) localStorage.setItem(key, legacy);
-        } catch (e) {}
+          if (parsed && parsed.access_token && parsed.refresh_token) localStorage.setItem(key, legacy);        } catch (e) {}
       }
     }
     return window.localStorage;
@@ -772,9 +771,11 @@ function updateCatalogPager(){
   if(more) more.onclick=()=>loadServices(false);
   if(catalogObserver) catalogObserver.disconnect();
   if(catalogHasMore && 'IntersectionObserver' in window){
+    // Start fetching well before the customer reaches the end of the current batch.
+    const prefetchDistance=Math.max(1800,Math.round(window.innerHeight*2.5));
     catalogObserver=new IntersectionObserver(entries=>{
       if(entries.some(entry=>entry.isIntersecting)) loadServices(false);
-    },{root:null,rootMargin:'500px 0px',threshold:0});
+    },{root:null,rootMargin:prefetchDistance+'px 0px',threshold:0});
     catalogObserver.observe(pager);
   }
 }
@@ -797,8 +798,7 @@ async function loadServices(reset=true){
     document.getElementById('content').innerHTML='<div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div>';
     document.getElementById('pager').innerHTML='';
   }
-  if(catalogLoading || !catalogHasMore && !reset && page>1) return;
-  if(!reset && !catalogHasMore) return;
+  if(catalogLoading || !catalogHasMore && !reset && page>1) return;  if(!reset && !catalogHasMore) return;
   const requestId=catalogRequestId;
   catalogLoading=true;
   const nextPage=reset?1:page+1;
@@ -855,6 +855,15 @@ async function loadServices(reset=true){
       catalogLoading=false;
       const statusEl=document.getElementById('catalogLoadStatus');
       if(statusEl) statusEl.textContent='';
+      // If the sentinel is still inside the prefetch window, queue the next page.
+      // This avoids a missed observer event while the previous request was in flight.
+      if(catalogHasMore){
+        const pager=document.getElementById('pager');
+        const prefetchDistance=Math.max(1800,Math.round(window.innerHeight*2.5));
+        if(pager && pager.getBoundingClientRect().top<=window.innerHeight+prefetchDistance){
+          setTimeout(()=>loadServices(false),80);
+        }
+      }
     }
   }
 }
