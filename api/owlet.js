@@ -77,6 +77,26 @@ function normalizeTelegramLink(raw) {
 /** Default source when unspecified (legacy). Customer catalog includes JAP, Casper, and KING. */
 const STORE_SOURCE = 'jap';
 const CUSTOMER_SOURCES = ['jap', 'casper', 'smmkings', 'peakerr'];
+
+// Reuse the complete pooled catalogue between paginated requests on a warm
+// serverless instance. Without this, every scroll batch downloads every
+// supplier's full catalogue and rebuilds category counts from scratch.
+const BOOSTER_CATALOG_CACHE_TTL_MS = 30000;
+const boosterCatalogCache = {
+  categories: { expiresAt: 0, promise: null },
+  services: { expiresAt: 0, promise: null }
+};
+async function cachedBoosterRows(kind, loader) {
+  const entry = boosterCatalogCache[kind];
+  if (entry.promise && Date.now() < entry.expiresAt) return entry.promise;
+  entry.expiresAt = Date.now() + BOOSTER_CATALOG_CACHE_TTL_MS;
+  entry.promise = loader().catch(error => {
+    entry.expiresAt = 0;
+    entry.promise = null;
+    throw error;
+  });
+  return entry.promise;
+}
 const BOOSTER_PLATFORM_KEYS = {
   instagram: ['instagram', 'insta'],
   tiktok: ['tiktok', 'tik tok', 'tik-tok'],
@@ -861,6 +881,7 @@ async function handleEnableAllJap(req, res) {
 
 /** Pull every available category+source row (paginate — never truncate supplier catalog). */
 async function fetchAllCategoryRows() {
+  return cachedBoosterRows('categories', async () => {
   // Category discovery must cover the same complete supplier catalogue as
   // service search. A fixed 20,000-row limit silently hid newer categories.
   const pageSize = 1000;
@@ -882,6 +903,8 @@ async function fetchAllCategoryRows() {
     return rows;
   }));
   return perSource.flat();
+
+  });
 }
 
 /** Read the complete customer catalogue in bounded pages, per supplier.
@@ -890,6 +913,7 @@ async function fetchAllCategoryRows() {
  * later services before platform/category/search filters are applied.
  */
 async function fetchAllCustomerServiceRows() {
+  return cachedBoosterRows('services', async () => {
   const pageSize = 1000;
   const perSource = await Promise.all(CUSTOMER_SOURCES.map(async (src) => {
     const rows = [];
@@ -911,6 +935,8 @@ async function fetchAllCustomerServiceRows() {
     return rows;
   }));
   return perSource.flat();
+
+  });
 }
 
 async function handleCatalog(req, res) {
