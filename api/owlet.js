@@ -110,6 +110,63 @@ function boosterServicePlatform(service) {
   const shared = byName.filter(id => byCategory.includes(id));
   return shared.length === 1 ? shared[0] : null;
 }
+
+// Collapse supplier-specific category labels into a shared customer category.
+// Marketing tags, emojis, speed claims and country qualifiers do not create
+// separate categories. Service intent (e.g. Live Likes vs Comment Likes) does.
+function boosterCategoryGroupKey(category) {
+  const raw = String(category || '').toLowerCase()
+    .replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, ' ').replace(/\\s+/g, ' ').trim();
+  const platforms = detectedBoosterPlatforms(raw);
+  if (platforms.length !== 1) return null;
+
+  let context = '';
+  if (/\\bstory\\b/.test(raw)) context = 'story';
+  else if (/\\blive\\b|\\blivestream\\b/.test(raw)) context = 'live';
+  else if (/\\bcomment\\s+likes?\\b|\\blikes?\\s+on\\s+comment\\b/.test(raw)) context = 'comment';
+
+  const actionRules = [
+    ['likes', /\\blikes?\\b/],
+    ['followers', /\\bfollowers?\\b/],
+    ['views', /\\bviews?\\b/],
+    ['comments', /\\bcomments?\\b/],
+    ['shares', /\\bshares?\\b/],
+    ['subscribers', /\\bsubscribers?\\b/],
+    ['members', /\\bmembers?\\b/],
+    ['saves', /\\bsaves?\\b/],
+    ['streams', /\\bstreams?\\b/],
+    ['reactions', /\\breactions?\\b/],
+    ['votes', /\\bvotes?\\b/],
+    ['clicks', /\\bclicks?\\b/]
+  ];
+  let actions = actionRules.filter(([, re]) => re.test(raw)).map(([name]) => name);
+  if (context === 'comment' && actions.includes('comments')) {
+    actions = actions.filter(name => name !== 'comments');
+  }
+  if (!actions.length) return null;
+  return platforms[0] + '|' + context + '|' + actions.join('+');
+}
+
+function boosterCategoryGroupLabel(category) {
+  const key = boosterCategoryGroupKey(category);
+  if (!key) return String(category || 'Other').trim() || 'Other';
+  const [platform, context, actionList] = key.split('|');
+  const platformLabel = platform === 'x' ? 'X' : platform.charAt(0).toUpperCase() + platform.slice(1);
+  const contextLabel = context ? context.charAt(0).toUpperCase() + context.slice(1) + ' ' : '';
+  const actionLabels = actionList.split('+').map(action =>
+    action.charAt(0).toUpperCase() + action.slice(1)
+  ).join(' + ');
+  return platformLabel + ' ' + contextLabel + actionLabels;
+}
+
+function boosterCategoryMatches(selectedCategory, supplierCategory) {
+  const selectedKey = boosterCategoryGroupKey(selectedCategory);
+  const supplierKey = boosterCategoryGroupKey(supplierCategory);
+  if (selectedKey && supplierKey) return selectedKey === supplierKey;
+  const normalize = value => String(value || '').toLowerCase()
+    .replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, ' ').replace(/\\s+/g, ' ').trim();
+  return normalize(selectedCategory) === normalize(supplierCategory);
+}
 function normalizePanelSource(src) {
   const s = String(src || '').toLowerCase().trim();
   if (s === 'owlet') return 'owlet';
@@ -624,7 +681,13 @@ async function handleList(req, res) {
     .order('name', { ascending: true });
 
   if (hideUnavailable) query = query.neq('is_available', false);
-  if (category) query = query.eq('category', category);
+  if (category) {
+    const matchingCategories = [...new Set(catRows
+      .map(row => String(row.category || '').trim())
+      .filter(name => name && boosterCategoryMatches(category, name)))];
+    if (matchingCategories.length) query = query.in('category', matchingCategories);
+    else query = query.eq('category', category);
+  }
 
   // Broad DB pre-filter: any token in name/category/service_id
   if (tokens.length) {
@@ -813,7 +876,30 @@ async function handleCatalog(req, res) {
     return res.status(500).json({ success: false, message: e.message || 'Could not load categories' });
   }
   catRows = (catRows || []).filter(r => !telegramKind(r));
-  const categories = [...new Set(catRows.map(r => r.category).filter(Boolean))].sort();
+  const categoryGroups = new Map();
+  for (const row of catRows) {
+    const rawCategory = String(row.category || '').trim();
+    if (!rawCategory) continue;
+    const groupKey = boosterCategoryGroupKey(rawCategory) || ('raw|' + rawCategory.toLowerCase());
+    if (!categoryGroups.has(groupKey)) {
+      categoryGroups.set(groupKey, {
+        name: boosterCategoryGroupLabel(rawCategory),
+        count: 0,
+        sources: new Set()
+      });
+    }
+    const group = categoryGroups.get(groupKey);
+    group.count += 1;
+    const source = String(row.source || '').toLowerCase();
+    if (CUSTOMER_SOURCES.includes(source)) group.sources.add(source);
+  }
+  const categories = Array.from(categoryGroups.values())
+    .map(group => ({
+      name: group.name,
+      count: group.count,
+      sources: Array.from(group.sources).sort()
+    }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   if (!category && !q) {
     const counts = {};
@@ -871,9 +957,9 @@ async function handleCatalog(req, res) {
     }
     if (orParts.length) query = query.or(orParts.join(','));
     query = query.limit(5000);
-  } else if (platform) {
-    // Filter by service identity before pagination so platform pages do not
-    // lose matching rows behind unrelated services in the same category.
+  } else if (platform || category) {
+    // Fetch all candidate rows before platform/category-family filtering and
+    // pagination. Exact-category pagination would hide equivalent suppliers.
     query = query.limit(5000);
   } else {
     query = query.range(from, to);
