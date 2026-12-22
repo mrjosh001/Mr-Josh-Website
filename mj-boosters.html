@@ -903,7 +903,7 @@ function openOrder(s){
   const fullName = String(s.name || 'Service');
   const tags = parseServiceTags(fullName);
 
-  document.getElementById('mTitle').innerHTML = esc(fullName) + sourcePillHtml(s.source);
+  document.getElementById('mTitle').textContent = fullName;
   document.getElementById('mSub').textContent = (s.category || '') + (s.service_type ? ' · ' + s.service_type : '');
   document.getElementById('mPrice').textContent = fmt(s.price_ngn) + ' / 1k';
   document.getElementById('mMinMax').textContent = 'Min ' + min.toLocaleString() + (max < 2000000000 ? ' · Max ' + max.toLocaleString() : '');
