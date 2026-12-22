@@ -862,7 +862,7 @@ async function handleCatalog(req, res) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  // Full category set from JAP + Casper (paginated — no 8k cutoff)
+  // Full category set across every customer-facing supplier.
   let catRows = [];
   try {
     catRows = await fetchAllCategoryRows();
@@ -964,7 +964,7 @@ async function handleCatalog(req, res) {
       : boosterServicePlatform(s) === platform);
   }
 
-  if (tokens.length || platform) {
+  if (tokens.length || platform || category) {
     const totalMatched = rows.length;
     rows = rows.slice(from, from + pageSize);
     rows = rows.map(s => ({
