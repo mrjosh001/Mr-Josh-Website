@@ -66,22 +66,38 @@ async function handleLdSync(req, res) {
     if (!LD_KEY) return res.status(503).json({ success: false, message: 'LOGSDOMAIN_API_KEY not configured' });
     const all = [];
     let page = 1;
+    let catalogueComplete = false;
     for (;;) {
       const r = await fetch(LD_BASE + '/logs/categories?per_page=100&page=' + page, {
-        headers: { Accept: 'application/json', Authorization: 'Bearer ' + LD_KEY }
+        headers: { Accept: 'application/json', Authorization: 'Bearer ' + LD_KEY },
+        cache: 'no-store'
       });
       if (!r.ok) {
         const text = await r.text();
         return res.status(r.status).json({ success: false, message: 'Logs Domain categories ' + r.status + ': ' + text.slice(0, 300) });
       }
       const json = await r.json();
-      const batch = Array.isArray(json.data) ? json.data : (json.data && json.data.data) || [];
-      if (!Array.isArray(batch) || !batch.length) break;
+      const batch = Array.isArray(json.data) ? json.data : (json.data && json.data.data);
+      if (!Array.isArray(batch)) {
+        return res.status(502).json({ success: false, message: 'Logs Domain returned an unreadable catalogue page. Existing product availability was left unchanged.' });
+      }
+      if (!batch.length) {
+        catalogueComplete = true;
+        break;
+      }
       all.push.apply(all, batch);
-      const last = Number((json.meta && (json.meta.last_page || json.meta.total_pages)) || (json.data && json.data.last_page) || page);
-      if (page >= last || batch.length < 100) break;
+      const last = Number((json.meta && (json.meta.last_page || json.meta.total_pages)) || (json.data && json.data.last_page) || 0);
+      if ((last > 0 && page >= last) || batch.length < 100) {
+        catalogueComplete = true;
+        break;
+      }
       page += 1;
-      if (page > 50) break;
+      if (page > 50) {
+        return res.status(502).json({ success: false, message: 'Logs Domain catalogue exceeded the safe pagination limit. Existing product availability was left unchanged.' });
+      }
+    }
+    if (!catalogueComplete || !all.length) {
+      return res.status(502).json({ success: false, message: 'Logs Domain catalogue was not fully verified. Existing product availability was left unchanged.' });
     }
 
     let totalNew = 0, totalUpdated = 0, writeErrors = 0;
@@ -154,12 +170,50 @@ async function handleLdSync(req, res) {
       }
     }
 
+    let staleProductsMarkedUnavailable = 0;
+    // Only reconcile removed supplier products after every catalogue page was
+    // read and every current supplier product was written successfully. This
+    // prevents a partial sync or transient DB error from hiding valid products.
+    if (writeErrors === 0) {
+      const { data: existingLogProducts, error: existingLogsError } = await supabase
+        .from('products')
+        .select('product_key')
+        .eq('source', 'logsdomain');
+      if (existingLogsError) {
+        return res.status(500).json({
+          success: false,
+          message: 'Catalogue refreshed, but removed-product reconciliation failed. Existing visibility was left unchanged.'
+        });
+      }
+      const supplierKeys = new Set(all.map((item) => {
+        const id = item && (item.id ?? item.category_id);
+        return id == null ? null : 'ld_' + id;
+      }).filter(Boolean));
+      const staleKeys = (existingLogProducts || [])
+        .map((item) => item.product_key)
+        .filter((key) => key && !supplierKeys.has(key));
+      for (const staleKey of staleKeys) {
+        const { error } = await supabase.from('products').update({
+          stock_quantity: 0,
+          is_available: false,
+          updated_at: now
+        }).eq('product_key', staleKey).eq('source', 'logsdomain');
+        if (error) {
+          writeErrors++;
+          if (errorSamples.length < 3) errorSamples.push(error.message);
+        } else {
+          staleProductsMarkedUnavailable++;
+        }
+      }
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Logs Domain sync complete',
       synced: all.length,
       new_products: totalNew,
       updated_products: totalUpdated,
+      stale_products_marked_unavailable: staleProductsMarkedUnavailable,
       write_errors: writeErrors,
       error_samples: errorSamples
     });
