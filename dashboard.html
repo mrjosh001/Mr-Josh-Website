@@ -8233,34 +8233,35 @@ async function fetchUserSpendingSummary(userId) {
               }).then((r) => r.json().catch(() => ({}))).catch(() => ({}))
             : Promise.resolve({});
 
-        const [logsRes, smsRes, boostJson, esimRes, mailRes] = await Promise.all([
+        const [logsRes, smsRes, boostJson, boostDebitRes, esimRes, mailRes] = await Promise.all([
             supabaseClient.from('orders')
-                .select('amount, quantity, status, created_at')
+                .select('amount, quantity, status, created_at, wallet_debit_id')
                 .eq('user_id', userId)
                 .in('status', ['completed', 'paid', 'success', 'delivered']),
             supabaseClient.from('number_orders')
-                .select('price, status, created_at', { count: 'exact' })
+                .select('price, status, created_at, wallet_debit_id', { count: 'exact' })
                 .eq('user_id', userId)
                 .eq('status', 'completed'),
             boostFetch,
+            supabaseClient.from('booster_orders')
+                .select('wallet_debit_id, created_at, status, price_ngn, charge_usd')
+                .eq('user_id', userId),
             supabaseClient.from('esim_orders')
-                .select('amount_ngn, status, created_at')
+                .select('amount_ngn, status, created_at, wallet_debit_id')
                 .eq('user_id', userId)
                 .in('status', ['completed', 'paid', 'success']),
             supabaseClient.from('mj_mail_orders')
-                .select('id, retail_price_ngn, status, refunded, created_at')
+                .select('id, retail_price_ngn, status, refunded, created_at, wallet_debit_id')
                 .eq('user_id', userId)
                 .eq('refunded', false)
         ]);
 
         let boostRows = [];
-        if (boostJson && boostJson.success && Array.isArray(boostJson.data)) {
+        // Use the order table for wallet debit IDs; the API payload may omit them.
+        if (!boostDebitRes.error && Array.isArray(boostDebitRes.data)) {
+            boostRows = boostDebitRes.data.filter((o) => isCompletedStatus(o.status));
+        } else if (boostJson && boostJson.success && Array.isArray(boostJson.data)) {
             boostRows = boostJson.data.filter((o) => isCompletedStatus(o.status));
-        } else {
-            const boostRes = await supabaseClient.from('booster_orders')
-                .select('price_ngn, charge, price, status, created_at')
-                .eq('user_id', userId);
-            boostRows = (boostRes.error ? [] : (boostRes.data || [])).filter((o) => isCompletedStatus(o.status));
         }
 
         const logRows = logsRes.error ? [] : (logsRes.data || []);
@@ -8279,14 +8280,47 @@ async function fetchUserSpendingSummary(userId) {
         const boostSpent = boostRows.reduce((s, o) => s + boostPrice(o), 0);
         const esimSpent = esimRows.reduce((s, o) => s + (Number(o.amount_ngn) || 0), 0);
         const mailSpent = mailRows.reduce((s, o) => s + (Number(o.retail_price_ngn) || 0), 0);
-        const totalSpent = logSpent + smsSpent + boostSpent + esimSpent + mailSpent;
+        // USD-wallet orders store their NGN-equivalent display amount in the linked
+        // wallet transaction's amount field. amount_ngn is 0 for those debits.
+        // Resolve only zero-value order rows and never double-count NGN-priced rows.
+        const debitIds = Array.from(new Set(
+            logRows.concat(smsRows, boostRows, esimRows, mailRows)
+                .map((o) => Number(o.wallet_debit_id))
+                .filter((id) => Number.isSafeInteger(id) && id > 0)
+        ));
+        let debitById = {};
+        if (debitIds.length) {
+            const debitRes = await supabaseClient.from('transactions')
+                .select('id, amount, amount_ngn, amount_usd, status, created_at')
+                .eq('user_id', userId)
+                .in('id', debitIds);
+            if (!debitRes.error) {
+                (debitRes.data || []).forEach((t) => { debitById[String(t.id)] = t; });
+            }
+        }
+
+        function actualNgnSpend(row, baseAmount) {
+            const base = Number(baseAmount) || 0;
+            if (base > 0) return base;
+            const debit = row && row.wallet_debit_id != null ? debitById[String(row.wallet_debit_id)] : null;
+            if (!debit || !(Number(debit.amount_usd) > 0)) return base;
+            const parsed = Number(String(debit.amount || '').replace(/[^0-9.-]/g, ''));
+            return Number.isFinite(parsed) ? parsed : 0;
+        }
+
+        const totalSpent =
+            logRows.reduce((s, o) => s + actualNgnSpend(o, o.amount), 0) +
+            smsRows.reduce((s, o) => s + actualNgnSpend(o, o.price), 0) +
+            boostRows.reduce((s, o) => s + actualNgnSpend(o, o.price_ngn != null ? o.price_ngn : boostPrice(o)), 0) +
+            esimRows.reduce((s, o) => s + actualNgnSpend(o, o.amount_ngn), 0) +
+            mailRows.reduce((s, o) => s + actualNgnSpend(o, o.retail_price_ngn), 0);
 
         const monthSpent =
-            logRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.amount) || 0), 0) +
-            smsRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.price) || 0), 0) +
-            boostRows.filter((o) => inThisMonth(o.created_at || o.createdAt || o.updated_at)).reduce((s, o) => s + boostPrice(o), 0) +
-            esimRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.amount_ngn) || 0), 0) +
-            mailRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.retail_price_ngn) || 0), 0);
+            logRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + actualNgnSpend(o, o.amount), 0) +
+            smsRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + actualNgnSpend(o, o.price), 0) +
+            boostRows.filter((o) => inThisMonth(o.created_at || o.createdAt || o.updated_at)).reduce((s, o) => s + actualNgnSpend(o, o.price_ngn != null ? o.price_ngn : boostPrice(o)), 0) +
+            esimRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + actualNgnSpend(o, o.amount_ngn), 0) +
+            mailRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + actualNgnSpend(o, o.retail_price_ngn), 0);
 
         safeSet('homeTotalOrders', totalOrders.toLocaleString());
         safeSet('homeTotalSpent', '₦' + totalSpent.toLocaleString(undefined, { minimumFractionDigits: 2 }));
