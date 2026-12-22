@@ -724,10 +724,15 @@ const CATALOG_PAGE_SIZE = 48;
 
 function sourcePillHtml(source){
   const key=String(source||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-  const aliases={jap:'JAP',casper:'CASPER',smmkings:'KING',peakerr:'PEAK'};
+  const aliases={
+    jap:'JAP',justanotherpanel:'JAP',
+    casper:'CASPER',caspersmm:'CASPER',
+    smmkings:'KING',smmking:'KING',
+    peakerr:'PEAK',peakerrcom:'PEAK'
+  };
   const alias=aliases[key];
   if(!alias)return '';
-  const cls=key==='jap'?'jp':key==='casper'?'casp':key==='smmkings'?'king':'peak';
+  const cls=alias==='JAP'?'jp':alias==='CASPER'?'casp':alias==='KING'?'king':'peak';
   return '<span class="src-pill '+cls+'">'+alias+'</span>';
 }
 
