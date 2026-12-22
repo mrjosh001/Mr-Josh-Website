@@ -721,6 +721,7 @@ let catalogLoading = false;
 let catalogHasMore = false;
 let catalogTotal = 0;
 let catalogObserver = null;
+let catalogLoadFailed = false;
 const CATALOG_PAGE_SIZE = 48;
 
 function sourcePillHtml(source){
@@ -762,24 +763,44 @@ function serviceCardHtml(s){
 
 function updateCatalogPager(){
   const pager=document.getElementById('pager');
-  if(!pager)return;
-  const shown=document.getElementById('content').querySelectorAll('.card[data-sid]').length;
+  const content=document.getElementById('content');
+  if(!pager||!content)return;
+  const shown=content.querySelectorAll('.card[data-sid]').length;
   if(!catalogTotal){
     pager.innerHTML='';
+    if(catalogObserver)catalogObserver.disconnect();
     return;
   }
-  pager.innerHTML=`
-    <span>${Math.min(shown,catalogTotal).toLocaleString()} of ${catalogTotal.toLocaleString()} services</span>
-    ${catalogHasMore ? '<button type="button" class="btn btn-ghost" id="loadMoreServices" style="width:auto;margin:0">Load more</button><span id="catalogLoadStatus" aria-live="polite"></span>' : '<span>All services loaded</span>'}
-  `;
+
+  const countLabel='<span>'+Math.min(shown,catalogTotal).toLocaleString()+' of '+catalogTotal.toLocaleString()+' services</span>';
+  let action='';
+  if(catalogHasMore){
+    if(catalogLoadFailed){
+      action='<button type="button" class="btn btn-ghost" id="loadMoreServices" style="width:auto;margin:0">Retry loading</button><span role="status">Connection interrupted</span>';
+    }else if(catalogLoading){
+      action='<span id="catalogLoadStatus" role="status" aria-live="polite">Loading more services…</span>';
+    }else{
+      action='<button type="button" class="btn btn-ghost" id="loadMoreServices" style="width:auto;margin:0">Load more</button><span id="catalogLoadStatus" role="status" aria-live="polite"></span>';
+    }
+  }else{
+    action='<span>All services loaded</span>';
+  }
+  pager.innerHTML=countLabel+action;
+
   const more=document.getElementById('loadMoreServices');
-  if(more) more.onclick=()=>loadServices(false);
-  if(catalogObserver) catalogObserver.disconnect();
-  if(catalogHasMore && 'IntersectionObserver' in window){
-    // Start fetching well before the customer reaches the end of the current batch.
-    const prefetchDistance=Math.max(1800,Math.round(window.innerHeight*2.5));
+  if(more)more.onclick=()=>{
+    catalogLoadFailed=false;
+    loadServices(false);
+  };
+
+  if(catalogObserver)catalogObserver.disconnect();
+  if(catalogHasMore&&!catalogLoadFailed&&'IntersectionObserver'in window){
+    // Keep the next batch ready several screens before the customer reaches it.
+    const prefetchDistance=Math.max(2400,Math.round(window.innerHeight*3));
     catalogObserver=new IntersectionObserver(entries=>{
-      if(entries.some(entry=>entry.isIntersecting)) loadServices(false);
+      if(entries.some(entry=>entry.isIntersecting)&&!catalogLoading&&!catalogLoadFailed){
+        loadServices(false);
+      }
     },{root:null,rootMargin:prefetchDistance+'px 0px',threshold:0});
     catalogObserver.observe(pager);
   }
@@ -788,85 +809,106 @@ function updateCatalogPager(){
 async function loadServices(reset=true){
   const q=document.getElementById('search').value.trim();
   const category=activeCategory;
+  const platform=activePlatform;
+
   if(reset){
     catalogRequestId++;
     page=1;
     catalogHasMore=false;
     catalogTotal=0;
     catalogLoading=false;
-    if(catalogObserver) catalogObserver.disconnect();
+    catalogLoadFailed=false;
+    if(catalogObserver)catalogObserver.disconnect();
     serviceMap.clear();
-    if(!category && !q){
+    if(!category&&!q){
       showCategoryCards(filteredCategories());
       return;
     }
     document.getElementById('content').innerHTML='<div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div>';
     document.getElementById('pager').innerHTML='';
-  }  if(catalogLoading || !catalogHasMore && !reset && page>1) return;  if(!reset && !catalogHasMore) return;
+  }
+
+  if(catalogLoading||(!reset&&!catalogHasMore))return;
+
   const requestId=catalogRequestId;
-  catalogLoading=true;
   const nextPage=reset?1:page+1;
+  catalogLoading=true;
+  catalogLoadFailed=false;
+  updateCatalogPager();
+
   const params=new URLSearchParams({action:'catalog',page:String(nextPage),page_size:String(CATALOG_PAGE_SIZE)});
-  if(category) params.set('category',category);
-  if(q) params.set('q',q);
-  if(activePlatform!=='all') params.set('platform',activePlatform);
-  const status=document.getElementById('catalogLoadStatus');
-  if(status) status.textContent='Loading…';
+  if(category)params.set('category',category);
+  if(q)params.set('q',q);
+  if(platform!=='all')params.set('platform',platform);
+
   try{
     const headers=await authHeaders();
     const res=await fetch('/api/owlet?'+params.toString(),{headers});
     const data=await res.json();
     if(requestId!==catalogRequestId)return;
-    if(!data.success){
-      if(reset) document.getElementById('content').innerHTML=`<div class="empty">${esc(data.message||'Failed to load')}</div>`;
-      else toast(data.message||'Could not load more services');
+
+    if(!res.ok||!data.success){
+      catalogLoadFailed=true;
+      if(reset)document.getElementById('content').innerHTML='<div class="empty">'+esc(data.message||'Could not load services. Please try again.')+'</div>';
+      else{
+        updateCatalogPager();
+        toast(data.message||'Could not load more services. Tap Retry loading.');
+      }
       return;
     }
+
     if(data.mode==='categories'){
       allCategories=data.categories||[];
       renderPlatforms();
       showCategoryCards(filteredCategories());
       return;
     }
+
     let rows=data.data||[];
-    if(activePlatform!=='all'){
-      rows=rows.filter(s=>activePlatform==='other'?!platformForService(s):platformForService(s)===activePlatform);
+    if(platform!=='all'){
+      rows=rows.filter(s=>platform==='other'?!platformForService(s):platformForService(s)===platform);
     }
-    const content=document.getElementById('content');
-    if(reset) content.innerHTML='';
+
+    const list=document.getElementById('content');
+    if(reset)list.innerHTML='';
     rows.forEach(s=>{
       const key=String(s.source||'jap')+'|'+String(s.service_id);
-      if(serviceMap.has(key)) return;
+      if(serviceMap.has(key))return;
       serviceMap.set(key,s);
-      content.insertAdjacentHTML('beforeend',serviceCardHtml(s));
+      list.insertAdjacentHTML('beforeend',serviceCardHtml(s));
     });
+
     catalogTotal=Number(data.total)||0;
     page=nextPage;
-    catalogHasMore=page*CATALOG_PAGE_SIZE<catalogTotal;
-    if(!content.querySelector('.card[data-sid]')){
-      content.innerHTML='<div class="empty">No services here. Try another category.</div>';
+    catalogHasMore=rows.length>0&&page*CATALOG_PAGE_SIZE<catalogTotal;
+
+    if(!list.querySelector('.card[data-sid]')){
+      list.innerHTML='<div class="empty">No services here. Try another category.</div>';
       catalogHasMore=false;
     }
     updateCatalogPager();
   }catch(error){
     if(requestId===catalogRequestId){
-      if(reset) document.getElementById('content').innerHTML='<div class="empty">Could not load services. Please try again.</div>';
-      else toast('Could not load more services. Try again.');
+      catalogLoadFailed=true;
+      if(reset)document.getElementById('content').innerHTML='<div class="empty">Could not load services. Please try again.</div>';
+      else{
+        updateCatalogPager();
+        toast('Could not load more services. Tap Retry loading.');
+      }
     }
     console.error('catalog load',error);
   }finally{
     if(requestId===catalogRequestId){
       catalogLoading=false;
-      const statusEl=document.getElementById('catalogLoadStatus');
-      if(statusEl) statusEl.textContent='';
-      // If the sentinel is still inside the prefetch window, queue the next page.
-      // This avoids a missed observer event while the previous request was in flight.
-      if(catalogHasMore){
+      if(catalogHasMore&&!catalogLoadFailed){
+        updateCatalogPager();
         const pager=document.getElementById('pager');
-        const prefetchDistance=Math.max(1800,Math.round(window.innerHeight*2.5));
-        if(pager && pager.getBoundingClientRect().top<=window.innerHeight+prefetchDistance){
-          setTimeout(()=>loadServices(false),80);
+        const prefetchDistance=Math.max(2400,Math.round(window.innerHeight*3));
+        if(pager&&pager.getBoundingClientRect().top<=window.innerHeight+prefetchDistance){
+          setTimeout(()=>loadServices(false),120);
         }
+      }else if(catalogHasMore&&catalogLoadFailed){
+        updateCatalogPager();
       }
     }
   }
