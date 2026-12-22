@@ -8232,7 +8232,7 @@ async function fetchUserSpendingSummary(userId) {
               }).then((r) => r.json().catch(() => ({}))).catch(() => ({}))
             : Promise.resolve({});
 
-        const [logsRes, smsRes, boostJson, boostDebitRes, esimRes, mailRes] = await Promise.all([
+        const [logsRes, smsRes, boostJson, boostDebitRes, esimRes, mailRes, usdPurchaseRes] = await Promise.all([
             supabaseClient.from('orders')
                 .select('amount, quantity, status, created_at, wallet_debit_id')
                 .eq('user_id', userId)
@@ -8252,7 +8252,13 @@ async function fetchUserSpendingSummary(userId) {
             supabaseClient.from('mj_mail_orders')
                 .select('id, retail_price_ngn, status, refunded, created_at, wallet_debit_id')
                 .eq('user_id', userId)
-                .eq('refunded', false)
+                .eq('refunded', false),
+            supabaseClient.from('transactions')
+                .select('id, amount, amount_ngn, amount_usd, status, type, created_at')
+                .eq('user_id', userId)
+                .eq('type', 'purchase')
+                .gt('amount_usd', 0)
+                .in('status', ['completed', 'paid', 'success', 'delivered'])
         ]);
 
         let boostRows = [];
@@ -8265,7 +8271,7 @@ async function fetchUserSpendingSummary(userId) {
 
         const logRows = logsRes.error ? [] : (logsRes.data || []);
         const smsRows = smsRes.error ? [] : (smsRes.data || []);
-        const logCount = logRows.reduce((s, o) => s + Math.max(1, Number(o.quantity) || 1), 0);
+        const logCount = logRows.length;
         const smsCount = smsRes.error ? 0 : (smsRes.count ?? smsRows.length);
         const boostCount = boostRows.length;
         const esimRows = esimRes.error ? [] : (esimRes.data || []);
@@ -8307,19 +8313,49 @@ async function fetchUserSpendingSummary(userId) {
             return Number.isFinite(parsed) ? parsed : 0;
         }
 
-        const totalSpent =
-            logRows.reduce((s, o) => s + actualNgnSpend(o, o.amount), 0) +
-            smsRows.reduce((s, o) => s + actualNgnSpend(o, o.price), 0) +
-            boostRows.reduce((s, o) => s + actualNgnSpend(o, o.price_ngn != null ? o.price_ngn : boostPrice(o)), 0) +
-            esimRows.reduce((s, o) => s + actualNgnSpend(o, o.amount_ngn), 0) +
-            mailRows.reduce((s, o) => s + actualNgnSpend(o, o.retail_price_ngn), 0);
+        // USD purchases are recorded in the transaction ledger with amount_usd > 0
+        // and an NGN-equivalent amount string (for example, "₦1,200"). The service
+        // order tables can store zero in their NGN amount columns for these orders,
+        // so include the ledger records directly instead of relying only on a
+        // wallet_debit_id join that is not consistently populated across services.
+        const usdPurchaseRows = usdPurchaseRes.error ? [] : (usdPurchaseRes.data || []);
+        function transactionNgnAmount(t) {
+            const explicit = Number(t && t.amount_ngn);
+            if (Number.isFinite(explicit) && explicit > 0) return explicit;
+            const parsed = Number(String((t && t.amount) || '').replace(/[^0-9.-]/g, ''));
+            return Number.isFinite(parsed) ? parsed : 0;
+        }
+        const usdTotalSpent = usdPurchaseRows.reduce((sum, t) => sum + transactionNgnAmount(t), 0);
+        const usdMonthSpent = usdPurchaseRows.filter((t) => inThisMonth(t.created_at))
+            .reduce((sum, t) => sum + transactionNgnAmount(t), 0);
 
-        const monthSpent =
-            logRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + actualNgnSpend(o, o.amount), 0) +
-            smsRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + actualNgnSpend(o, o.price), 0) +
-            boostRows.filter((o) => inThisMonth(o.created_at || o.createdAt || o.updated_at)).reduce((s, o) => s + actualNgnSpend(o, o.price_ngn != null ? o.price_ngn : boostPrice(o)), 0) +
-            esimRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + actualNgnSpend(o, o.amount_ngn), 0) +
-            mailRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + actualNgnSpend(o, o.retail_price_ngn), 0);
+        const serviceTotalSpent =
+            logRows.reduce((s, o) => s + (Number(o.amount) || 0), 0) +
+            smsRows.reduce((s, o) => s + (Number(o.price) || 0), 0) +
+            boostRows.reduce((s, o) => s + boostPrice(o), 0) +
+            esimRows.reduce((s, o) => s + (Number(o.amount_ngn) || 0), 0) +
+            mailRows.reduce((s, o) => s + (Number(o.retail_price_ngn) || 0), 0);
+
+        // USD ledger rows replace zero-NGN service rows, not add on top of an
+        // already populated NGN amount. Avoid double-counting any linked debit.
+        const usdIds = new Set(usdPurchaseRows.map((t) => String(t.id)));
+        const usdDebitIds = new Set(usdPurchaseRows.map((t) => String((t.meta || {}).wallet_debit_id || '')).filter(Boolean));
+        const usdAlreadyIncluded = logRows.concat(smsRows, boostRows, esimRows, mailRows)
+            .filter((o) => Number(o.wallet_debit_id) > 0 && (usdIds.has(String(o.wallet_debit_id)) || usdDebitIds.has(String(o.wallet_debit_id))))
+            .reduce((sum, o) => sum + (Number(o.amount) || Number(o.price) || Number(o.price_ngn) || Number(o.amount_ngn) || Number(o.retail_price_ngn) || 0), 0);
+        const totalSpent = serviceTotalSpent + Math.max(0, usdTotalSpent - usdAlreadyIncluded);
+
+        const serviceMonthSpent =
+            logRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.amount) || 0), 0) +
+            smsRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.price) || 0), 0) +
+            boostRows.filter((o) => inThisMonth(o.created_at || o.createdAt || o.updated_at)).reduce((s, o) => s + boostPrice(o), 0) +
+            esimRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.amount_ngn) || 0), 0) +
+            mailRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.retail_price_ngn) || 0), 0);
+        const usdMonthAlreadyIncluded = logRows.concat(smsRows, boostRows, esimRows, mailRows)
+            .filter((o) => Number(o.wallet_debit_id) > 0 && (usdIds.has(String(o.wallet_debit_id)) || usdDebitIds.has(String(o.wallet_debit_id))))
+            .filter((o) => inThisMonth(o.created_at || o.createdAt || o.updated_at))
+            .reduce((sum, o) => sum + (Number(o.amount) || Number(o.price) || Number(o.price_ngn) || Number(o.amount_ngn) || Number(o.retail_price_ngn) || 0), 0);
+        const monthSpent = serviceMonthSpent + Math.max(0, usdMonthSpent - usdMonthAlreadyIncluded);
 
         safeSet('homeTotalOrders', totalOrders.toLocaleString());
         safeSet('homeTotalSpent', '₦' + totalSpent.toLocaleString(undefined, { minimumFractionDigits: 2 }));
