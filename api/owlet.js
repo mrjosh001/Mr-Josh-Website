@@ -6,7 +6,7 @@ import { sendPushToUser, sendPushToAdmins } from '../lib/push.js';
 import { applyApiCors, handleOptions } from '../lib/secure.js';
 
 /**
- * /api/owlet — MJ Boosters (JAP + CasperSMM + non-Telegram SMMKings).
+ * /api/owlet — MJ Boosters (JAP + CasperSMM + SMMKings + Peakerr).
  * Also serves Telegram Premium & Stars via SMMKings (source 'smmkings') through a separate Telegram catalog.
  * The two Telegram categories are excluded from the MJ Boosters storefront and its KING sync scope.
  * Docs: https://theowlet.com/api
@@ -35,6 +35,9 @@ const CASPER_KEY = String(process.env.CASPER_API_KEY || '').trim().replace(/^["'
 // SMMKings — Telegram and general booster services (same Perfect Panel v2 shape)
 const SMMKINGS_URL = (process.env.SMMKINGS_API_URL || 'https://smmkings.com/api/v2').replace(/\/$/, '');
 const SMMKINGS_KEY = String(process.env.SMMKINGS_API_KEY || '').trim().replace(/^["']+|["']+$/g, '');
+// Peakerr — standard SMM panel v2 API.
+const PEAKERR_URL = (process.env.PEAKERR_API_URL || 'https://peakerr.com/api/v2').replace(/\/$/, '');
+const PEAKERR_KEY = String(process.env.PEAKERR_API_KEY || '').trim().replace(/^["']+|["']+$/g, '');
 const TELEGRAM_SOURCE = 'smmkings';
 /**
  * The dedicated Telegram shop supports these two SMMKings categories:
@@ -73,7 +76,7 @@ function normalizeTelegramLink(raw) {
 }
 /** Default source when unspecified (legacy). Customer catalog includes JAP, Casper, and KING. */
 const STORE_SOURCE = 'jap';
-const CUSTOMER_SOURCES = ['jap', 'casper', 'smmkings'];
+const CUSTOMER_SOURCES = ['jap', 'casper', 'smmkings', 'peakerr'];
 const BOOSTER_PLATFORM_KEYS = {
   instagram: ['instagram', 'insta'],
   tiktok: ['tiktok', 'tik tok', 'tik-tok'],
@@ -111,6 +114,7 @@ function normalizePanelSource(src) {
   const s = String(src || '').toLowerCase().trim();
   if (s === 'owlet') return 'owlet';
   if (s === 'smmkings' || s === 'smmking') return 'smmkings';
+  if (s === 'peakerr' || s === 'peakerr.com') return 'peakerr';
   if (s === 'casper' || s === 'caspersmm') return 'casper';
   if (s === 'jap' || s === 'justanotherpanel') return 'jap';
   return 'jap';
@@ -127,6 +131,7 @@ function panelCreds(source) {
   const s = normalizePanelSource(source);
   if (s === 'owlet') return { url: OWLET_URL, key: OWLET_KEY, label: 'Owlet' };
   if (s === 'smmkings') return { url: SMMKINGS_URL, key: SMMKINGS_KEY, label: 'SMMKings' };
+  if (s === 'peakerr') return { url: PEAKERR_URL, key: PEAKERR_KEY, label: 'Peakerr' };
   if (s === 'casper') return { url: CASPER_URL, key: CASPER_KEY, label: 'Casper' };
   return { url: JAP_URL, key: JAP_KEY, label: 'JAP' };
 }
@@ -358,7 +363,8 @@ async function handleBalance(req, res) {
 }
 
 async function handleServices(req, res) {
-  const { ok, status, json } = await owletCall({ action: 'services' });
+  const serviceSource = normalizePanelSource(req.query?.provider || 'jap');
+  const { ok, status, json } = await owletCall({ action: 'services' }, 12000, serviceSource);
   if (!ok || json?.error || !Array.isArray(json)) {
     return res.status(status || 502).json({
       success: false,
@@ -2142,7 +2148,8 @@ async function handleRefillStatus(req, res) {
     return res.status(400).json({ success: false, message: 'refill id is required' });
   }
 
-  const { ok, status, json } = await owletCall({ action: 'refill_status', refill: refillId });
+  const refillSource = normalizePanelSource(body.source || req.query?.provider || 'jap');
+  const { ok, status, json } = await owletCall({ action: 'refill_status', refill: refillId }, 12000, refillSource);
   if (!ok || json?.error) {
     return res.status(status || 502).json({
       success: false,
@@ -2225,7 +2232,7 @@ export default async function handler(req, res) {
 
   return res.status(400).json({
     success: false,
-    message: 'action required: catalog | telegram_shop | order | my_orders | cancel | refill | refill_status | balance | services | sync | list | status | admin_orders | enable_all_jap (sync?provider=jap|casper|smmkings)'
+    message: 'action required: catalog | telegram_shop | order | my_orders | cancel | refill | refill_status | balance | services | sync | list | status | admin_orders | enable_all_jap (sync?provider=jap|casper|smmkings|peakerr)'
   });
   } catch (err) {
     console.error('[owlet] handler error', err);
