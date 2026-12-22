@@ -148,16 +148,11 @@ function boosterCategoryGroupKey(category) {
 }
 
 function boosterServiceCategoryKey(service) {
-  // Preserve the supplier's established action category when it agrees with
-  // the service platform. Only override it when the supplier put a service
-  // under a different platform (for example, Twitter Followers in Instagram).
+  // A clearly identified service title is the most precise source for both
+  // platform and action. Supplier categories can be broad, stale, or wrong
+  // (e.g. Twitter Followers filed under Instagram Likes).
   const nameKey = boosterCategoryGroupKey(service && service.name);
   const categoryKey = boosterCategoryGroupKey(service && service.category);
-  if (nameKey && categoryKey) {
-    const namePlatform = nameKey.split('|')[0];
-    const categoryPlatform = categoryKey.split('|')[0];
-    return namePlatform !== categoryPlatform ? nameKey : categoryKey;
-  }
   return nameKey || categoryKey;
 }
 function boosterServiceCategoryLabel(service) {
@@ -866,24 +861,26 @@ async function handleEnableAllJap(req, res) {
 
 /** Pull every available category+source row (paginate — never truncate supplier catalog). */
 async function fetchAllCategoryRows() {
-  // One (or two) reads — never N sequential page round-trips (that made user dash crawl).
-  // Parallel per source keeps payload smaller and usually faster on Supabase.
-  const results = await Promise.all(
-    CUSTOMER_SOURCES.map((src) =>
-      supabase
+  // Category discovery must cover the same complete supplier catalogue as
+  // service search. A fixed 20,000-row limit silently hid newer categories.
+  const pageSize = 1000;
+  const perSource = await Promise.all(CUSTOMER_SOURCES.map(async (src) => {
+    const rows = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase
         .from('booster_services')
         .select('name, category, source')
         .eq('source', src)
         .or('is_available.eq.true,is_available.is.null')
-        .limit(20000)
-    )
-  );
-  const all = [];
-  for (const r of results) {
-    if (r.error) throw r.error;
-    if (Array.isArray(r.data)) all.push(...r.data);
-  }
-  return all;
+        .range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      const batch = Array.isArray(data) ? data : [];
+      rows.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return rows;
+  }));
+  return perSource.flat();
 }
 
 /** Read the complete customer catalogue in bounded pages, per supplier.
@@ -935,8 +932,8 @@ async function handleCatalog(req, res) {
   const categoryGroups = new Map();
   for (const row of catRows) {
     const rawCategory = String(row.category || '').trim();
-    if (!rawCategory) continue;
-    const groupKey = boosterServiceCategoryKey(row) || ('raw|' + rawCategory.toLowerCase());
+    const groupKey = boosterServiceCategoryKey(row) || (rawCategory ? ('raw|' + rawCategory.toLowerCase()) : null);
+    if (!groupKey) continue;
     if (!categoryGroups.has(groupKey)) {
       categoryGroups.set(groupKey, {
         name: boosterServiceCategoryLabel(row),
