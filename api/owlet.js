@@ -1182,7 +1182,7 @@ async function handleOrder(req, res) {
   if (tgKind === 'premium') quantity = 1;
   const supplierMin=Number(service.min_quantity)||1;let maxQ=Number(service.max_quantity)||1000000;if(maxQ<1)maxQ=1000000;
   const isCustomCommentsOrder=Object.prototype.hasOwnProperty.call(customValues,'comments');
-  let minQ=(isCustomCommentsOrder||isTg)?Math.max(1,supplierMin):Math.max(300,supplierMin);if(minQ>maxQ)minQ=maxQ;
+  let minQ=(isCustomCommentsOrder||isTg)?Math.max(1,supplierMin):Math.max(200,supplierMin);if(minQ>maxQ)minQ=maxQ;
   if(quantity<minQ||quantity>maxQ)return res.status(400).json({success:false,message:'Quantity must be between '+minQ.toLocaleString()+' and '+maxQ.toLocaleString()});
 
   // price_ngn is selling rate per 1000 units (SMM standard)
