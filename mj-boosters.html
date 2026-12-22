@@ -165,9 +165,11 @@ button,input{font:inherit}
 .src-pill.jp{background:rgba(59,130,246,.14);color:#60a5fa;border-color:rgba(59,130,246,.28)}
 .src-pill.casp{background:rgba(168,85,247,.14);color:#c084fc;border-color:rgba(168,85,247,.28)}
 .src-pill.king{background:rgba(245,158,11,.14);color:#fbbf24;border-color:rgba(245,158,11,.3)}
+.src-pill.peak{background:rgba(128,0,32,.14);color:#b4536b;border-color:rgba(128,0,32,.32)}
 :root[data-theme="light"] .src-pill.jp{background:rgba(37,99,235,.1);color:#2563eb;border-color:rgba(37,99,235,.22)}
 :root[data-theme="light"] .src-pill.casp{background:rgba(126,34,206,.1);color:#7c3aed;border-color:rgba(126,34,206,.22)}
 :root[data-theme="light"] .src-pill.king{background:rgba(217,119,6,.1);color:#b45309;border-color:rgba(217,119,6,.24)}
+:root[data-theme="light"] .src-pill.peak{background:rgba(128,0,32,.08);color:#800020;border-color:rgba(128,0,32,.2)}
 .empty{grid-column:1/-1;text-align:center;padding:40px 20px;color:var(--muted);font-size:13.5px;font-weight:600;line-height:1.5}
 .empty .spinner{width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--primary);border-radius:50%;margin:0 auto 12px;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -720,6 +722,15 @@ let catalogTotal = 0;
 let catalogObserver = null;
 const CATALOG_PAGE_SIZE = 48;
 
+function sourcePillHtml(source){
+  const key=String(source||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const aliases={jap:'JAP',casper:'CASPER',smmkings:'KING',peakerr:'PEAK'};
+  const alias=aliases[key];
+  if(!alias)return '';
+  const cls=key==='jap'?'jp':key==='casper'?'casp':key==='smmkings'?'king':'peak';
+  return '<span class="src-pill '+cls+'">'+alias+'</span>';
+}
+
 function serviceCardHtml(s){
   const min=effectiveMin(s);
   return `
@@ -727,7 +738,7 @@ function serviceCardHtml(s){
       <div class="card-top">
         <div class="icon">${iconFor(s.category,s.name)}</div>
         <div class="card-body">
-          <h3>${esc(s.name)}${s.refill ? '<span class="badge">Refill</span>' : ''}</h3>
+          <h3>${esc(s.name)}${s.refill ? '<span class="badge">Refill</span>' : ''}${sourcePillHtml(s.source)}</h3>
           <div class="meta service-source-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px">
             <span>Min ${min.toLocaleString()} · Instant start</span>
           </div>
@@ -903,7 +914,7 @@ function openOrder(s){
   const fullName = String(s.name || 'Service');
   const tags = parseServiceTags(fullName);
 
-  document.getElementById('mTitle').textContent = fullName;
+  document.getElementById('mTitle').innerHTML = esc(fullName) + sourcePillHtml(s.source);
   document.getElementById('mSub').textContent = (s.category || '') + (s.service_type ? ' · ' + s.service_type : '');
   document.getElementById('mPrice').textContent = fmt(s.price_ngn) + ' / 1k';
   document.getElementById('mMinMax').textContent = 'Min ' + min.toLocaleString() + (max < 2000000000 ? ' · Max ' + max.toLocaleString() : '');
