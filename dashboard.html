@@ -8303,7 +8303,7 @@ async function fetchUserSpendingSummary(userId) {
             const base = Number(baseAmount) || 0;
             if (base > 0) return base;
             const debit = row && row.wallet_debit_id != null ? debitById[String(row.wallet_debit_id)] : null;
-            if (!debit || !(Number(debit.amount_usd) > 0)) return base;
+            if (!debit || !(Number(debit.amount_usd) > 0) || !isCompletedStatus(debit.status)) return base;
             const parsed = Number(String(debit.amount || '').replace(/[^0-9.-]/g, ''));
             return Number.isFinite(parsed) ? parsed : 0;
         }
