@@ -285,7 +285,7 @@ button,input{font:inherit}
 <section class="hero">
   <div class="eyebrow"><i class="fa-solid fa-bolt"></i> MJ Boosters</div>
   <h2>Pick a platform. Place your boost.</h2>
-  <p>Wallet checkout · Min quantity 300 · Track progress in Orders</p>
+  <p>Wallet checkout · Min quantity 200 · Track progress in Orders</p>
 </section>
 
 <div class="section-label">Platforms</div>
@@ -328,7 +328,7 @@ button,input{font:inherit}
     <div class="modal-body">
       <div class="price-row">
         <span class="price-pill" id="mPrice">₦0 / 1k</span>
-        <span class="meta-pill" id="mMinMax">Min 300</span>
+        <span class="meta-pill" id="mMinMax">Min 200</span>
         <span class="badge" id="mRefill" style="display:none">Refill</span>
       </div>
       <div class="supplier-name-box" id="mFullName"></div>
@@ -354,7 +354,7 @@ button,input{font:inherit}
         <label>Quantity</label>
         <div class="qty-row">
           <button type="button" class="qty-step" onclick="qtyStep(-100)" aria-label="Decrease">−</button>
-          <input id="mQty" type="number" min="300" value="300" inputmode="numeric">
+          <input id="mQty" type="number" min="200" value="200" inputmode="numeric">
           <button type="button" class="qty-step" onclick="qtyStep(100)" aria-label="Increase">+</button>
         </div>
         <div class="qty-chips">
@@ -404,7 +404,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 })() }
 });
 
-const SITE_MIN = 300;
+const SITE_MIN = 200;
 const PLATFORM_KEYS = {
   instagram: ['instagram', 'insta'],
   tiktok: ['tiktok', 'tik tok', 'tik-tok'],
