@@ -7209,7 +7209,7 @@ async function loadTelegramOrders() {
  const headers = await authHeaders();
  const q = (document.getElementById('tgOrderSearch')?.value || '').trim();
  // Same endpoint as Booster Orders, filtered to the Telegram supplier only.
- const params = new URLSearchParams({ action: 'admin_orders', source: 'smmkings', page: String(tgOrderPage), page_size: '15' });
+ const params = new URLSearchParams({ action: 'admin_orders', source: 'smmkings', telegram_only: '1', page: String(tgOrderPage), page_size: '15' });
  if (q) params.set('q', q);
  const res = await fetch('/api/owlet?' + params.toString(), { headers });
  const data = await res.json();
