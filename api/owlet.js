@@ -116,28 +116,28 @@ function boosterServicePlatform(service) {
 // separate categories. Service intent (e.g. Live Likes vs Comment Likes) does.
 function boosterCategoryGroupKey(category) {
   const raw = String(category || '').toLowerCase()
-    .replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, ' ').replace(/\\s+/g, ' ').trim();
+    .replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
   const platforms = detectedBoosterPlatforms(raw);
   if (platforms.length !== 1) return null;
 
   let context = '';
-  if (/\\bstory\\b/.test(raw)) context = 'story';
-  else if (/\\blive\\b|\\blivestream\\b/.test(raw)) context = 'live';
-  else if (/\\bcomment\\s+likes?\\b|\\blikes?\\s+on\\s+comment\\b/.test(raw)) context = 'comment';
+  if (/\bstory\b/.test(raw)) context = 'story';
+  else if (/\blive\b|\blivestream\b/.test(raw)) context = 'live';
+  else if (/\bcomment\s+likes?\b|\blikes?\s+on\s+comment\b/.test(raw)) context = 'comment';
 
   const actionRules = [
-    ['likes', /\\blikes?\\b/],
-    ['followers', /\\bfollowers?\\b/],
-    ['views', /\\bviews?\\b/],
-    ['comments', /\\bcomments?\\b/],
-    ['shares', /\\bshares?\\b/],
-    ['subscribers', /\\bsubscribers?\\b/],
-    ['members', /\\bmembers?\\b/],
-    ['saves', /\\bsaves?\\b/],
-    ['streams', /\\bstreams?\\b/],
-    ['reactions', /\\breactions?\\b/],
-    ['votes', /\\bvotes?\\b/],
-    ['clicks', /\\bclicks?\\b/]
+    ['likes', /\blikes?\b/],
+    ['followers', /\bfollowers?\b/],
+    ['views', /\bviews?\b/],
+    ['comments', /\bcomments?\b/],
+    ['shares', /\bshares?\b/],
+    ['subscribers', /\bsubscribers?\b/],
+    ['members', /\bmembers?\b/],
+    ['saves', /\bsaves?\b/],
+    ['streams', /\bstreams?\b/],
+    ['reactions', /\breactions?\b/],
+    ['votes', /\bvotes?\b/],
+    ['clicks', /\bclicks?\b/]
   ];
   let actions = actionRules.filter(([, re]) => re.test(raw)).map(([name]) => name);
   if (context === 'comment' && actions.includes('comments')) {
@@ -164,7 +164,7 @@ function boosterCategoryMatches(selectedCategory, supplierCategory) {
   const supplierKey = boosterCategoryGroupKey(supplierCategory);
   if (selectedKey && supplierKey) return selectedKey === supplierKey;
   const normalize = value => String(value || '').toLowerCase()
-    .replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, ' ').replace(/\\s+/g, ' ').trim();
+    .replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
   return normalize(selectedCategory) === normalize(supplierCategory);
 }
 function normalizePanelSource(src) {
