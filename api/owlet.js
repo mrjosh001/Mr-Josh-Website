@@ -871,6 +871,7 @@ async function fetchAllCategoryRows() {
         .from('booster_services')
         .select('name, category, source')
         .eq('source', src)
+        .order('id', { ascending: true })
         .or('is_available.eq.true,is_available.is.null')
         .range(offset, offset + pageSize - 1);
       if (error) throw error;
@@ -897,6 +898,7 @@ async function fetchAllCustomerServiceRows() {
         .from('booster_services')
         .select('id,service_id,name,category,service_type,supplier_rate_usd,price_ngn,min_quantity,max_quantity,refill,cancel,is_available,source')
         .eq('source', src)
+        .order('id', { ascending: true })
         .or('is_available.eq.true,is_available.is.null')
         .not('category', 'ilike', '%telegram premium to any%')
         .not('category', 'ilike', '%telegram stars to any%')
@@ -1001,7 +1003,7 @@ async function handleCatalog(req, res) {
     });
   }
 
-  rows = rows.filter(s => !telegramKind(s)).sort((a, b) => Number(a.price_ngn || 0) - Number(b.price_ngn || 0));
+  rows = rows.filter(s => !telegramKind(s)).sort((a, b) => Number(a.price_ngn || 0) - Number(b.price_ngn || 0) || String(a.source || '').localeCompare(String(b.source || '')) || String(a.service_id || '').localeCompare(String(b.service_id || ''), undefined, { numeric: true }));
 
   if (tokens.length) {
     rows = rows.filter(s => {
