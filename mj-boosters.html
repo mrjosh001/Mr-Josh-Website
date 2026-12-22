@@ -724,13 +724,12 @@ const CATALOG_PAGE_SIZE = 48;
 
 function sourcePillHtml(source){
   const key=String(source||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-  let alias='';
-  if(key==='jap'||key.includes('justanotherpanel')||key.startsWith('jap')) alias='JAP';
-  else if(key==='casper'||key.includes('caspersmm')||key.startsWith('casper')) alias='CASPER';
-  else if(key==='smmkings'||key==='smmking'||key.includes('smmkings')) alias='KING';
-  else if(key==='peakerr'||key.includes('peakerr')) alias='PEAK';
+  let alias='',cls='';
+  if(key==='jap'||key.includes('justanotherpanel')||key.startsWith('jap')){alias='JAP';cls='jp';}
+  else if(key==='casper'||key.includes('caspersmm')||key.startsWith('casper')){alias='CASP';cls='casp';}
+  else if(key.includes('smmking')||key==='king'){alias='KING';cls='king';}
+  else if(key.includes('peakerr')||key==='peak'){alias='PEAK';cls='peak';}
   if(!alias)return '';
-  const cls=alias==='JAP'?'jp':alias==='CASPER'?'casp':alias==='KING'?'king':'peak';
   return '<span class="src-pill '+cls+'">'+alias+'</span>';
 }
 function sourcePillsHtml(sources){
