@@ -8181,192 +8181,64 @@ async function fetchUserOrders(userId) {
 async function fetchUserSpendingSummary(userId) {
     if (!supabaseClient || !userId) return;
 
-    function isCompletedStatus(s) {
-        const t = String(s || '').toLowerCase();
-        if (/cancel|refund|fail|reject/.test(t)) return false;
-        if (/pending|progress|processing|awaiting|waiting/.test(t) && !/partial|complete/.test(t)) return false;
-        return /completed|paid|success|delivered|partial/.test(t) || t === 'complete';
+    function isCompletedStatus(status) {
+        const value = String(status || '').trim().toLowerCase();
+        if (/cancel|refund|fail|reject|expire|pending|progress|processing|awaiting|waiting/.test(value)) return false;
+        return value === 'completed' || value === 'complete' || value === 'paid' ||
+            value === 'success' || value === 'delivered' || value === 'partial';
     }
 
-    function boostPrice(o) {
-        const n = Number(
-            o.price_ngn != null ? o.price_ngn
-            : (o.charge != null ? o.charge
-            : (o.price != null ? o.price : o.amount))
-        );
-        return Number.isFinite(n) ? n : 0;
-    }
-
-    function lagosYearMonth(iso) {
+    function lagosYearMonth(value) {
         try {
-            const d = iso ? new Date(iso) : new Date();
-            if (Number.isNaN(d.getTime())) return '';
+            const date = value ? new Date(value) : new Date();
+            if (Number.isNaN(date.getTime())) return '';
             const parts = new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Africa/Lagos',
-                year: 'numeric',
-                month: '2-digit'
-            }).formatToParts(d);
-            const y = (parts.find(function (p) { return p.type === 'year'; }) || {}).value || '';
-            const m = (parts.find(function (p) { return p.type === 'month'; }) || {}).value || '';
-            return y && m ? (y + '-' + m) : '';
+                timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit'
+            }).formatToParts(date);
+            const year = (parts.find((part) => part.type === 'year') || {}).value || '';
+            const month = (parts.find((part) => part.type === 'month') || {}).value || '';
+            return year && month ? year + '-' + month : '';
         } catch (_) { return ''; }
     }
 
-    const thisMonthKey = lagosYearMonth(null);
-
-    function inThisMonth(iso) {
-        if (!thisMonthKey || !iso) return false;
-        return lagosYearMonth(iso) === thisMonthKey;
+    function ngnEquivalent(transaction) {
+        // amount is the customer's full NGN-equivalent charge, including orders
+        // funded partly or fully from USD. amount_ngn is only the NGN wallet
+        // portion and must NOT be used as the retail spend total.
+        const raw = transaction && transaction.amount;
+        if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+        const parsed = Number(String(raw == null ? '' : raw).replace(/[^0-9.-]/g, ''));
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+        const explicit = Number(transaction && transaction.amount_ngn);
+        return Number.isFinite(explicit) && explicit > 0 ? explicit : 0;
     }
 
     try {
-        let token = null;
-        try {
-            const { data: sess } = await supabaseClient.auth.getSession();
-            token = sess && sess.session && sess.session.access_token;
-        } catch (_) {}
+        // The transactions ledger is the common purchase record across MJ HUB
+        // services. Using it avoids omitting service families and avoids counting
+        // both an order-table row and its linked wallet debit as two purchases.
+        const { data: rows, error } = await supabaseClient.from('transactions')
+            .select('id, type, status, amount, amount_ngn, amount_usd, created_at')
+            .eq('user_id', userId)
+            .in('type', ['purchase', 'log', 'booster', 'esim', 'email']);
 
-        const boostFetch = token
-            ? fetch('/api/owlet?action=my_orders&page_size=100&live=0', {
-                headers: { Authorization: 'Bearer ' + token }
-              }).then((r) => r.json().catch(() => ({}))).catch(() => ({}))
-            : Promise.resolve({});
+        if (error) throw error;
 
-        const [logsRes, smsRes, boostJson, boostDebitRes, esimRes, mailRes, usdPurchaseRes] = await Promise.all([
-            supabaseClient.from('orders')
-                .select('amount, quantity, status, created_at, wallet_debit_id')
-                .eq('user_id', userId)
-                .in('status', ['completed', 'paid', 'success', 'delivered']),
-            supabaseClient.from('number_orders')
-                .select('price, status, created_at, wallet_debit_id', { count: 'exact' })
-                .eq('user_id', userId)
-                .eq('status', 'completed'),
-            boostFetch,
-            supabaseClient.from('booster_orders')
-                .select('wallet_debit_id, created_at, status, price_ngn, charge_usd')
-                .eq('user_id', userId),
-            supabaseClient.from('esim_orders')
-                .select('amount_ngn, status, created_at, wallet_debit_id')
-                .eq('user_id', userId)
-                .in('status', ['completed', 'paid', 'success']),
-            supabaseClient.from('mj_mail_orders')
-                .select('id, retail_price_ngn, status, refunded, created_at, wallet_debit_id')
-                .eq('user_id', userId)
-                .eq('refunded', false),
-            supabaseClient.from('transactions')
-                .select('id, amount, amount_ngn, amount_usd, status, type, created_at, meta')
-                .eq('user_id', userId)
-                .eq('type', 'purchase')
-                .gt('amount_usd', 0)
-                .in('status', ['completed', 'paid', 'success', 'delivered'])
-        ]);
+        const purchases = (rows || []).filter((row) => isCompletedStatus(row.status));
+        const totalOrders = purchases.length;
+        const currentMonth = lagosYearMonth(null);
+        const totalSpent = purchases.reduce((sum, row) => sum + ngnEquivalent(row), 0);
+        const monthSpent = purchases
+            .filter((row) => lagosYearMonth(row.created_at) === currentMonth)
+            .reduce((sum, row) => sum + ngnEquivalent(row), 0);
 
-        let boostRows = [];
-        // Use the order table for wallet debit IDs; the API payload may omit them.
-        if (!boostDebitRes.error && Array.isArray(boostDebitRes.data)) {
-            boostRows = boostDebitRes.data.filter((o) => isCompletedStatus(o.status));
-        } else if (boostJson && boostJson.success && Array.isArray(boostJson.data)) {
-            boostRows = boostJson.data.filter((o) => isCompletedStatus(o.status));
-        }
-
-        const logRows = logsRes.error ? [] : (logsRes.data || []);
-        const smsRows = smsRes.error ? [] : (smsRes.data || []);
-        const logCount = logRows.length;
-        const smsCount = smsRes.error ? 0 : (smsRes.count ?? smsRows.length);
-        const boostCount = boostRows.length;
-        const esimRows = esimRes.error ? [] : (esimRes.data || []);
-        const mailRows = mailRes.error ? [] : (mailRes.data || []).filter((o) => !o.refunded);
-        const esimCount = esimRows.length;
-        const mailCount = mailRows.length;
-        const totalOrders = logCount + smsCount + boostCount + esimCount + mailCount;
-
-        const logSpent = logRows.reduce((s, o) => s + (Number(o.amount) || 0), 0);
-        const smsSpent = smsRows.reduce((s, o) => s + (Number(o.price) || 0), 0);
-        const boostSpent = boostRows.reduce((s, o) => s + boostPrice(o), 0);
-        const esimSpent = esimRows.reduce((s, o) => s + (Number(o.amount_ngn) || 0), 0);
-        const mailSpent = mailRows.reduce((s, o) => s + (Number(o.retail_price_ngn) || 0), 0);
-        // USD-wallet orders store their NGN-equivalent display amount in the linked
-        // wallet transaction's amount field. amount_ngn is 0 for those debits.
-        // Resolve only zero-value order rows and never double-count NGN-priced rows.
-        const debitIds = Array.from(new Set(
-            logRows.concat(smsRows, boostRows, esimRows, mailRows)
-                .map((o) => Number(o.wallet_debit_id))
-                .filter((id) => Number.isSafeInteger(id) && id > 0)
-        ));
-        let debitById = {};
-        if (debitIds.length) {
-            const debitRes = await supabaseClient.from('transactions')
-                .select('id, amount, amount_ngn, amount_usd, status, created_at')
-                .eq('user_id', userId)
-                .in('id', debitIds);
-            if (!debitRes.error) {
-                (debitRes.data || []).forEach((t) => { debitById[String(t.id)] = t; });
-            }
-        }
-
-        function actualNgnSpend(row, baseAmount) {
-            const base = Number(baseAmount) || 0;
-            if (base > 0) return base;
-            const debit = row && row.wallet_debit_id != null ? debitById[String(row.wallet_debit_id)] : null;
-            if (!debit || !(Number(debit.amount_usd) > 0) || !isCompletedStatus(debit.status)) return base;
-            const parsed = Number(String(debit.amount || '').replace(/[^0-9.-]/g, ''));
-            return Number.isFinite(parsed) ? parsed : 0;
-        }
-
-        // USD purchases are recorded in the transaction ledger with their NGN
-        // equivalent in amount. A matching service-order row may already carry
-        // that same NGN retail price, so reconcile by wallet debit ID first and
-        // then by close creation time to prevent duplicate counting.
-        const usdPurchaseRows = usdPurchaseRes.error ? [] : (usdPurchaseRes.data || []);
-        function transactionNgnAmount(t) {
-            const explicit = Number(t && t.amount_ngn);
-            if (Number.isFinite(explicit) && explicit > 0) return explicit;
-            const parsed = Number(String((t && t.amount) || '').replace(/[^0-9.-]/g, ''));
-            return Number.isFinite(parsed) ? parsed : 0;
-        }
-        const serviceRows = logRows.concat(smsRows, boostRows, esimRows, mailRows);
-        function serviceNgnAmount(o) {
-            return Number(o.amount) || Number(o.price) || Number(o.price_ngn) ||
-                Number(o.amount_ngn) || Number(o.retail_price_ngn) || boostPrice(o) || 0;
-        }
-        function hasMatchingServiceOrder(t) {
-            const txnTime = new Date(t.created_at).getTime();
-            const txnMeta = t.meta || {};
-            const linkedDebit = String(txnMeta.wallet_debit_id || '');
-            return serviceRows.some((o) => {
-                if (linkedDebit && String(o.wallet_debit_id || '') === linkedDebit) return true;
-                if (Number(o.wallet_debit_id) > 0 && String(o.wallet_debit_id) === String(t.id)) return true;
-                const orderTime = new Date(o.created_at || o.createdAt || o.updated_at || 0).getTime();
-                return Number.isFinite(txnTime) && Number.isFinite(orderTime) &&
-                    Math.abs(txnTime - orderTime) <= 120000 && serviceNgnAmount(o) > 0;
-            });
-        }
-        const unmatchedUsdPurchases = usdPurchaseRows.filter((t) => !hasMatchingServiceOrder(t));
-        const usdTotalSpent = unmatchedUsdPurchases.reduce((sum, t) => sum + transactionNgnAmount(t), 0);
-        const usdMonthSpent = unmatchedUsdPurchases.filter((t) => inThisMonth(t.created_at))
-            .reduce((sum, t) => sum + transactionNgnAmount(t), 0);
-
-        const serviceTotalSpent =
-            logRows.reduce((s, o) => s + (Number(o.amount) || 0), 0) +
-            smsRows.reduce((s, o) => s + (Number(o.price) || 0), 0) +
-            boostRows.reduce((s, o) => s + boostPrice(o), 0) +
-            esimRows.reduce((s, o) => s + (Number(o.amount_ngn) || 0), 0) +
-            mailRows.reduce((s, o) => s + (Number(o.retail_price_ngn) || 0), 0);
-        const totalSpent = serviceTotalSpent + usdTotalSpent;
-
-        const serviceMonthSpent =
-            logRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.amount) || 0), 0) +
-            smsRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.price) || 0), 0) +
-            boostRows.filter((o) => inThisMonth(o.created_at || o.createdAt || o.updated_at)).reduce((s, o) => s + boostPrice(o), 0) +
-            esimRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.amount_ngn) || 0), 0) +
-            mailRows.filter((o) => inThisMonth(o.created_at)).reduce((s, o) => s + (Number(o.retail_price_ngn) || 0), 0);
-        const monthSpent = serviceMonthSpent + usdMonthSpent;
         safeSet('homeTotalOrders', totalOrders.toLocaleString());
-        safeSet('homeTotalSpent', '₦' + totalSpent.toLocaleString(undefined, { minimumFractionDigits: 2 }));
-        safeSet('homeMonthSpent', '₦' + monthSpent.toLocaleString(undefined, { minimumFractionDigits: 2 }));
-    } catch (e) {}
+        safeSet('homeTotalSpent', '₦' + totalSpent.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        safeSet('homeMonthSpent', '₦' + monthSpent.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    } catch (error) {
+        console.error('[dashboard spending summary] Unable to load transaction totals:', error);
+    }
 }
-
 // The backend saves ONE row per unit purchased (so quantity 2 = 2 rows) all
 // sharing the same order_id. This groups those rows back into a single
 // logical order so "My Orders" shows one card with the FULL quantity, and
