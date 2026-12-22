@@ -881,6 +881,34 @@ async function fetchAllCategoryRows() {
   return all;
 }
 
+/** Read the complete customer catalogue in bounded pages, per supplier.
+ * Supabase/PostgREST may cap a single response at 1,000 rows. Never use a
+ * single large limit for cross-supplier filtering because that truncates
+ * later services before platform/category/search filters are applied.
+ */
+async function fetchAllCustomerServiceRows() {
+  const pageSize = 1000;
+  const perSource = await Promise.all(CUSTOMER_SOURCES.map(async (src) => {
+    const rows = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase
+        .from('booster_services')
+        .select('id,service_id,name,category,service_type,supplier_rate_usd,price_ngn,min_quantity,max_quantity,refill,cancel,is_available,source')
+        .eq('source', src)
+        .or('is_available.eq.true,is_available.is.null')
+        .not('category', 'ilike', '%telegram premium to any%')
+        .not('category', 'ilike', '%telegram stars to any%')
+        .range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      const batch = Array.isArray(data) ? data : [];
+      rows.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return rows;
+  }));
+  return perSource.flat();
+}
+
 async function handleCatalog(req, res) {
   // Public to signed-in users — categories + optional services
   const category = (req.query?.category || '').toString().trim();
@@ -936,37 +964,43 @@ async function handleCatalog(req, res) {
 
   const tokens = q.split(/[^a-z0-9]+/).filter(t => t.length > 0);
 
-  let query = supabase
-    .from('booster_services')
-    .select(
-      'id,service_id,name,category,service_type,supplier_rate_usd,price_ngn,min_quantity,max_quantity,refill,cancel,is_available,source',
-      { count: 'exact' }
-    )
-    .in('source', CUSTOMER_SOURCES)
-    .not('category', 'ilike', '%telegram premium to any%')
-    .not('category', 'ilike', '%telegram stars to any%')
-    .or('is_available.eq.true,is_available.is.null')
-    .order('price_ngn', { ascending: true });
-
-  if (category) {
-    // Do not filter by supplier category in SQL: it may be mislabeled.
-    // Classification is performed against each service name after retrieval.
-  }
-
+  let rows = [];
   if (tokens.length || platform || category) {
-    // Fetch candidates before classification/search/pagination. Supplier
-    // category text is unreliable, so SQL text filtering would hide matches.
-    query = query.limit(20000);
+    try {
+      rows = await fetchAllCustomerServiceRows();
+    } catch (e) {
+      return res.status(500).json({ success: false, message: e.message || 'Could not load services' });
+    }
   } else {
-    query = query.range(from, to);
+    const { data, error, count } = await supabase
+      .from('booster_services')
+      .select('id,service_id,name,category,service_type,supplier_rate_usd,price_ngn,min_quantity,max_quantity,refill,cancel,is_available,source', { count: 'exact' })
+      .in('source', CUSTOMER_SOURCES)
+      .not('category', 'ilike', '%telegram premium to any%')
+      .not('category', 'ilike', '%telegram stars to any%')
+      .or('is_available.eq.true,is_available.is.null')
+      .order('price_ngn', { ascending: true })
+      .range(from, to);
+    if (error) return res.status(500).json({ success: false, message: error.message });
+    rows = data || [];
+    rows = rows.filter(s => !telegramKind(s)).map(s => ({
+      ...s,
+      price_ngn: floorSellNgn(s.price_ngn, s.service_id)
+    }));
+    return res.status(200).json({
+      success: true,
+      mode: 'services',
+      category: category || null,
+      categories,
+      data: rows,
+      page,
+      page_size: pageSize,
+      total: count ?? rows.length
+    });
   }
 
-  const { data, error, count } = await query;
-  if (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
+  rows = rows.filter(s => !telegramKind(s)).sort((a, b) => Number(a.price_ngn || 0) - Number(b.price_ngn || 0));
 
-  let rows = (data || []).filter(s => !telegramKind(s));
   if (tokens.length) {
     rows = rows.filter(s => {
       const hay = `${s.name || ''} ${s.category || ''} ${s.service_id || ''}`.toLowerCase();
