@@ -955,9 +955,9 @@ async function handleBulkmailOrderPoll(req, res) {
   if (!BM_KEY) return res.status(503).json({ success: false, message: 'BULKMAIL_API_KEY not configured' });
   const now = new Date();
   const nowIso = now.toISOString();
-  const staleBefore = new Date(now.getTime() - 9 * 60 * 1000).toISOString();
+  const staleBefore = new Date(now.getTime() - 50 * 1000).toISOString();
   const { data: pendingOrders, error: queryError } = await supabase.from('orders')
-    .select('id, order_id, user_id, product_name, product_code, quantity, status, supplier_ref, bulkmail_last_polled_at, bulkmail_completion_email_sent_at')
+    .select('id, order_id, user_id, product_name, product_code, quantity, amount, wallet_debit_id, status, supplier_ref, bulkmail_last_polled_at, bulkmail_completion_email_sent_at')
     .like('product_code', 'bm_%')
     .in('status', ['pending', 'processing', 'pending_review', 'awaiting_delivery', 'completed'])
     .not('supplier_ref', 'is', null)
@@ -1050,6 +1050,70 @@ async function handleBulkmailOrderPoll(req, res) {
       }).filter(Boolean);
       const quantity = Math.max(1, Number(order.quantity || 1));
       const supplierCompleted = /complete|success|delivered/.test(supplierStatus);
+      const supplierRejected = /reject|failed|cancelled|canceled|declined|denied|void|error/.test(supplierStatus);
+
+      // A terminal supplier rejection must trigger an exact, idempotent wallet
+      // refund. Claim the order by moving it out of the pollable states first,
+      // so overlapping poll runs cannot refund or notify twice.
+      if (supplierRejected) {
+        const rejectionReason = String(supplierOrder.reason || supplierOrder.message || supplierOrder.error || ('Supplier status: ' + supplierStatus)).slice(0, 400);
+        const { data: refundClaim, error: refundClaimError } = await supabase.from('orders')
+          .update({
+            status: 'refund_pending',
+            login_credentials: 'Supplier rejected this order. Wallet refund is being processed.'
+          })
+          .eq('id', order.id)
+          .in('status', ['pending', 'processing', 'pending_review', 'awaiting_delivery'])
+          .select('id, order_id, user_id, wallet_debit_id')
+          .maybeSingle();
+        if (refundClaimError || !refundClaim) {
+          deferred++;
+          continue;
+        }
+
+        const refund = await refundWalletDebit(supabase, refundClaim.user_id, refundClaim.wallet_debit_id);
+        if (!refund.ok) {
+          console.error('[bulkmail poll] supplier rejected; exact refund failed', order.order_id, refund.error || refund.message);
+          failures.push({ order_id: order.order_id, reason: 'refund_pending' });
+          try {
+            await sendPushToAdmins(supabase, {
+              title: 'BulkMail refund requires attention',
+              body: String(order.product_name || 'BulkMail order') + ' was rejected and the automatic refund failed. Ref: ' + order.order_id,
+              url: '/admin.html',
+              type: 'admin_review'
+            });
+          } catch (_) {}
+          continue;
+        }
+
+        await supabase.from('orders').update({
+          status: 'failed',
+          login_credentials: 'Supplier rejected the order. Your wallet has been refunded.',
+          login_credentials_raw: JSON.stringify({ supplier_status: supplierStatus, reason: rejectionReason })
+        }).eq('id', order.id).eq('status', 'refund_pending');
+
+        await supabase.from('transactions')
+          .update({
+            status: 'failed',
+            subtitle: 'Supplier rejected the order. Wallet refunded.',
+            notes: rejectionReason
+          })
+          .eq('external_reference', order.order_id)
+          .eq('user_id', order.user_id);
+
+        try {
+          await sendPushToUser(supabase, order.user_id, {
+            title: 'Order rejected and refunded',
+            body: String(order.product_name || 'Your order') + ' was rejected by the supplier. Your wallet has been refunded.',
+            url: '/my-orders.html',
+            type: 'purchase'
+          });
+        } catch (pushError) {
+          console.error('[bulkmail poll] refund push failed', order.order_id, pushError.message);
+        }
+        continue;
+      }
+
       // Supplier's terminal success plus actual delivery lines is authoritative.
       // Product text/credential contents can contain "manual" and must not block
       // reconciliation after BulkMail has marked the order delivered.
