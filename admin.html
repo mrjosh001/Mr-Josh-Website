@@ -914,6 +914,95 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
 }
 </style>
  <script src="/js/mj-push.js" defer></script>
+<style>
+
+/* Order workspace refresh: Telegram + Boosters */
+#tab-booster-orders > .panel,
+#tab-telegram-orders > .panel {
+  border:1px solid var(--border,rgba(148,163,184,.18));
+  border-radius:18px;
+  padding:clamp(14px,2vw,22px);
+  background:var(--card,rgba(15,23,42,.34));
+  box-shadow:0 12px 34px rgba(0,0,0,.10);
+}
+#tab-booster-orders .panel-header,
+#tab-telegram-orders .panel-header {
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding-bottom:16px;margin-bottom:16px;
+  border-bottom:1px solid var(--border,rgba(148,163,184,.16));
+}
+#tab-booster-orders .panel-title,
+#tab-telegram-orders .panel-title {
+  font-size:clamp(19px,2vw,24px);font-weight:800;letter-spacing:-.035em;
+}
+#tab-booster-orders .metrics,
+#tab-telegram-orders .metrics {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;
+}
+#tab-booster-orders .metric-card,
+#tab-telegram-orders .metric-card {
+  min-width:0;padding:15px 16px;border-radius:14px;
+  border:1px solid var(--border,rgba(148,163,184,.16));
+  background:var(--surface,rgba(148,163,184,.055));
+}
+#tab-booster-orders .metric-label,
+#tab-telegram-orders .metric-label {
+  font-size:11px;font-weight:750;letter-spacing:.07em;text-transform:uppercase;
+}
+#tab-booster-orders .metric-value,
+#tab-telegram-orders .metric-value {
+  margin-top:8px;font-size:clamp(21px,2.4vw,29px);font-weight:850;letter-spacing:-.04em;
+}
+#tab-booster-orders .metric-sub,
+#tab-telegram-orders .metric-sub {margin-top:5px;font-size:11px;line-height:1.45;}
+#tab-booster-orders .search-row,
+#tab-telegram-orders .search-row {
+  margin:18px 0 14px;padding:12px;border:1px solid var(--border,rgba(148,163,184,.16));
+  border-radius:14px;background:var(--surface,rgba(148,163,184,.04));
+}
+#tab-booster-orders .search-row input,
+#tab-telegram-orders .search-row input {
+  min-height:42px;padding:0 13px;border-radius:10px;
+  border:1px solid var(--border,rgba(148,163,184,.22));
+  background:var(--input-bg,rgba(148,163,184,.07));color:var(--text,inherit);
+}
+#tab-booster-orders .desktop-table,
+#tab-telegram-orders .desktop-table {border:1px solid var(--border,rgba(148,163,184,.16));border-radius:14px;overflow:auto;}
+#tab-booster-orders table,
+#tab-telegram-orders table {width:100%;border-collapse:separate;border-spacing:0;min-width:760px;}
+#tab-booster-orders thead th,
+#tab-telegram-orders thead th {
+  position:sticky;top:0;z-index:1;padding:13px 12px;
+  background:var(--surface,rgba(148,163,184,.09));font-size:10px;
+  text-transform:uppercase;letter-spacing:.065em;font-weight:800;white-space:nowrap;
+}
+#tab-booster-orders tbody td,
+#tab-telegram-orders tbody td {padding:13px 12px;border-top:1px solid var(--border,rgba(148,163,184,.12));font-size:12px;vertical-align:middle;}
+#tab-booster-orders tbody tr:hover,
+#tab-telegram-orders tbody tr:hover {background:rgba(148,163,184,.045);}
+#tab-booster-orders .mobile-card,
+#tab-telegram-orders .mobile-card {
+  padding:15px;border:1px solid var(--border,rgba(148,163,184,.18));
+  border-radius:14px;background:var(--surface,rgba(148,163,184,.045));
+  margin:10px 0;box-shadow:0 5px 16px rgba(0,0,0,.06);
+}
+#tab-booster-orders .row-line,
+#tab-telegram-orders .row-line {display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:8px 0;border-top:1px solid var(--border,rgba(148,163,184,.10));}
+#tab-booster-orders .row-line > span:first-child,
+#tab-telegram-orders .row-line > span:first-child {color:var(--muted);font-size:11px;}
+#boosterOrdersPager,#tgOrdersPager {padding-top:12px;flex-wrap:wrap;}
+#boosterOrdersPager button,#tgOrdersPager button {min-width:78px;min-height:36px;border-radius:9px;}
+@media(max-width:760px){
+ #tab-booster-orders .metrics,#tab-telegram-orders .metrics {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px;}
+ #tab-booster-orders .metric-card,#tab-telegram-orders .metric-card {padding:12px;}
+ #tab-booster-orders .panel-header,#tab-telegram-orders .panel-header {align-items:flex-start;}
+ #tab-booster-orders .search-row,#tab-telegram-orders .search-row {padding:9px;}
+}
+@media(max-width:420px){
+ #tab-booster-orders .metric-value,#tab-telegram-orders .metric-value {font-size:21px;}
+}
+
+</style>
 </head>
 <body>
 
@@ -1790,9 +1879,9 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  </div>
  <div class="metrics" style="margin:0 0 14px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));">
  <div class="metric-card"><div class="metric-label">Orders</div><div class="metric-value" id="tgMetTotal">—</div><div class="metric-sub">All Telegram orders</div></div>
- <div class="metric-card"><div class="metric-label">Open</div><div class="metric-value" id="tgMetOpen" style="color:#fbbf24;">—</div><div class="metric-sub">Pending / in progress (this page)</div></div>
- <div class="metric-card"><div class="metric-label">Completed</div><div class="metric-value" id="tgMetDone" style="color:#34d399;">—</div><div class="metric-sub">Delivered (this page)</div></div>
- <div class="metric-card"><div class="metric-label">Revenue</div><div class="metric-value" id="tgMetRev">—</div><div class="metric-sub">Paid across all eSIM orders</div></div>
+ <div class="metric-card"><div class="metric-label">Open</div><div class="metric-value" id="tgMetOpen" style="color:#fbbf24;">—</div><div class="metric-sub">Pending or processing</div></div>
+ <div class="metric-card"><div class="metric-label">Completed</div><div class="metric-value" id="tgMetDone" style="color:#34d399;">—</div><div class="metric-sub">Successfully delivered</div></div>
+ <div class="metric-card"><div class="metric-label">Revenue</div><div class="metric-value" id="tgMetRev">—</div><div class="metric-sub">Paid Telegram orders</div></div>
  </div>
  <div class="search-row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
  <input type="search" id="tgOrderSearch" placeholder="Search @username, order ID, customer ID or package…" style="flex:1;min-width:200px;" onkeydown="if(event.key==='Enter'){tgOrderPage=1;loadTelegramOrders()}">
