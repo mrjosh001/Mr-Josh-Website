@@ -681,13 +681,7 @@ async function handleList(req, res) {
     .order('name', { ascending: true });
 
   if (hideUnavailable) query = query.neq('is_available', false);
-  if (category) {
-    const matchingCategories = [...new Set(catRows
-      .map(row => String(row.category || '').trim())
-      .filter(name => name && boosterCategoryMatches(category, name)))];
-    if (matchingCategories.length) query = query.in('category', matchingCategories);
-    else query = query.eq('category', category);
-  }
+  if (category) query = query.eq('category', category);
 
   // Broad DB pre-filter: any token in name/category/service_id
   if (tokens.length) {
@@ -902,31 +896,12 @@ async function handleCatalog(req, res) {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
   if (!category && !q) {
-    const counts = {};
-    const srcMap = {};
-    for (const c of (catRows || [])) {
-      const k = c.category || 'Other';
-      counts[k] = (counts[k] || 0) + 1;
-      if (!srcMap[k]) srcMap[k] = new Set();
-      const src = String(c.source || '').toLowerCase();
-      if (src === 'casper' || src === 'caspersmm') srcMap[k].add('casper');
-      else if (src === 'jap') srcMap[k].add('jap');
-      else if (src === 'smmkings') srcMap[k].add('smmkings');
-      else if (src === 'peakerr') srcMap[k].add('peakerr');
-    }
-    const cards = Object.entries(counts)
-      .map(([name, count]) => ({
-        name,
-        count,
-        sources: Array.from(srcMap[name] || []).sort()
-      }))
-      .sort((a, b) => b.count - a.count);
     return res.status(200).json({
       success: true,
       mode: 'categories',
-      categories: cards,
-      total_services: (catRows || []).length,
-      total_categories: cards.length
+      categories,
+      total_services: catRows.length,
+      total_categories: categories.length
     });
   }
 
@@ -944,7 +919,13 @@ async function handleCatalog(req, res) {
     .or('is_available.eq.true,is_available.is.null')
     .order('price_ngn', { ascending: true });
 
-  if (category) query = query.eq('category', category);
+  if (category) {
+    const matchingCategories = [...new Set(catRows
+      .map(row => String(row.category || '').trim())
+      .filter(name => name && boosterCategoryMatches(category, name)))];
+    if (matchingCategories.length) query = query.in('category', matchingCategories);
+    else query = query.eq('category', category);
+  }
 
   if (tokens.length) {
     const orParts = [];
