@@ -8220,12 +8220,15 @@ async function fetchUserSpendingSummary(userId) {
         const { data: rows, error } = await supabaseClient.from('transactions')
             .select('id, type, status, amount, amount_ngn, amount_usd, created_at')
             .eq('user_id', userId)
-            .in('type', ['purchase', 'log', 'booster', 'esim', 'email']);
+            .in('type', ['purchase', 'purchase_failed', 'log', 'booster', 'esim', 'email']);
 
         if (error) throw error;
 
-        const purchases = (rows || []).filter((row) => isCompletedStatus(row.status));
-        const totalOrders = purchases.length;
+        const orderRows = rows || [];
+        const purchases = orderRows.filter((row) => isCompletedStatus(row.status));
+        // Orders counts every submitted order, including failed/cancelled/refunded
+        // attempts. Spent only counts completed, non-refunded purchases.
+        const totalOrders = orderRows.length;
         const currentMonth = lagosYearMonth(null);
         const totalSpent = purchases.reduce((sum, row) => sum + ngnEquivalent(row), 0);
         const monthSpent = purchases
