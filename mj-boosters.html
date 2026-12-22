@@ -672,7 +672,7 @@ function showCategoryCards(list){
       '<div class="card-top">' +
         '<div class="icon">' + iconFor(c.name, '') + '</div>' +
         '<div class="card-body">' +
-          '<h3>' + esc(c.name) + '</h3>' +
+          '<h3>' + esc(c.name) + sourcePillsHtml(c.sources) + '</h3>' +
           '<div class="meta" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px">' +
             '<span>' + c.count + ' services available</span>' +
           '</div>' +
@@ -724,16 +724,17 @@ const CATALOG_PAGE_SIZE = 48;
 
 function sourcePillHtml(source){
   const key=String(source||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-  const aliases={
-    jap:'JAP',justanotherpanel:'JAP',
-    casper:'CASPER',caspersmm:'CASPER',
-    smmkings:'KING',smmking:'KING',
-    peakerr:'PEAK',peakerrcom:'PEAK'
-  };
-  const alias=aliases[key];
+  let alias='';
+  if(key==='jap'||key.includes('justanotherpanel')||key.startsWith('jap')) alias='JAP';
+  else if(key==='casper'||key.includes('caspersmm')||key.startsWith('casper')) alias='CASPER';
+  else if(key==='smmkings'||key==='smmking'||key.includes('smmkings')) alias='KING';
+  else if(key==='peakerr'||key.includes('peakerr')) alias='PEAK';
   if(!alias)return '';
   const cls=alias==='JAP'?'jp':alias==='CASPER'?'casp':alias==='KING'?'king':'peak';
   return '<span class="src-pill '+cls+'">'+alias+'</span>';
+}
+function sourcePillsHtml(sources){
+  return [...new Set((Array.isArray(sources)?sources:[]).map(sourcePillHtml).filter(Boolean))].join('');
 }
 
 function serviceCardHtml(s){
