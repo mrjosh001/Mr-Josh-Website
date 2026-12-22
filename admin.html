@@ -1009,6 +1009,7 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
 <button class="nav-item" data-tab="boosters" onclick="switchTab('boosters')"><i class="fas fa-bolt"></i> MJ Boosters (Owlet)</button>
 <button class="nav-item" data-tab="boosters-jap" onclick="switchTab('boosters-jap')"><i class="fas fa-bolt"></i> JAP Boosters</button>
 <button class="nav-item" data-tab="boosters-casper" onclick="switchTab('boosters-casper')"><i class="fas fa-bolt"></i> Casper Boosters</button>
+<button class="nav-item" data-tab="boosters-peakerr" onclick="switchTab('boosters-peakerr')"><i class="fas fa-bolt"></i> Peakerr Boosters</button>
 <button class="nav-item" data-tab="boosters-smmkings" onclick="switchTab('boosters-smmkings')"><i class="fas fa-paper-plane"></i> SMMKings (Telegram)</button>
 <button class="nav-item" data-tab="boosters-smmkings-boosters" onclick="switchTab('boosters-smmkings-boosters')"><i class="fas fa-bolt"></i> KING Boosters</button>
 <button class="nav-item" data-tab="booster-orders" onclick="switchTab('booster-orders')"><i class="fas fa-receipt"></i> Booster Orders</button>
@@ -1638,6 +1639,42 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  </table>
  </div>
  <div id="casperMobileCards" class="mobile-only mobile-cards"></div>
+ </div>
+ </div>
+
+ <div id="tab-boosters-peakerr" class="tab-content">
+ <div class="panel">
+ <div class="panel-header">
+ <div class="panel-title">Peakerr Boosters Catalog</div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;">
+ <button class="btn btn-primary btn-sm" id="btnPeakerrSync" onclick="syncBoosterProvider('peakerr')"><i class="fas fa-sync"></i> Sync Peakerr</button>
+ </div>
+ </div>
+ <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">PeakerrSMM catalog (Perfect Panel v2). Customer store shows <strong>JAP + Peakerr</strong> after services are enabled. Admin prices are not overwritten by sync.</p>
+ <div id="peakerrSyncProgress" style="font-size:12px;color:var(--muted);margin-bottom:12px;min-height:16px;"></div>
+ <div class="search-row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+ <input type="hidden" id="peakerrProviderFilter" value="peakerr" />
+ <input type="search" id="peakerrSearch" placeholder="Search service name or category…" style="flex:1;min-width:180px;" onkeydown="if(event.key==='Enter'){peakerrPage=1;loadBoosterSourceFromDb('peakerr')}">
+ <select id="peakerrCategoryFilter" onchange="peakerrPage=1;loadBoosterSourceFromDb('peakerr')">
+ <option value="">All categories</option>
+ </select>
+ <label style="font-size:12px;display:flex;align-items:center;gap:6px;color:var(--muted);white-space:nowrap;">
+ <input type="checkbox" id="peakerrHideUnavailable" onchange="peakerrPage=1;loadBoosterSourceFromDb('peakerr')"> Hide unavailable
+ </label>
+ </div>
+ <div class="desktop-only desktop-table table-wrap">
+ <table>
+ <thead>
+ <tr>
+ <th>ID</th><th>Name</th><th>Category</th><th>Supplier</th><th>Supplier USD</th><th>Sell ₦</th><th>Profit ₦</th><th>Min-Max</th><th>Refill</th><th>Status</th><th></th>
+ </tr>
+ </thead>
+ <tbody id="peakerrTableBody">
+ <tr><td colspan="11" class="empty-state">Click <strong>Sync Peakerr</strong> to pull catalog.</td></tr>
+ </tbody>
+ </table>
+ </div>
+ <div id="peakerrMobileCards" class="mobile-only mobile-cards"></div>
  </div>
  </div>
 
@@ -8121,7 +8158,7 @@ async function loadOwletBalance() {
 }
 
 
-let japPage = 1, casperPage = 1, smmkingsPage = 1, smmkingsBoostersPage = 1;
+let japPage = 1, casperPage = 1, peakerrPage = 1, smmkingsPage = 1, smmkingsBoostersPage = 1;
 
 
 /** Shared booster catalog cards/table — same UX for Owlet, JAP, SMMKings */
@@ -8139,19 +8176,20 @@ function boosterProfitHtml(s) {
   const color = p >= 0 ? '#34d399' : '#f87171';
   return '<span style="color:' + color + ';font-weight:700;">₦' + Math.round(p).toLocaleString() + '</span>';
 }
-window._boosterRowsByProvider = window._boosterRowsByProvider || { owlet: [], jap: [], casper: [], smmkings: [], smmkings_boosters: [] };
+window._boosterRowsByProvider = window._boosterRowsByProvider || { owlet: [], jap: [], casper: [], peakerr: [], smmkings: [], smmkings_boosters: [] };
 
 function boosterSupplierLabel(provider) {
   const key = String(provider || '').toLowerCase();
   if (key === 'jap') return 'JAP';
   if (key === 'casper') return 'CASP';
+  if (key === 'peakerr') return 'PEAK';
   if (key === 'smmkings_boosters') return 'KING';
   if (key === 'smmkings') return 'SMMKINGS';
   return 'OWLET';
 }
 function boosterSupplierPill(provider) {
   const label = boosterSupplierLabel(provider);
-  const colors = { JAP: 'background:rgba(59,130,246,.14);color:#60a5fa;border:1px solid rgba(59,130,246,.3)', CASP: 'background:rgba(168,85,247,.14);color:#c084fc;border:1px solid rgba(168,85,247,.3)', KING: 'background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.3)', SMMKINGS: 'background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.3)', OWLET: 'background:rgba(148,163,184,.14);color:#94a3b8;border:1px solid rgba(148,163,184,.3)' };
+  const colors = { JAP: 'background:rgba(59,130,246,.14);color:#60a5fa;border:1px solid rgba(59,130,246,.3)', CASP: 'background:rgba(168,85,247,.14);color:#c084fc;border:1px solid rgba(168,85,247,.3)', PEAK: 'background:rgba(14,165,233,.14);color:#38bdf8;border:1px solid rgba(14,165,233,.3)', KING: 'background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.3)', SMMKINGS: 'background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.3)', OWLET: 'background:rgba(148,163,184,.14);color:#94a3b8;border:1px solid rgba(148,163,184,.3)' };
   return '<span style="display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.04em;' + colors[label] + '">' + label + '</span>';
 }
 
@@ -8209,6 +8247,7 @@ async function loadBoosterSourceFromDb(provider) {
   const ids = {
     jap: { tbody: 'japTableBody', cards: 'japMobileCards', search: 'japSearch', cat: 'japCategoryFilter', hide: 'japHideUnavailable', page: () => japPage, setPage: (n) => { japPage = n; } },
     casper: { tbody: 'casperTableBody', cards: 'casperMobileCards', search: 'casperSearch', cat: 'casperCategoryFilter', hide: 'casperHideUnavailable', page: () => casperPage, setPage: (n) => { casperPage = n; } },
+    peakerr: { tbody: 'peakerrTableBody', cards: 'peakerrMobileCards', search: 'peakerrSearch', cat: 'peakerrCategoryFilter', hide: 'peakerrHideUnavailable', page: () => peakerrPage, setPage: (n) => { peakerrPage = n; } },
     smmkings: { tbody: 'smmkingsTableBody', cards: 'smmkingsMobileCards', search: 'smmkingsSearch', cat: 'smmkingsCategoryFilter', hide: 'smmkingsHideUnavailable', page: () => smmkingsPage, setPage: (n) => { smmkingsPage = n; }, apiProvider: 'smmkings', scope: 'telegram' },
     smmkings_boosters: { tbody: 'smmkingsBoostersTableBody', cards: 'smmkingsBoostersMobileCards', search: 'smmkingsBoostersSearch', cat: 'smmkingsBoostersCategoryFilter', hide: 'smmkingsBoostersHideUnavailable', pager: 'smmkingsBoostersPager', page: () => smmkingsBoostersPage, setPage: (n) => { smmkingsBoostersPage = n; }, apiProvider: 'smmkings', scope: 'boosters' }
   };
@@ -8278,13 +8317,13 @@ async function loadBoosterSourceFromDb(provider) {
 
 async function syncBoosterProvider(provider) {
  provider = provider || 'owlet';
- const labels = { owlet: 'Owlet', jap: 'JustAnotherPanel (JAP)', casper: 'CasperSMM', smmkings: 'SMMKings (Telegram)', smmkings_boosters: 'KING Boosters (SMMKings)' };
+ const labels = { owlet: 'Owlet', jap: 'JustAnotherPanel (JAP)', casper: 'CasperSMM', peakerr: 'Peakerr', smmkings: 'SMMKings (Telegram)', smmkings_boosters: 'KING Boosters (SMMKings)' };
  const label = labels[provider] || provider;
  const syncProvider = provider === 'smmkings_boosters' ? 'smmkings' : provider;
  const syncScope = provider === 'smmkings_boosters' ? 'boosters' : '';
- const btnMap = { owlet: 'btnOwletSync', jap: 'btnJapSync', casper: 'btnCasperSync', smmkings: 'btnSmmkingsSync', smmkings_boosters: 'btnSmmkingsBoostersSync' };
+ const btnMap = { owlet: 'btnOwletSync', jap: 'btnJapSync', casper: 'btnCasperSync', peakerr: 'btnPeakerrSync', smmkings: 'btnSmmkingsSync', smmkings_boosters: 'btnSmmkingsBoostersSync' };
  const btn = document.getElementById(btnMap[provider] || 'btnOwletSync');
- const progMap = { owlet: 'owletSyncProgress', jap: 'japSyncProgress', casper: 'casperSyncProgress', smmkings: 'smmkingsSyncProgress', smmkings_boosters: 'smmkingsBoostersSyncProgress' };
+ const progMap = { owlet: 'owletSyncProgress', jap: 'japSyncProgress', casper: 'casperSyncProgress', peakerr: 'peakerrSyncProgress', smmkings: 'smmkingsSyncProgress', smmkings_boosters: 'smmkingsBoostersSyncProgress' };
  const prog = document.getElementById(progMap[provider] || 'owletSyncProgress');
  setBtnBusy(btn, true, 'Syncing…');
  if (prog) prog.textContent = 'Pulling services from ' + label + '…';
