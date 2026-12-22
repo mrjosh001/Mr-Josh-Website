@@ -1909,9 +1909,19 @@ async function handleAdminOrders(req, res) {
     .order('created_at', { ascending: false })
     .range(from, to);
 
-  // Optional panel filter, e.g. ?source=smmkings for the admin Telegram orders page
+  // Optional panel filter, e.g. ?source=smmkings for the admin Telegram orders page.
   const srcFilter = (req.query?.source || '').toString().trim();
   if (srcFilter) query = query.eq('source', normalizePanelSource(srcFilter));
+
+  // Telegram Orders is restricted to Premium and Stars, before pagination.
+  if (String(req.query?.telegram_only || '') === '1') {
+    query = query.or(
+      'category.ilike.%telegram premium to any%,' +
+      'category.ilike.%telegram stars to any%,' +
+      'service_name.ilike.%telegram premium%,' +
+      'service_name.ilike.%telegram stars%'
+    );
+  }
 
   if (q) {
     const safe = q.replace(/[%_,]/g, ' ').trim();
