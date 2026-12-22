@@ -49,9 +49,16 @@ function applyLdMarkup(p) {
 }
 
 function readLdStock(item) {
-  // Logs Domain has used multiple stock field names across catalogue responses.
-  // Share the same nested-field-aware parser used by Fadded and Sujan.
-  return readSupplierStock(item);
+  // Logs Domain's documented inventory field is available_quantity. Prefer it
+  // over generic quantity/count fields, which may describe order limits rather
+  // than sellable inventory.
+  const payload = item && item.data && !Array.isArray(item.data) ? item.data : item;
+  if (payload && Object.prototype.hasOwnProperty.call(payload, 'available_quantity')) {
+    const raw = payload.available_quantity;
+    const parsed = typeof raw === 'number' ? raw : Number(String(raw ?? '').replace(/,/g, '').trim());
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  }
+  return readSupplierStock(payload);
 }
 
 async function handleLdSync(req, res) {
@@ -1352,6 +1359,63 @@ export default async function handler(req, res) {
     total = Number(product.price) * qty;
     productName = product.name;
 
+    // Revalidate inventory against Logs Domain immediately before any wallet
+    // debit. The catalogue sync is periodic, so its database quantity is only
+    // a cache and must never be treated as live checkout authority.
+    const liveCategoryResponse = await fetch(`${LD_BASE}/logs/categories/${categoryId}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + LD_KEY },
+      cache: 'no-store'
+    });
+    const liveCategoryPayload = await liveCategoryResponse.json().catch(() => ({}));
+    if (!liveCategoryResponse.ok || liveCategoryPayload.success === false) {
+      const unavailable = liveCategoryResponse.status === 404 ||
+        String(liveCategoryPayload.code || '').toUpperCase() === 'LOG_CATEGORY_NOT_FOUND';
+      if (unavailable) {
+        await supabase.from('products').update({
+          stock_quantity: 0, is_available: false, updated_at: new Date().toISOString()
+        }).eq('product_key', product_key);
+        return res.status(409).json({
+          success: false, code: 'LOG_CATEGORY_NOT_FOUND',
+          message: 'This log is no longer available from the supplier. It has been marked unavailable.'
+        });
+      }
+      console.error('[order-logsdomain] live stock verification failed', {
+        product_key, http_status: liveCategoryResponse.status,
+        supplier_code: liveCategoryPayload.code || null
+      });
+      return res.status(503).json({
+        success: false, code: 'LIVE_STOCK_CHECK_FAILED',
+        message: 'We could not verify this log with the supplier. No money was deducted. Please try again shortly.'
+      });
+    }
+
+    const liveCategory = liveCategoryPayload.data && !Array.isArray(liveCategoryPayload.data)
+      ? liveCategoryPayload.data : liveCategoryPayload;
+    if (!liveCategory || !Object.prototype.hasOwnProperty.call(liveCategory, 'available_quantity')) {
+      console.error('[order-logsdomain] supplier stock field missing', {
+        product_key, response_keys: Object.keys(liveCategory || {})
+      });
+      return res.status(503).json({
+        success: false, code: 'LIVE_STOCK_UNVERIFIED',
+        message: 'The supplier did not return a verifiable stock quantity. No money was deducted.'
+      });
+    }
+    const liveStock = readLdStock(liveCategory);
+    await supabase.from('products').update({
+      stock_quantity: liveStock,
+      is_available: liveStock > 0,
+      updated_at: new Date().toISOString()
+    }).eq('product_key', product_key);
+    if (liveStock < qty) {
+      return res.status(409).json({
+        success: false, code: 'OUT_OF_STOCK',
+        available_quantity: liveStock,
+        message: liveStock > 0
+          ? `Only ${liveStock} log(s) are currently available. Please reduce the quantity.`
+          : 'This log is currently out of stock at the supplier.'
+      });
+    }
 
     let couponQuote = null;
     let couponDiscount = 0;
