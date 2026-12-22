@@ -173,7 +173,7 @@ function searchTokenMatches(token, haystack) {
     tiktok: ['tiktok', 'tik tok', 'tik-tok']
   };
   const choices = aliases[token] || [token];
-  return choices.some(value => haystack.includes(value));
+  return choices.some(value => value === 'x' ? /(^|[^a-z0-9])x([^a-z0-9]|$)/.test(haystack) : haystack.includes(value));
 }
 
 function boosterCategoryGroupLabel(category) {
