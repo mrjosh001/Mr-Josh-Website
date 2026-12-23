@@ -1070,7 +1070,7 @@ button{font-family:inherit}
     refreshStateAddonSummary();
     $('confirmImei').textContent = imei;
     $('confirmEmail').textContent = email;
-    $('confirmPayLabel').textContent = PAYMENT_CONNECTED ? 'Confirm and pay ' + price : 'Checkout unavailable';
+    $('confirmPayLabel').textContent = PAYMENT_CONNECTED ? 'Confirm and pay ' + money(Number(selected.dataset.price) + stateAddonAmount()) : 'Checkout unavailable';
     completedOrder = false;
     $('confirmPayBtn').disabled = false;
     $('confirmPayBtn').style.display = '';
