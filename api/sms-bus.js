@@ -2003,6 +2003,32 @@ function gotsmsIsMultiPackOrder(orderRow) {
   return /multi-pack|multipack|\[multi\]/i.test(n);
 }
 
+/** Remove a definitively rejected GotSMS attempt after the exact wallet refund succeeds.
+ * Failed purchases are not customer orders or purchase-history transactions.
+ * Keep the pending rows only when the refund itself needs reconciliation.
+ */
+async function gotsmsDiscardRejectedAttempt({ userId, orderRowId, walletDebitId, externalReference }) {
+  const ref = String(externalReference || walletDebitId || '');
+  try {
+    let txQuery = supabase.from('transactions').delete()
+      .eq('user_id', userId).eq('category', 'MJ SMS').eq('type', 'purchase');
+    txQuery = txQuery.eq('external_reference', ref);
+    const { error: txError } = await txQuery;
+    if (txError) console.warn('[gotsms] rejected purchase transaction cleanup failed:', txError.message);
+  } catch (e) {
+    console.warn('[gotsms] rejected purchase transaction cleanup threw:', e?.message || e);
+  }
+  if (orderRowId) {
+    try {
+      const { error } = await supabase.from('number_orders').delete()
+        .eq('id', orderRowId).eq('user_id', userId).eq('source', 'gotsms');
+      if (error) console.warn('[gotsms] rejected order cleanup failed:', error.message);
+    } catch (e) {
+      console.warn('[gotsms] rejected order cleanup threw:', e?.message || e);
+    }
+  }
+}
+
 async function gotsmsSaveOrder({ userId, customerId, rentId, phone, serviceName, serviceId, priceNgn, supplierUsd, status, activeTill, planLabel, carrierName, areaCode, walletDebitId }) {
   const orderId = `GS-${String(rentId || '').slice(0, 8)}-${Date.now().toString(36)}`;
   // number_orders has no dedicated active_till/carrier columns on all envs —
@@ -5157,15 +5183,22 @@ export default async function handler(req, res) {
           }
           const refund = await refundWalletDebit(supabase, auth.userId, debit.wallet_debit_id);
           const outOfStock = /out.?of.?stock|no stock|unavailable|sold.?out|not available|insufficient stock/i.test(supplierMessage);
-          await supabase.from('number_orders').update({
-            status: refund?.ok ? 'refunded' : 'refund_pending', refunded: !!refund?.ok,
-            notes: JSON.stringify({ request_id: requestId, supplier_outcome: 'rejected', supplier_message: supplierMessage.slice(0, 300) })
-          }).eq('id', pendingOrder.id);
-          await supabase.from('transactions').update({
-            status: refund?.ok ? 'refunded' : 'pending',
-            subtitle: refund?.ok ? 'Rental rejected — wallet refunded' : 'Rental rejected — refund pending'
-          }).eq('user_id', auth.userId).eq('category', 'MJ SMS').eq('type', 'purchase')
-            .eq('external_reference', String(debit.wallet_debit_id));
+          if (refund?.ok) {
+            await gotsmsDiscardRejectedAttempt({
+              userId: auth.userId, orderRowId: pendingOrder.id,
+              walletDebitId: debit.wallet_debit_id
+            });
+          } else {
+            await supabase.from('number_orders').update({
+              status: 'refund_pending', refunded: false,
+              notes: JSON.stringify({ request_id: requestId, supplier_outcome: 'rejected',
+                supplier_message: supplierMessage.slice(0, 300), refund_reconciliation_required: true })
+            }).eq('id', pendingOrder.id);
+            await supabase.from('transactions').update({
+              status: 'pending', subtitle: 'Rental rejected — wallet refund pending'
+            }).eq('user_id', auth.userId).eq('category', 'MJ SMS').eq('type', 'purchase')
+              .eq('external_reference', String(debit.wallet_debit_id));
+          }
           return json(res, refund?.ok ? (outOfStock ? 409 : (g.status || 400)) : 503, {
             success: false, refunded: !!refund?.ok, reconciliation_required: !refund?.ok,
             message: refund?.ok
@@ -5422,12 +5455,20 @@ export default async function handler(req, res) {
             });
           }
           const rf = await refundWalletDebit(supabase, auth.userId, debit.wallet_debit_id);
-          await supabase.from('number_orders').update({ status: rf?.ok ? 'refunded' : 'refund_pending', refunded: !!rf?.ok })
-            .eq('id', pendingOrder.id);
-          await supabase.from('transactions').update({
-            status: rf?.ok ? 'refunded' : 'pending',
-            subtitle: rf?.ok ? 'Multi-pack purchase rejected — wallet refunded' : 'Supplier rejected purchase; wallet refund pending'
-          }).eq('user_id', auth.userId).eq('category', 'MJ SMS').eq('type', 'purchase').eq('external_reference', pendingRef);
+          if (rf?.ok) {
+            await gotsmsDiscardRejectedAttempt({
+              userId: auth.userId, orderRowId: pendingOrder.id, externalReference: pendingRef
+            });
+          } else {
+            await supabase.from('number_orders').update({
+              status: 'refund_pending', refunded: false,
+              notes: JSON.stringify({ request_id: requestId, plan_id, service_ids: serviceIds, multi: true,
+                supplier_outcome: 'rejected', refund_reconciliation_required: true })
+            }).eq('id', pendingOrder.id);
+            await supabase.from('transactions').update({
+              status: 'pending', subtitle: 'Supplier rejected purchase; wallet refund pending'
+            }).eq('user_id', auth.userId).eq('category', 'MJ SMS').eq('type', 'purchase').eq('external_reference', pendingRef);
+          }
           return json(res, rf?.ok ? (g1.status || 400) : 503, {
             success: false, refunded: !!rf?.ok, reconciliation_required: !rf?.ok,
             message: rf?.ok
