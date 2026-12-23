@@ -545,7 +545,7 @@ let allRows = [];
       if (canCancel(o) && oid) actions.push(`<button type="button" class="danger" onclick="cancelOrder('${esc(oid)}')">Cancel</button>`);
       if (canRefill(o) && oid) actions.push(`<button type="button" class="primary" onclick="refillOrder('${esc(oid)}')">Request refill</button>`);
       const completed = /completed|success|done/i.test(st) && !/partial/i.test(st);
-      if (completed) actions.push(`<button type="button" class="reorder" onclick="openReorder('${esc(oid || o.id)}')">Reorder</button>`);
+      if (completed) actions.push(`<button type="button" onclick="toggleOrderDetails('${esc(o.id)}')">View details</button>`);
       const link = o.link || '';
       return `<div class="card" data-order="${esc(oid)}">
         <div class="head">
@@ -566,9 +566,29 @@ let allRows = [];
           <span>${o.created_at ? new Date(o.created_at).toLocaleString() : ''}</span>
         </div>
         ${actions.length ? `<div class="actions">${actions.join('')}</div>` : ''}
+        ${completed ? `<div class="details-panel" id="details-${esc(o.id)}">
+          <div class="details-grid">
+            <div><div class="lbl">Service</div><div class="val">${esc(o.service_name || 'Booster')}</div></div>
+            <div><div class="lbl">Quantity</div><div class="val">${Number(o.quantity || 0).toLocaleString()}</div></div>
+            <div><div class="lbl">Amount paid</div><div class="val">${fmt(o.price_ngn)}</div></div>
+            <div><div class="lbl">Provider</div><div class="val">${esc(o.source || '—')}</div></div>
+            <div style="grid-column:1/-1"><div class="lbl">Target link</div><div class="val">${esc(link || 'No link')}</div></div>
+          </div>
+          <div class="actions"><button type="button" class="reorder" onclick="openReorder('${esc(oid || o.id)}')">Reorder this service</button></div>
+        </div>` : ''}
       </div>`;
     }).join('');
   }
+
+  window.toggleOrderDetails = function(id){
+    const panel=document.getElementById('details-'+id);
+    if(!panel)return;
+    const opening=!panel.classList.contains('open');
+    panel.classList.toggle('open',opening);
+    const card=panel.closest('.card');
+    const btn=card?.querySelector('.actions button');
+    if(btn)btn.textContent=opening?'Hide details':'View details';
+  };
 
   let pollTimer = null;
   let loading = false;
