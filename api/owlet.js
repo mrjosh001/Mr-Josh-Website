@@ -1211,7 +1211,7 @@ async function handleServiceQuote(req, res) {
   if (!(price > 0)) return res.status(409).json({ success: false, message: 'Current service pricing is unavailable.' });
   return res.status(200).json({ success: true, data: {
     service_id: String(data.service_id), source: data.source, name: data.name,
-    price_ngn: price, min_quantity: Math.max(1, Number(data.min_quantity) || 1),
+    price_ngn: price, min_quantity: Math.max(200, Number(data.min_quantity) || 1),
     max_quantity: Math.max(1, Number(data.max_quantity) || 1000000)
   }});
 }
