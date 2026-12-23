@@ -1537,31 +1537,49 @@ export default async function handler(req, res) {
 
     const orderData = await supplierRes.json().catch(() => ({}));
 
-    // 5. Supplier failed → refund
+    // 5. Supplier definitively rejected the order → refund and do not create
+    // a customer purchase/failed-order transaction. The exact-debit refund RPC
+    // remains the financial audit record. Reconciliation records are reserved
+    // for genuinely ambiguous supplier outcomes, not explicit rejections.
     if (!supplierRes.ok || orderData.success === false) {
+      const supplierMessage = String(orderData.message || orderData.error || orderData.code || '').trim();
+      const definitiveUnavailable =
+        supplierRes.status === 404 ||
+        /product.{0,40}(not found|not available|unavailable)|not available.{0,30}(api|supplier)|category.{0,30}(not found|unavailable)|out of stock|sold out/i.test(supplierMessage);
+
+      if (definitiveUnavailable) {
+        const { error: unavailableUpdateError } = await supabase.from('products').update({
+          stock_quantity: 0,
+          is_available: false,
+          updated_at: new Date().toISOString()
+        }).eq('product_key', product_key);
+        if (unavailableUpdateError) {
+          console.error('[order-logsdomain] failed to mark rejected product unavailable', {
+            product_key, error: unavailableUpdateError.message
+          });
+        }
+      }
+
       const refund = await refundWalletDebit(supabase, user_id, walletDebitId);
-      if (!refund.ok) throw new Error(refund.error || refund.message || 'Exact wallet refund failed');
+      if (!refund.ok) {
+        console.error('[order-logsdomain] supplier rejection refund needs reconciliation', {
+          product_key, wallet_debit_id: walletDebitId, supplier_status: supplierRes.status
+        });
+        return res.status(202).json({
+          success: false,
+          pending: true,
+          reconciliation_required: true,
+          code: 'REFUND_RECONCILIATION_REQUIRED',
+          message: 'The supplier rejected this purchase, but the wallet refund needs reconciliation. Please do not purchase again.'
+        });
+      }
 
-      await supabase.from('transactions').insert({
-        user_id,
-        customer_id: customerId,
-        type: 'purchase_failed',
-        category: productName,
-        title: productName,
-        subtitle: `Failed: ${orderData.message || orderData.code || 'Supplier error'}`,
-        amount: `₦${total.toLocaleString()}`,
-        amount_ngn: total,
-        status: 'failed',
-        notes: JSON.stringify(orderData)
-      });
-
-
-        // Exact-debit RPC records the refund transaction atomically.
-
+      deducted = false;
       return res.status(400).json({
         success: false,
-        code: orderData.code || 'SUPPLIER_ERROR',
-        message: orderData.message || 'Order failed at supplier. Your balance has been refunded.'
+        code: orderData.code || (definitiveUnavailable ? 'PRODUCT_UNAVAILABLE' : 'SUPPLIER_ERROR'),
+        product_unavailable: definitiveUnavailable,
+        message: supplierMessage || 'Order failed at supplier. Your balance has been refunded.'
       });
     }
 
