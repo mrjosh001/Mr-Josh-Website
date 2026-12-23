@@ -7990,14 +7990,24 @@ window.checkoutCart = async function() {
   for (const item of supplierItems) {
     try {
       const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
-      const productSource = item.source
-        || (String(item.product_key || '').startsWith('ld_') ? 'logsdomain'
-        : String(item.product_key || '').startsWith('sj_') ? 'sujandepartment'
-        : String(item.product_key || '').startsWith('manual_') ? 'manual'
-        : 'fadded');
-      const orderEndpoint = productSource === 'logsdomain' ? '/api/order-logsdomain'
+      // Reclassify persisted cart items from their stable product identifiers.
+      // Older carts may still contain a stale source='fadded' value from before
+      // manual products were correctly tagged. Never let that override a manual_ key.
+      const productKey = String(item.product_key || '').trim().toLowerCase();
+      const fulfillmentMode = String(item.fulfillment_mode || '').trim().toLowerCase();
+      const storedSource = String(item.source || '').trim().toLowerCase();
+      const productSource =
+        productKey.startsWith('manual_') || storedSource === 'manual' || fulfillmentMode === 'admin' ? 'manual'
+        : productKey.startsWith('ld_') || storedSource === 'logsdomain' ? 'logsdomain'
+        : productKey.startsWith('bm_') || storedSource === 'bulkmail' ? 'bulkmail'
+        : productKey.startsWith('sj_') || storedSource === 'sujandepartment' ? 'sujandepartment'
+        : productKey.startsWith('ct_') || storedSource === 'classy' ? 'classy'
+        : 'fadded';
+      const orderEndpoint = productSource === 'manual' ? '/api/order-manual'
+        : productSource === 'logsdomain' ? '/api/order-logsdomain'
+        : productSource === 'bulkmail' ? '/api/order-logsdomain?supplier=bulkmail'
         : productSource === 'sujandepartment' ? '/api/sujan'
-        : productSource === 'manual' ? '/api/order-manual'
+        : productSource === 'classy' ? '/api/classy'
         : '/api/order';
 
       const { data: { session: orderSess } } = await supabaseClient.auth.getSession();
