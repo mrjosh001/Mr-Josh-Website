@@ -5823,8 +5823,17 @@ export default async function handler(req, res) {
             const refund = await refundWalletDebit(supabase, auth.userId, unitDebit.wallet_debit_id);
             if (!refund?.ok) refundFailed = true;
           }
-          await supabase.from('number_orders').update({ status: refundFailed ? 'reconciliation_required' : 'refunded', refunded: !refundFailed })
-            .in('id', pendingOrders.map(row => row.id));
+          if (refundFailed) {
+            await supabase.from('number_orders').update({ status: 'reconciliation_required', refunded: false })
+              .in('id', pendingOrders.map(row => row.id));
+          } else {
+            for (let i = 0; i < pendingOrders.length; i += 1) {
+              await gotsmsDiscardRejectedAttempt({
+                userId: auth.userId, orderRowId: pendingOrders[i].id,
+                walletDebitId: walletDebits[i].wallet_debit_id
+              });
+            }
+          }
           return json(res, refundFailed ? 503 : 500, {
             success: false, refunded: !refundFailed, reconciliation_required: refundFailed,
             message: refundFailed ? 'Purchase ledger and wallet restoration need reconciliation. Do not retry.' : 'Could not save the purchase transaction. Your wallet was restored.'
@@ -5859,10 +5868,20 @@ export default async function handler(req, res) {
             const refund = await refundWalletDebit(supabase, auth.userId, unitDebit.wallet_debit_id);
             if (!refund?.ok) refundFailed = true;
           }
-          await supabase.from('number_orders').update({ status: refundFailed ? 'reconciliation_required' : 'refunded', refunded: !refundFailed })
-            .in('id', pendingOrders.map(row => row.id));
-          await supabase.from('transactions').update({ status: refundFailed ? 'pending' : 'failed', subtitle: refundFailed ? 'Wallet refund requires reconciliation' : 'Supplier rejected bulk rental' })
-            .like('notes', requestNote + '%');
+          if (refundFailed) {
+            await supabase.from('number_orders').update({ status: 'reconciliation_required', refunded: false })
+              .in('id', pendingOrders.map(row => row.id));
+            await supabase.from('transactions').update({
+              status: 'pending', subtitle: 'Supplier rejected bulk rental — wallet refund requires reconciliation'
+            }).like('notes', requestNote + '%');
+          } else {
+            for (let i = 0; i < pendingOrders.length; i += 1) {
+              await gotsmsDiscardRejectedAttempt({
+                userId: auth.userId, orderRowId: pendingOrders[i].id,
+                walletDebitId: walletDebits[i].wallet_debit_id
+              });
+            }
+          }
           return json(res, refundFailed ? 503 : (g.status || 400), {
             success: false, refunded: !refundFailed, reconciliation_required: refundFailed,
             message: refundFailed ? 'The supplier rejected the request, but wallet restoration needs reconciliation.' : gotsmsSafeMsg(g.data?.message, 'No numbers available')
@@ -5874,13 +5893,19 @@ export default async function handler(req, res) {
             message: 'The supplier response could not be verified. Your payment is held while we check the rental. Do not retry.' });
         }
         if (rented < quantity) {
-          for (const unitDebit of walletDebits.slice(rented)) {
+          for (let i = rented; i < quantity; i += 1) {
+            const unitDebit = walletDebits[i];
             const refund = await refundWalletDebit(supabase, auth.userId, unitDebit.wallet_debit_id);
             if (!refund?.ok) {
-              await supabase.from('number_orders').update({ status: 'reconciliation_required' }).in('id', pendingOrders.map(row => row.id));
+              await supabase.from('number_orders').update({ status: 'reconciliation_required', refunded: false })
+                .in('id', pendingOrders.map(row => row.id));
               return json(res, 202, { success: false, reconciliation_required: true, request_id: requestId,
                 message: 'Some rentals were created, but the unused-unit refund needs reconciliation. Do not retry.' });
             }
+            await gotsmsDiscardRejectedAttempt({
+              userId: auth.userId, orderRowId: pendingOrders[i].id,
+              walletDebitId: unitDebit.wallet_debit_id
+            });
           }
         }
         const charged = unitNgn * rented;
