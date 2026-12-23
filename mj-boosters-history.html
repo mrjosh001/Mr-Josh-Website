@@ -147,6 +147,28 @@ body{
 }
 .actions button.primary{background:linear-gradient(135deg,var(--blue),var(--blue-2));border-color:transparent;color:#fff}
 .actions button.danger{color:var(--bad);border-color:var(--bad-bg);background:var(--bad-bg)}
+.details-panel{display:none;margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
+.details-panel.open{display:block}
+.details-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.details-grid .lbl{font-size:10px;color:var(--muted);font-weight:800;text-transform:uppercase}
+.details-grid .val{font-size:12px;font-weight:700;overflow-wrap:anywhere;margin-top:3px}
+.actions button.reorder{background:linear-gradient(135deg,var(--blue),var(--blue-2));border-color:transparent;color:#fff}
+.reorder-modal{display:none;position:fixed;inset:0;z-index:100;background:rgba(2,6,23,.72);padding:18px;align-items:center;justify-content:center}
+.reorder-modal.open{display:flex}
+.reorder-sheet{width:min(100%,480px);max-height:90vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:20px;box-shadow:var(--shadow)}
+.reorder-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.reorder-head h2{font-size:18px;font-weight:800}
+.reorder-close{width:36px;height:36px;border:1px solid var(--line);border-radius:11px;background:var(--surface2);color:var(--title);font-size:18px}
+.reorder-field{margin:14px 0}
+.reorder-field label{display:block;font-size:12px;font-weight:800;margin-bottom:7px}
+.reorder-field input{width:100%;height:48px;border:1px solid var(--line);border-radius:12px;padding:0 13px;background:var(--surface2);color:var(--title);font:600 14px 'Plus Jakarta Sans',sans-serif}
+.reorder-hint{font-size:11px;color:var(--muted);margin-top:6px}
+.reorder-total{padding:14px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);margin:16px 0}
+.reorder-total span{display:block;color:var(--muted);font-size:10px;font-weight:800;text-transform:uppercase}
+.reorder-total strong{display:block;font-size:24px;color:var(--blue);margin-top:3px}
+.reorder-submit{width:100%;border:0;border-radius:13px;padding:14px;background:linear-gradient(135deg,var(--blue),var(--blue-2));color:#fff;font:800 14px 'Plus Jakarta Sans',sans-serif}
+.reorder-submit:disabled{opacity:.5}
+
 .empty{
   text-align:center;padding:52px 20px;background:var(--surface);
   border:1px solid var(--line);border-radius:20px;
@@ -181,6 +203,17 @@ body{
   <div class="list" id="list"></div>
 </div>
 <div id="toast"></div>
+<div class="reorder-modal" id="reorderModal" onclick="if(event.target===this)closeReorder()">
+  <div class="reorder-sheet" role="dialog" aria-modal="true" aria-labelledby="reorderTitle">
+    <div class="reorder-head"><h2 id="reorderTitle">Reorder service</h2><button class="reorder-close" type="button" onclick="closeReorder()" aria-label="Close">×</button></div>
+    <div class="reorder-field"><label>Service</label><input id="reorderService" readonly></div>
+    <div class="reorder-field"><label for="reorderLink">Link</label><input id="reorderLink" type="url" placeholder="https://..." autocomplete="url"></div>
+    <div class="reorder-field"><label for="reorderQuantity">Quantity</label><input id="reorderQuantity" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter quantity"><div class="reorder-hint" id="reorderLimits">Loading service limits…</div></div>
+    <div class="reorder-total"><span>New order total</span><strong id="reorderTotal">₦0</strong><div class="reorder-hint" id="reorderRate"></div></div>
+    <button class="reorder-submit" id="reorderSubmit" type="button" onclick="submitReorder()">Submit order</button>
+  </div>
+</div>
+
 <script>
 const SUPABASE_URL = 'https://atczodlljmlayvldxfmv.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
@@ -346,6 +379,74 @@ function isActive(o){
     } catch (e) { alert(e.message || 'Network error'); }
   };
 
+  let reorderContext = null;
+  let reorderServiceInfo = null;
+  window.closeReorder = function(){
+    document.getElementById('reorderModal')?.classList.remove('open');
+    reorderContext = null; reorderServiceInfo = null;
+  };
+  function updateReorderTotal(){
+    const qty = Math.floor(Number(document.getElementById('reorderQuantity')?.value) || 0);
+    const info = reorderServiceInfo;
+    const total = info && qty > 0
+      ? Math.max(200, Math.ceil((Number(info.price_ngn) / 1000) * qty))
+      : 0;
+    document.getElementById('reorderTotal').textContent = fmt(total);
+    return total;
+  }
+  window.openReorder = async function(orderId){
+    const row = allRows.find(o => String(o.supplier_order_id || o.id) === String(orderId));
+    if(!row || !/^(completed|success|done)$/i.test(String(row.status || '').trim()) || /partial/i.test(String(row.status || ''))){
+      alert('Only fully completed booster orders can be reordered.');
+      return;
+    }
+    if(!row.service_id || !row.source){ alert('The original service details are unavailable for this order.'); return; }
+    reorderContext = row;
+    document.getElementById('reorderService').value = row.service_name || 'Booster service';
+    document.getElementById('reorderLink').value = row.link || '';
+    document.getElementById('reorderQuantity').value = String(row.quantity || '');
+    document.getElementById('reorderLimits').textContent = 'Loading current minimum and maximum…';
+    document.getElementById('reorderRate').textContent = '';
+    document.getElementById('reorderTotal').textContent = '—';
+    document.getElementById('reorderSubmit').disabled = true;
+    document.getElementById('reorderModal').classList.add('open');
+    try{
+      const r = await fetch('/api/owlet?action=service_quote&service_id='+encodeURIComponent(row.service_id)+'&source='+encodeURIComponent(row.source),{headers});
+      const j = await r.json();
+      if(!r.ok || !j.success || !j.data) throw new Error(j.message || 'Could not load current service pricing.');
+      reorderServiceInfo = j.data;
+      document.getElementById('reorderLimits').textContent = 'Minimum '+Number(j.data.min_quantity).toLocaleString()+' · Maximum '+Number(j.data.max_quantity).toLocaleString();
+      document.getElementById('reorderRate').textContent = fmt(j.data.price_ngn)+' per 1,000 units. Final price is confirmed at checkout.';
+      updateReorderTotal();
+      document.getElementById('reorderSubmit').disabled = false;
+    }catch(e){
+      document.getElementById('reorderLimits').textContent = e.message || 'Unable to load service limits.';
+    }
+  };
+  document.getElementById('reorderQuantity')?.addEventListener('input',updateReorderTotal);
+  window.submitReorder = async function(){
+    if(!reorderContext || !reorderServiceInfo) return;
+    const link = String(document.getElementById('reorderLink').value || '').trim();
+    const quantity = Math.floor(Number(document.getElementById('reorderQuantity').value) || 0);
+    const min = Math.max(1,Number(reorderServiceInfo.min_quantity)||1);
+    const max = Math.max(min,Number(reorderServiceInfo.max_quantity)||1000000);
+    if(!link){alert('Enter the link for this order.');return;}
+    if(quantity<min || quantity>max){alert('Quantity must be between '+min.toLocaleString()+' and '+max.toLocaleString()+'.');return;}
+    const btn=document.getElementById('reorderSubmit');
+    btn.disabled=true;btn.textContent='Submitting…';
+    try{
+      const r=await fetch('/api/owlet?action=order',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({
+        service_id:reorderContext.service_id,source:reorderContext.source,link,quantity
+      })});
+      const j=await r.json();
+      if(!r.ok || !j.success) throw new Error(j.message || 'Could not submit reorder.');
+      closeReorder();
+      alert('Your new booster order has been placed.');
+      await loadOrders(true);
+    }catch(e){alert(e.message || 'Reorder failed.');}
+    finally{btn.disabled=false;btn.textContent='Submit order';}
+  };
+
   window.refillOrder = async function(orderId){
     if (!orderId) return;
     try {
@@ -443,6 +544,8 @@ let allRows = [];
       const actions = [];
       if (canCancel(o) && oid) actions.push(`<button type="button" class="danger" onclick="cancelOrder('${esc(oid)}')">Cancel</button>`);
       if (canRefill(o) && oid) actions.push(`<button type="button" class="primary" onclick="refillOrder('${esc(oid)}')">Request refill</button>`);
+      const completed = /completed|success|done/i.test(st) && !/partial/i.test(st);
+      if (completed) actions.push(`<button type="button" class="reorder" onclick="openReorder('${esc(oid || o.id)}')">Reorder</button>`);
       const link = o.link || '';
       return `<div class="card" data-order="${esc(oid)}">
         <div class="head">
