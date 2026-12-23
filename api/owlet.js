@@ -1196,6 +1196,26 @@ function japCustomFieldsForService(service){
 }
 function japCustomFieldForService(service){return japCustomFieldsForService(service).find(f=>f.key==='comments')||japCustomFieldsForService(service)[0]||null;}
 
+async function handleServiceQuote(req, res) {
+  const userGate = await requireUser(req);
+  if (!userGate.ok) return res.status(userGate.status).json({ success: false, message: userGate.message });
+  const serviceId = String(req.query?.service_id || '').trim();
+  const source = normalizePanelSource(req.query?.source || '');
+  if (!serviceId || !isCustomerSource(source)) return res.status(400).json({ success: false, message: 'Invalid booster service.' });
+  const { data, error } = await supabase.from('booster_services')
+    .select('service_id,name,source,price_ngn,min_quantity,max_quantity,is_available')
+    .eq('service_id', serviceId).eq('source', source).maybeSingle();
+  if (error || !data) return res.status(404).json({ success: false, message: 'This service is no longer available.' });
+  if (data.is_available === false) return res.status(409).json({ success: false, message: 'This service is temporarily unavailable.' });
+  const price = floorSellNgn(data.price_ngn, data.service_id);
+  if (!(price > 0)) return res.status(409).json({ success: false, message: 'Current service pricing is unavailable.' });
+  return res.status(200).json({ success: true, data: {
+    service_id: String(data.service_id), source: data.source, name: data.name,
+    price_ngn: price, min_quantity: Math.max(1, Number(data.min_quantity) || 1),
+    max_quantity: Math.max(1, Number(data.max_quantity) || 1000000)
+  }});
+}
+
 async function handleOrder(req, res) {
   const body = typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body || '{}'); } catch { return {}; } })() : (req.body || {});
   const serviceId = String(body.service_id || body.service || '').trim();
@@ -2369,6 +2389,9 @@ export default async function handler(req, res) {
   }
   if (action === 'order') {
     return handleOrder(req, res);
+  }
+  if (action === 'service_quote') {
+    return handleServiceQuote(req, res);
   }
   if (action === 'my_orders') {
     return handleMyOrders(req, res);
