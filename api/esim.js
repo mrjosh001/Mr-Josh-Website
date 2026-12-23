@@ -8,6 +8,8 @@ const ESIM_URL = process.env.ESIM_SUPABASE_URL;
 const ESIM_SERVICE_KEY = process.env.ESIM_SUPABASE_SERVICE_ROLE_KEY;
 const ADMIN_EMAIL = 'mjhubhelp@gmail.com';
 const MAX_QR_BYTES = 3 * 1024 * 1024; // 3 MB
+const STATE_SELECTION_ADDON_NGN = 5000;
+const US_STATE_SELECTION_OPTIONS = new Set(['California','New York','Texas','Florida','Georgia','Illinois','New Jersey','Pennsylvania','Washington','Massachusetts','Maryland','Virginia','North Carolina','Ohio','Michigan']);
 
 /**
  * Default plans. These are ALSO the safety net: if the `esim_plans` table does
@@ -228,8 +230,12 @@ async function sendOrderEmails(order) {
     } catch (_) {}
   }
 
+  const stateSelection = String(order.state_selection || '').trim();
+  const addonAmountNgn = stateSelection ? STATE_SELECTION_ADDON_NGN : 0;
   const invoiceHtml = buildInvoiceEmail({
     fullName,
+    stateSelection,
+    addonAmountNgn,
     orderRef: order.order_ref,
     planName: cleanName,
     carrier: carrierRaw,
@@ -254,7 +260,8 @@ async function sendOrderEmails(order) {
         ${planDays ? `<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Validity</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${planDays} days</td></tr>` : ''}
         ${planDescription ? `<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Plan details</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${escapeHtml(planDescription)}</td></tr>` : ''}
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Network</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${carrier}</td></tr>
-        <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Amount</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${amount}</td></tr>
+        ${stateSelection ? `<tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Optional add-on</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">US number state selection: ${escapeHtml(stateSelection)} (${formatNgn(addonAmountNgn)})</td></tr>` : ''}
+        <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Amount paid</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${amount}</td></tr>
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Customer</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${email}</td></tr>
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">IMEI</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${imei}</td></tr>
         <tr><td style="padding:9px;border-bottom:1px solid #e5e7eb">Paid at</td><td style="padding:9px;border-bottom:1px solid #e5e7eb">${createdAtSafe}</td></tr>
@@ -320,7 +327,7 @@ function brandFooter() {
 }
 
 /** EMAIL 1 — Invoice */
-function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei, amountNgn, createdAt, createdIso, dataLabel, planDescription, planDays }) {
+function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei, amountNgn, addonAmountNgn = 0, stateSelection = '', createdAt, createdIso, dataLabel, planDescription, planDays }) {
   const name = escapeHtml(String(fullName || '').trim());
   const greeting = name ? 'Dear ' + name + ',' : 'Hello,';
   const ref = escapeHtml(orderRef || '');
@@ -394,6 +401,7 @@ function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei,
         ${validity ? `<li style="margin-bottom:8px">Validity: <strong style="color:#fff">${validity}</strong></li>` : ''}
         ${data ? `<li style="margin-bottom:8px">Included data: <strong style="color:#fff">${data}</strong></li>` : ''}
         <li style="margin-bottom:8px">IMEI: <strong style="color:#fff">${im}</strong></li>
+        ${stateSelection ? `<li style="margin-bottom:8px">Optional add-on: <strong style="color:#fff">US number state selection · ${escapeHtml(stateSelection)} (${escapeHtml(formatNgn(addonAmountNgn))})</strong></li>` : ''}
         <li style="margin-bottom:8px">Total Amount: <strong style="color:#60a5fa;font-size:18px">${amt}</strong></li>
       </ul>
       ${description ? `<p style="margin:0 0 16px;color:#cbd5e1">Plan details: ${description}</p>` : ''}
@@ -1325,8 +1333,15 @@ export default async function handler(req, res) {
     }
     // If the admin changed the price after the customer loaded the page, never charge a
     // different amount than the one the customer saw: stop and ask them to review it.
+    const requestedState = String(body.state_selection || '').trim();
+    const stateAddonEligible = carrierInfo.id === 'tmobile' || carrierInfo.id === 'att';
+    if (requestedState && (!stateAddonEligible || !US_STATE_SELECTION_OPTIONS.has(requestedState))) {
+      return res.status(400).json({ success: false, message: 'Choose a valid state selection for T-Mobile or AT&T, or remove the add-on.' });
+    }
+    const addonAmountNgn = requestedState ? STATE_SELECTION_ADDON_NGN : 0;
+    const totalAmountNgn = Number(plan.amount) + addonAmountNgn;
     const expectedAmount = Number(body.expected_amount);
-    if (Number.isFinite(expectedAmount) && expectedAmount > 0 && expectedAmount !== plan.amount) {
+    if (Number.isFinite(expectedAmount) && expectedAmount > 0 && expectedAmount !== totalAmountNgn) {
       return res.status(409).json({
         success: false,
         code: 'PRICE_CHANGED',
@@ -1344,7 +1359,7 @@ export default async function handler(req, res) {
       p_user_id: user.id,
       p_plan_id: planId,
       p_plan_name: planLabel,
-      p_amount_ngn: plan.amount,
+      p_amount_ngn: totalAmountNgn,
       p_imei: imei,
       p_customer_email: customerEmail,
       p_request_id: requestId,
@@ -1414,6 +1429,7 @@ export default async function handler(req, res) {
 
     const emailStatus = await sendOrderEmails({
       ...order,
+      state_selection: requestedState,
       full_name: (await supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle()).data?.full_name || ''
     }).catch((error) => {
       console.error('[esim email] Order ' + order.order_ref + ':', error?.message || error);
