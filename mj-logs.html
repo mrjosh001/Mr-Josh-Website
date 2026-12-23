@@ -696,9 +696,16 @@ return hideCloneWord(p.account_format || p.accountFormat || p.format || p.delive
 function buildCartItem(p, qty){
 qty = Math.max(1, parseInt(qty,10)||1);
 const key = p.product_key || null;
-const source = String(key || '').startsWith('ld_') ? 'logsdomain' : String(key || '').startsWith('bm_') ? 'bulkmail' : String(key || '').startsWith('sj_') ? 'sujandepartment' : String(key || '').startsWith('ct_') ? 'classy' : String(p.fulfillment_mode || '').toLowerCase()==='admin' ? 'manual' : 'fadded';
+const configuredSource = String(p.source || '').trim().toLowerCase();
+const source = configuredSource === 'manual' || String(key || '').startsWith('manual_') || String(p.fulfillment_mode || '').toLowerCase() === 'admin' ? 'manual'
+  : String(key || '').startsWith('ld_') ? 'logsdomain'
+  : String(key || '').startsWith('bm_') ? 'bulkmail'
+  : String(key || '').startsWith('sj_') ? 'sujandepartment'
+  : String(key || '').startsWith('ct_') ? 'classy'
+  : 'fadded';
 return {
 product_id: p.id || null,
+source: source,
 fulfillment_mode: p.fulfillment_mode || 'stock',
 product_key: key,
 product_code: p.product_code || p.code || p.sku || key || null,
