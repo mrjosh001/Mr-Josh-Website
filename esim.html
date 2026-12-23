@@ -549,6 +549,8 @@ button{font-family:inherit}
       <div class="instruct"><i class="fa-solid fa-circle-info"></i><span>Before ordering, confirm that your phone supports eSIM and is not locked to another network. If your device displays two IMEI numbers, enter the first one.</span></div>
     </div>
 
+    <div class="card" id="stateAddonCard" hidden><p class="method-label">Optional US number state selection</p><p class="field-hint" style="margin:0 0 12px">Choose the US state you would like your number assigned to. This optional add-on costs an extra ₦5,000. Leave it off to receive a standard number at no extra cost.</p><label style="display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;cursor:pointer"><input id="stateAddonToggle" type="checkbox" style="width:18px;height:18px;accent-color:var(--primary)">Add state selection (+₦5,000)</label><div class="form-group" id="stateSelectGroup" hidden style="margin:14px 0 0"><label for="stateSelection">Preferred US state</label><select id="stateSelection" style="width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--border);background:var(--input-bg);color:var(--text);font-size:15px;font-weight:600"><option value="">Choose a state</option><option>California</option><option>New York</option><option>Texas</option><option>Florida</option><option>Georgia</option><option>Illinois</option><option>New Jersey</option><option>Pennsylvania</option><option>Washington</option><option>Massachusetts</option><option>Maryland</option><option>Virginia</option><option>North Carolina</option><option>Ohio</option><option>Michigan</option></select><p class="field-hint">State selection is a request, not a guarantee of local number availability.</p></div><p class="field-err" id="stateSelectionErr"></p></div>
+
     <div class="card">
       <p class="method-label">Review your order</p>
       <p class="field-hint" style="margin:0 0 14px">Check your selected network, plan, device IMEI and registered email before confirming payment.</p>
@@ -612,6 +614,7 @@ button{font-family:inherit}
         <div class="ps-block-label">Activation email</div>
         <div class="ps-block-text" id="confirmEmail"></div>
       </div>
+      <div class="ps-block" id="confirmAddonRow" hidden><div class="ps-block-label">Optional add-on</div><div class="ps-block-text" id="confirmAddonText"></div></div>
       <div class="ps-total-row">
         <span class="ps-total-label">Order total</span>
         <span class="ps-total-price" id="confirmTotal">₦0</span>
@@ -637,6 +640,7 @@ button{font-family:inherit}
   var step = 1;
   var PAYMENT_CONNECTED = true;
   var accountEmailReady = false;
+  var selectedState = '';
   var checkoutInProgress = false;
   var completedOrder = false;
   var pendingRequestId = null;
@@ -883,6 +887,10 @@ button{font-family:inherit}
     });
     setReviewCarrier(selectedCarrier);
     selected = null;
+    selectedState = '';
+    if ($('stateAddonToggle')) $('stateAddonToggle').checked = false;
+    if ($('stateSelection')) $('stateSelection').value = '';
+    if ($('stateSelectGroup')) $('stateSelectGroup').hidden = true;
     var hint = $('plansHint');
     if (hint) hint.textContent = selectedCarrier === 'boot_tmo' ? 'Unlimited talk, text and data · 30GB premium 5G/4G LTE data, then unlimited data at reduced speeds · No contract required.' : 'Prices for ' + ((typeof CARRIER_LABELS !== 'undefined' && CARRIER_LABELS[selectedCarrier]) || selectedCarrier || 'this network');
     showPlansBlock(true);
@@ -973,12 +981,12 @@ button{font-family:inherit}
 
   showPlansBlock(false);
 
-  $('nextBtn').addEventListener('click', function(){
-    if (!selected) return toast('Choose a plan to continue');
-    var price = money(selected.dataset.price);
-    $('dPlan').textContent = selected.dataset.label + ' · ' + (selected.dataset.data || PLAN_DATA[selected.dataset.id] || '1GB') + (selected.dataset.id === 'boot_tmo_1m' ? '' : ' data') + ' · ' + price;
-    go(2);
-  });
+  function stateAddonAmount(){ return selectedState ? 5000 : 0; }
+  function refreshStateAddonSummary(){ var base=selected?Number(selected.dataset.price||0):0;var addon=stateAddonAmount();$('confirmPrice').textContent=money(base);$('confirmAddonRow').hidden=!addon;$('confirmAddonText').textContent=addon?selectedState+' state selection · '+money(addon):'';$('confirmTotal').textContent=money(base+addon);$('confirmPayLabel').textContent='Confirm and pay '+money(base+addon); }
+  function syncStateAddonVisibility(){var eligible=selectedCountry==='us'&&(selectedCarrier==='tmobile'||selectedCarrier==='att');$('stateAddonCard').hidden=!eligible;if(!eligible){$('stateAddonToggle').checked=false;$('stateSelection').value='';$('stateSelectGroup').hidden=true;selectedState='';}refreshStateAddonSummary();}
+  $('stateAddonToggle').addEventListener('change',function(){$('stateSelectGroup').hidden=!this.checked;if(!this.checked){$('stateSelection').value='';selectedState='';}refreshStateAddonSummary();});
+  $('stateSelection').addEventListener('change',function(){selectedState=this.value;$('stateSelectionErr').textContent='';refreshStateAddonSummary();});
+  $('nextBtn').addEventListener('click', function(){if(!selected)return toast('Choose a plan to continue');var price=money(selected.dataset.price);$('dPlan').textContent=selected.dataset.label+' · '+(selected.dataset.data||PLAN_DATA[selected.dataset.id]||'1GB')+(selected.dataset.id==='boot_tmo_1m'?'':' data')+' · '+price;syncStateAddonVisibility();go(2);});
   $('changePlan').addEventListener('click', function(){ go(1); });
   $('stepBack').addEventListener('click', function(){ go(1); });
   $('headerBackBtn').addEventListener('click', function(e){
@@ -1051,6 +1059,7 @@ button{font-family:inherit}
       showErr('email', 'emailErr', 'Your registered account email has not loaded yet. Please wait or refresh.');
       return;
     }
+    if ($('stateAddonToggle').checked && !String($('stateSelection').value || '').trim()) { $('stateSelectionErr').textContent='Choose a state or turn off the optional add-on.';$('stateSelection').focus();return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showErr('email', 'emailErr', 'Enter a valid email address.'); ok = false; }
     if (!ok) return;
     var price = money(selected.dataset.price);
@@ -1058,7 +1067,7 @@ button{font-family:inherit}
     $('confirmData').textContent = (selected.dataset.data || PLAN_DATA[selected.dataset.id] || '1GB') + ' data';
     $('confirmPlanDescription').textContent = [selected.dataset.days ? selected.dataset.days + ' days validity' : '', selected.dataset.description || ''].filter(Boolean).join(' · ');
     $('confirmPrice').textContent = price;
-    $('confirmTotal').textContent = price;
+    refreshStateAddonSummary();
     $('confirmImei').textContent = imei;
     $('confirmEmail').textContent = email;
     $('confirmPayLabel').textContent = PAYMENT_CONNECTED ? 'Confirm and pay ' + price : 'Checkout unavailable';
@@ -1099,7 +1108,7 @@ button{font-family:inherit}
       return;
     }
 
-    var fingerprint = selected.dataset.id + ':' + imei;
+    var fingerprint = selected.dataset.id + ':' + imei + ':' + (selectedState || 'standard');
     if (!pendingRequestId || pendingFingerprint !== fingerprint) {
       pendingRequestId = (window.crypto && typeof window.crypto.randomUUID === 'function')
         ? window.crypto.randomUUID()
@@ -1136,7 +1145,8 @@ button{font-family:inherit}
           plan_id: selected.dataset.id, carrier: selectedCarrier,
           imei: imei,
           request_id: pendingRequestId,
-          expected_amount: Number(selected.dataset.price)
+          expected_amount: Number(selected.dataset.price) + stateAddonAmount(),
+          state_selection: selectedState || ''
         })
       });
       var result = await response.json().catch(function(){ return {}; });
