@@ -147,6 +147,19 @@ body{
 }
 .actions button.primary{background:linear-gradient(135deg,var(--blue),var(--blue-2));border-color:transparent;color:#fff}
 .actions button.danger{color:var(--bad);border-color:var(--bad-bg);background:var(--bad-bg)}
+.order-detail-modal{display:none;position:fixed;inset:0;z-index:90;background:rgba(2,6,23,.72);padding:18px;align-items:center;justify-content:center}
+.order-detail-modal.open{display:flex}
+.order-detail-sheet{width:min(100%,500px);max-height:90vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:20px;box-shadow:var(--shadow)}
+.order-detail-hero{padding:18px;border-radius:18px;background:linear-gradient(135deg,var(--blue),var(--blue-2));color:#fff;margin-bottom:16px}
+.order-detail-hero small{display:block;opacity:.8;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+.order-detail-hero h2{font-size:19px;font-weight:900;margin:5px 0 10px}
+.order-detail-hero .meta{font-size:12px;opacity:.9}
+.order-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.order-detail-grid>div{padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--surface2);min-width:0}
+.order-detail-grid small{display:block;color:var(--muted);font-size:10px;font-weight:800;text-transform:uppercase}
+.order-detail-grid strong{display:block;color:var(--title);font-size:13px;overflow-wrap:anywhere;margin-top:4px}
+.order-detail-actions{display:flex;gap:8px;margin-top:16px}
+.order-detail-actions button{flex:1}
 .details-panel{display:none;margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface2)}
 .details-panel.open{display:block}
 .details-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -203,6 +216,13 @@ body{
   <div class="list" id="list"></div>
 </div>
 <div id="toast"></div>
+<div class="order-detail-modal" id="orderDetailModal" onclick="if(event.target===this)closeOrderDetails()">
+  <div class="order-detail-sheet" role="dialog" aria-modal="true" aria-labelledby="orderDetailTitle">
+    <div class="order-detail-hero"><small>Completed booster order</small><h2 id="orderDetailTitle">Order details</h2><div class="meta" id="orderDetailMeta"></div></div>
+    <div class="order-detail-grid" id="orderDetailGrid"></div>
+    <div class="order-detail-actions"><button type="button" class="reorder" id="orderDetailReorder">Reorder</button></div>
+  </div>
+</div>
 <div class="reorder-modal" id="reorderModal" onclick="if(event.target===this)closeReorder()">
   <div class="reorder-sheet" role="dialog" aria-modal="true" aria-labelledby="reorderTitle">
     <div class="reorder-head"><h2 id="reorderTitle">Reorder service</h2><button class="reorder-close" type="button" onclick="closeReorder()" aria-label="Close">×</button></div>
@@ -545,9 +565,9 @@ let allRows = [];
       if (canCancel(o) && oid) actions.push(`<button type="button" class="danger" onclick="cancelOrder('${esc(oid)}')">Cancel</button>`);
       if (canRefill(o) && oid) actions.push(`<button type="button" class="primary" onclick="refillOrder('${esc(oid)}')">Request refill</button>`);
       const completed = /completed|success|done/i.test(st) && !/partial/i.test(st);
-      if (completed) actions.push(`<button type="button" onclick="toggleOrderDetails('${esc(o.id)}')">View details</button>`);
       const link = o.link || '';
-      return `<div class="card" data-order="${esc(oid)}">
+
+      return `<div class="card" data-order="${esc(oid)}" ${completed ? `role="button" tabindex="0" onclick="openOrderDetails('${esc(o.id)}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openOrderDetails('${esc(o.id)}')}"` : ''}>
         <div class="head">
           <div class="title">${esc(o.service_name || 'Boost')}</div>
           <span class="pill ${pill}">${esc(st)}</span>
@@ -566,29 +586,37 @@ let allRows = [];
           <span>${o.created_at ? new Date(o.created_at).toLocaleString() : ''}</span>
         </div>
         ${actions.length ? `<div class="actions">${actions.join('')}</div>` : ''}
-        ${completed ? `<div class="details-panel" id="details-${esc(o.id)}">
-          <div class="details-grid">
-            <div><div class="lbl">Service</div><div class="val">${esc(o.service_name || 'Booster')}</div></div>
-            <div><div class="lbl">Quantity</div><div class="val">${Number(o.quantity || 0).toLocaleString()}</div></div>
-            <div><div class="lbl">Amount paid</div><div class="val">${fmt(o.price_ngn)}</div></div>
-            <div><div class="lbl">Provider</div><div class="val">${esc(o.source || '—')}</div></div>
-            <div style="grid-column:1/-1"><div class="lbl">Target link</div><div class="val">${esc(link || 'No link')}</div></div>
-          </div>
-          <div class="actions"><button type="button" class="reorder" onclick="openReorder('${esc(oid || o.id)}')">Reorder this service</button></div>
-        </div>` : ''}
+
       </div>`;
     }).join('');
   }
 
-  window.toggleOrderDetails = function(id){
-    const panel=document.getElementById('details-'+id);
-    if(!panel)return;
-    const opening=!panel.classList.contains('open');
-    panel.classList.toggle('open',opening);
-    const card=panel.closest('.card');
-    const btn=card?.querySelector('.actions button');
-    if(btn)btn.textContent=opening?'Hide details':'View details';
+  function providerShortName(value){
+    const raw=String(value||'').trim();
+    const key=raw.toLowerCase().replace(/[^a-z0-9]/g,'');
+    const names={smmkings:'King',smmking:'King',casper:'CASP',caspersmm:'CASP',king:'King'};
+    if(names[key])return names[key];
+    return raw ? raw.toUpperCase() : '—';
+  }
+  window.closeOrderDetails=function(){document.getElementById('orderDetailModal')?.classList.remove('open');};
+  window.openOrderDetails=function(id){
+    const o=allRows.find(x=>String(x.id)===String(id));
+    if(!o || !/completed|success|done/i.test(String(o.status||'')) || /partial/i.test(String(o.status||'')))return;
+    const put=(label,value)=>'<div><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong></div>';
+    const link=String(o.link||'');
+    document.getElementById('orderDetailTitle').textContent=o.service_name||'Booster order';
+    document.getElementById('orderDetailMeta').textContent='Order #'+String(o.supplier_order_id||o.id||'')+' · '+(o.created_at?new Date(o.created_at).toLocaleString():'');
+    document.getElementById('orderDetailGrid').innerHTML=
+      put('Status',o.status||'Completed')+
+      put('Provider',providerShortName(o.source||o.provider))+
+      put('Quantity',Number(o.quantity||0).toLocaleString())+
+      put('Amount paid',fmt(o.price_ngn))+
+      '<div style="grid-column:1/-1"><small>Target link</small><strong>'+esc(link||'No link')+'</strong></div>';
+    document.getElementById('orderDetailReorder').onclick=()=>{closeOrderDetails();openReorder(o.supplier_order_id||o.id);};
+    document.getElementById('orderDetailModal').classList.add('open');
   };
+
+
 
   let pollTimer = null;
   let loading = false;
