@@ -911,13 +911,30 @@ function renderDetailForm(){
   }
   if(multiMode){plans=(plans||[]).filter(isMultiDurationPlan).map(function(p){var k=multiDurationKind(p);var u=MULTI_PACK_USD[k]||5;var c=Object.assign({},p);c.price_ngn=multiSellNgn(u);c.price_usd=u;return c;});}
   var isWhatsAppOnly=!multiMode && /whatsapp/i.test(String(selectedService&&selectedService.name||''));
-  var planHtml=plans.map(function(p,i){
-    var available=planIsAvailable(p);
-    var label=p.duration_translation||(p.duration_in_type+' '+p.duration_type);
-    var isOneDay=String(p.duration_type||'').toLowerCase().replace(/s$/,'')==='day' && Number(p.duration_in_type)===1;
-    if(!isOneDay) isOneDay=/\b1\s*day\b/i.test(String(p.duration_translation||p.name||''));
-    var recommended=isWhatsAppOnly && isOneDay;
-    return '<div class="plan'+(available?'':' sold-out')+'" data-i="'+i+'"'+(available?'':' aria-disabled="true" title="This duration is sold out"')+'>'+(recommended?'<span class="plan-recommendation">RECOMMENDED</span>':'')+'<div class="dur">'+esc(label)+'</div><div class="price">'+fmtNgn(p.price_ngn)+'</div>'+(available?'':'<span class="stock-status">Sold out</span>')+'</div>';
+  // Group by the supplier's explicit service identity, not title keywords.
+  // This keeps one parent catalogue service while separating its included services.
+  var planGroups=[],groupByName={};
+  plans.forEach(function(p,i){
+    var identity='';
+    if(p&&p.service&&typeof p.service==='object') identity=String(p.service.name||p.service.service_name||'').trim();
+    if(!identity&&p&&typeof p.service==='string') identity=String(p.service).trim();
+    if(!identity) identity=String(p&&p.service_name||'').trim();
+    if(!identity) identity=String(selectedService&&selectedService.name||'Service').trim();
+    var key=identity.toLowerCase();
+    if(!groupByName[key]){groupByName[key]={name:identity,items:[]};planGroups.push(groupByName[key]);}
+    groupByName[key].items.push({plan:p,index:i});
+  });
+  var planHtml=planGroups.map(function(group){
+    var cards=group.items.map(function(entry){
+      var p=entry.plan,i=entry.index;
+      var available=planIsAvailable(p);
+      var label=p.duration_translation||(p.duration_in_type+' '+p.duration_type);
+      var isOneDay=String(p.duration_type||'').toLowerCase().replace(/s$/,'')==='day' && Number(p.duration_in_type)===1;
+      if(!isOneDay) isOneDay=/\b1\s*day\b/i.test(String(p.duration_translation||p.name||''));
+      var recommended=isWhatsAppOnly && isOneDay;
+      return '<div class="plan'+(available?'':' sold-out')+'" data-i="'+i+'"'+(available?'':' aria-disabled="true" title="This duration is sold out"')+'>'+(recommended?'<span class="plan-recommendation">RECOMMENDED</span>':'')+'<div class="dur">'+esc(label)+'</div><div class="price">'+fmtNgn(p.price_ngn)+'</div>'+(available?'':'<span class="stock-status">Sold out</span>')+'</div>';
+    }).join('');
+    return '<div class="plan-group-heading" style="grid-column:1/-1;padding:10px 2px 2px;font-size:13px;font-weight:800;color:var(--text);border-bottom:1px solid var(--border);margin-top:4px">'+esc(group.name)+'</div>'+cards;
   }).join('');
   var carHtml='<option value="">Any carrier</option>';
   if(carriers&&carriers.length){ carHtml+=carriers.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>';}).join(''); }
