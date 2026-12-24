@@ -137,6 +137,14 @@ button,input{font:inherit}
 .search-box input{flex:1;border:0;background:transparent;color:var(--text);outline:none;font-size:14px;font-weight:600}
 .search-box input::placeholder{color:var(--muted);font-weight:500}
 .hint{padding:0 16px 10px;font-size:12px;color:var(--muted);font-weight:600}
+.recommendations{display:none;padding:8px 16px 12px}
+.recommendations.show{display:block}
+.recommendations-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
+.recommendations-head h2{font-size:14px;font-weight:900;letter-spacing:-.02em}
+.recommendations-head span{font-size:10px;font-weight:700;color:var(--muted)}
+.recommendations-grid{display:grid;grid-template-columns:1fr;gap:9px}
+@media(min-width:560px){.recommendations-grid{grid-template-columns:1fr 1fr}}
+.recommendation-tag{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;color:var(--success);background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.22);padding:3px 7px;border-radius:999px;margin-bottom:6px}
 .grid{display:grid;grid-template-columns:1fr;gap:10px;padding:0 16px 8px}
 @media(min-width:560px){.grid{grid-template-columns:1fr 1fr}}
 .card{
@@ -300,7 +308,7 @@ button,input{font:inherit}
 </div>
 <div class="section-label" id="catLabel">Categories</div>
 <div class="tabs" id="cats"></div>
-<div class="hint" id="hint">Select a platform or category to browse services.</div>
+<div class="hint" id="hint">Select a platform or category to browse services.</div>\n<div class="recommendations" id="recommendations" aria-live="polite"><div class="recommendations-head"><h2>Recommended Services</h2><span>For this category</span></div><div class="recommendations-grid" id="recommendationsGrid"></div></div>
 <div class="search-wrap">
   <div class="search-box">
     <i class="fa-solid fa-magnifying-glass"></i>
@@ -738,7 +746,62 @@ function sourcePillsHtml(sources){
   return [...new Set((Array.isArray(sources)?sources:[]).map(sourcePillHtml).filter(Boolean))].join('');
 }
 
-function serviceCardHtml(s){
+function serviceCardHtml(s, recommended=false){
+  const min=effectiveMin(s);
+  return `
+    <div class="card" data-sid="${esc(String(s.service_id))}" data-source="${esc(String(s.source||'jap'))}" onclick="openOrderFromEl(this)">
+      <div class="card-top">
+        <div class="icon">${iconFor(s.category,s.name)}</div>
+        <div class="card-body">
+          ${recommended?'<span class="recommendation-tag"><i class="fa-solid fa-sparkles"></i> Recommended</span>':''}
+          <div class="card-title-row">
+            <h3>${esc(s.name)}${s.refill ? '<span class="badge">Refill</span>' : ''}</h3>
+            <div class="source-badges" aria-label="Service supplier">${sourcePillHtml(s.source)}</div>
+          </div>
+          <div class="meta service-source-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px">
+            <span>Min ${min.toLocaleString()} · Instant start</span>
+          </div>
+        </div>
+      </div>
+      <div class="card-foot">
+        <div class="price">${fmt(s.price_ngn)} <span>/ 1k</span></div>
+        <span class="cta">Boost →</span>
+      </div>
+    </div>`;
+}
+
+let recommendationRequestId=0;
+async function loadRecommendations(platform, category){
+  const wrap=document.getElementById('recommendations');
+  const grid=document.getElementById('recommendationsGrid');
+  const requestId=++recommendationRequestId;
+  if(!wrap||!grid)return;
+  if(!category||!platform||platform==='all'){
+    wrap.classList.remove('show');
+    grid.innerHTML='';
+    return;
+  }
+  wrap.classList.remove('show');
+  grid.innerHTML='';
+  try{
+    const headers=await authHeaders();
+    const params=new URLSearchParams({action:'recommendations',platform,category});
+    const response=await fetch('/api/owlet?'+params.toString(),{headers});
+    const result=await response.json();
+    if(requestId!==recommendationRequestId)return;
+    if(!response.ok||!result.success||!Array.isArray(result.data)||!result.data.length)return;
+    result.data.forEach(service=>{
+      const key=String(service.source||'jap')+'|'+String(service.service_id);
+      serviceMap.set(key,service);
+      grid.insertAdjacentHTML('beforeend',serviceCardHtml(service,true));
+    });
+    wrap.classList.add('show');
+  }catch(error){
+    console.warn('booster recommendations unavailable',error?.message||error);
+  }
+}
+
+
   const min=effectiveMin(s);
   return `
     <div class="card" data-sid="${esc(String(s.service_id))}" data-source="${esc(String(s.source||'jap'))}" onclick="openOrderFromEl(this)">
@@ -810,6 +873,7 @@ async function loadServices(reset=true){
   const q=document.getElementById('search').value.trim();
   const category=activeCategory;
   const platform=activePlatform;
+  if(reset) loadRecommendations(platform,category);
 
   if(reset){
     catalogRequestId++;
