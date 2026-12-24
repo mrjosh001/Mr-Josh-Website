@@ -1373,7 +1373,6 @@ async function handleRecommendations(req, res) {
       b.metric.latest - a.metric.latest ||
       String(a.service.name || '').localeCompare(String(b.service.name || ''))
     )
-    .slice(0, 4)
     .map(item => ({
       ...item.service,
       price_ngn: floorSellNgn(item.service.price_ngn, item.service.service_id)
@@ -1414,7 +1413,9 @@ async function handleRecommendations(req, res) {
     liveAvailability.has(String(item.source || '').trim().toLowerCase() + '|' + String(item.service_id))
   );
 
-  return res.status(200).json({ success: true, data: currentlyAvailable });
+  // Apply the four-item limit only AFTER live availability filtering. Otherwise
+  // hidden services can occupy ranking slots and crowd out valid recommendations.
+  return res.status(200).json({ success: true, data: currentlyAvailable.slice(0, 4) });
 }
 
 async function handleServiceQuote(req, res) {
