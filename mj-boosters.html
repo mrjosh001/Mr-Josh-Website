@@ -803,28 +803,6 @@ async function loadRecommendations(platform, category){
 }
 
 
-  const min=effectiveMin(s);
-  return `
-    <div class="card" data-sid="${esc(String(s.service_id))}" data-source="${esc(String(s.source||'jap'))}" onclick="openOrderFromEl(this)">
-      <div class="card-top">
-        <div class="icon">${iconFor(s.category,s.name)}</div>
-        <div class="card-body">
-          <div class="card-title-row">
-            <h3>${esc(s.name)}${s.refill ? '<span class="badge">Refill</span>' : ''}</h3>
-            <div class="source-badges" aria-label="Service supplier">${sourcePillHtml(s.source)}</div>
-          </div>
-          <div class="meta service-source-row" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px">
-            <span>Min ${min.toLocaleString()} · Instant start</span>
-          </div>
-        </div>
-      </div>
-      <div class="card-foot">
-        <div class="price">${fmt(s.price_ngn)} <span>/ 1k</span></div>
-        <span class="cta">Boost →</span>
-      </div>
-    </div>`;
-}
-
 function updateCatalogPager(){
   const pager=document.getElementById('pager');
   const content=document.getElementById('content');
