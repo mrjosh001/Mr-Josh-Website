@@ -4994,6 +4994,7 @@ export default async function handler(req, res) {
         const includeUnavailable = ['1', 'true'].includes(String(url.searchParams.get('include_unavailable') || '').toLowerCase());
         if (includeUnavailable) qs.set('include_unavailable', 'true');
         const all = [];
+        let supplierPaginationMeta = null;
         const requestedPage = Math.max(0, Number(url.searchParams.get('page') || 0));
         if (requestedPage > 0) {
           // Explicit page requests are used by the browser's complete stock scan.
@@ -5003,6 +5004,7 @@ export default async function handler(req, res) {
           const g = await gotsmsFetch(`/api/rents/plans?${qs}`);
           if (!g.ok) return json(res, g.status || 400, { success: false, message: gotsmsSafeMsg(g.data?.message, 'Could not load plans') });
           all.push(...gotsmsListPayload(g.data));
+          supplierPaginationMeta = gotsmsMetaPayload(g.data);
         } else {
           let page = 1;
           let lastPage = 1;
@@ -5062,7 +5064,7 @@ export default async function handler(req, res) {
         enriched = enriched.filter((p) => p.admin_hidden !== true);
         if (!includeUnavailable) enriched = enriched.filter((p) => p.is_available !== false);
 
-        return json(res, 200, { success: true, data: enriched });
+        return json(res, 200, { success: true, data: enriched, meta: supplierPaginationMeta });
       }
 
       if (method === 'POST' && ga === 'gotsms_rent') {
