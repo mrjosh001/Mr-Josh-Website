@@ -928,7 +928,7 @@ function renderDetailForm(){
       var recommended=isWhatsAppOnly && isOneDay;
       var stockLabel=p.stock_status==='verification_failed'?'Stock check failed':'Sold out';
       var stockTitle=p.stock_status==='verification_failed'?'Live stock could not be verified. Try again.':'This duration is sold out';
-      return '<div class="plan'+(available?'':' sold-out')+'" data-i="'+i+'"'+(available?'':' aria-disabled="true" title="'+stockTitle+'")>'+(recommended?'<span class="plan-recommendation">RECOMMENDED</span>':'')+'<div class="dur">'+esc(label)+'</div><div class="price">'+fmtNgn(p.price_ngn)+'</div>'+(available?'':'<span class="stock-status">'+stockLabel+'</span>')+'</div>';
+      return '<div class="plan'+(available?'':' sold-out')+'" data-i="'+i+'"'+(available?'':' aria-disabled="true" title="'+stockTitle+'">')'+(recommended?'<span class="plan-recommendation">RECOMMENDED</span>':'')+'<div class="dur">'+esc(label)+'</div><div class="price">'+fmtNgn(p.price_ngn)+'</div>'+(available?'':'<span class="stock-status">'+stockLabel+'</span>')+'</div>';
     }).join('');
     return '<div class="plan-group-heading" style="grid-column:1/-1;padding:10px 2px 2px;font-size:13px;font-weight:800;color:var(--text);border-bottom:1px solid var(--border);margin-top:4px">'+esc(group.name)+'</div>'+cards;
   }).join('');
