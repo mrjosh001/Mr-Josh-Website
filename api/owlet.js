@@ -1386,7 +1386,7 @@ async function handleOrder(req, res) {
     const errMsg = /active order.*this link|active order with this link|wait until order.*completed/i.test(rawErr)
       ? "You can't place another similar order using the same link. Please wait until your first order is completed. Your balance was restored."
       : /not enough funds on balance|insufficient.*balance/i.test(rawErr)
-        ? 'This service is temporarily unavailable because the supplier is out of funds. Your balance was restored. Please try again later.'
+        ? 'Sorry, your order couldn’t be completed due to insufficient funds. Your full payment has been refunded. Please contact our support team for assistance.'
         : /incorrect service|service.*not found|invalid service/i.test(rawErr)
           ? 'This package is temporarily unavailable. Your balance was restored.'
           : 'We could not place this order right now. Your balance was restored. Please try again or choose another package.';
