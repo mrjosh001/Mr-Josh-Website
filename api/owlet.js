@@ -1196,6 +1196,79 @@ function japCustomFieldsForService(service){
 }
 function japCustomFieldForService(service){return japCustomFieldsForService(service).find(f=>f.key==='comments')||japCustomFieldsForService(service)[0]||null;}
 
+async function handleRecommendations(req, res) {
+  const category = String(req.query?.category || '').trim();
+  const platform = String(req.query?.platform || '').trim().toLowerCase();
+  if (!category || !platform || platform === 'all') {
+    return res.status(200).json({ success: true, data: [] });
+  }
+
+  const selectedKey = boosterCategoryGroupKey(category);
+  const { data: serviceRows, error: serviceError } = await supabase
+    .from('booster_services')
+    .select('service_id,name,category,service_type,price_ngn,min_quantity,max_quantity,refill,cancel,is_available,source')
+    .in('source', CUSTOMER_SOURCES)
+    .or('is_available.eq.true,is_available.is.null');
+  if (serviceError) {
+    console.error('[booster recommendations] service lookup failed', serviceError.message);
+    return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
+  }
+
+  const candidates = (serviceRows || []).filter(service => {
+    if (telegramKind(service) || boosterServicePlatform(service) !== platform) return false;
+    const serviceKey = boosterServiceCategoryKey(service);
+    return selectedKey && serviceKey
+      ? serviceKey === selectedKey
+      : boosterCategoryMatches(category, service.category);
+  });
+  if (!candidates.length) return res.status(200).json({ success: true, data: [] });
+
+  const candidateKeys = new Set(candidates.map(s => normalizePanelSource(s.source) + '|' + String(s.service_id)));
+  const { data: completedOrders, error: orderError } = await supabase
+    .from('booster_orders')
+    .select('source,service_id,created_at,refund_ngn')
+    .ilike('status', 'completed')
+    .order('created_at', { ascending: false })
+    .limit(10000);
+  if (orderError) {
+    console.error('[booster recommendations] order stats lookup failed', orderError.message);
+    return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
+  }
+
+  const now = Date.now();
+  const stats = new Map();
+  for (const order of completedOrders || []) {
+    if (Number(order.refund_ngn || 0) > 0) continue;
+    const key = normalizePanelSource(order.source) + '|' + String(order.service_id || '');
+    if (!candidateKeys.has(key)) continue;
+    const createdAt = Date.parse(order.created_at || '');
+    const entry = stats.get(key) || { completed: 0, recent: 0, latest: 0 };
+    entry.completed += 1;
+    if (Number.isFinite(createdAt)) {
+      entry.latest = Math.max(entry.latest, createdAt);
+      if (now - createdAt <= 60 * 24 * 60 * 60 * 1000) entry.recent += 1;
+    }
+    stats.set(key, entry);
+  }
+
+  const ranked = candidates
+    .map(service => {
+      const key = normalizePanelSource(service.source) + '|' + String(service.service_id);
+      const metric = stats.get(key);
+      return metric ? { service, metric, score: metric.completed + metric.recent * 0.65 } : null;
+    })
+    .filter(Boolean)
+    .filter(item => item.metric.completed >= 2)
+    .sort((a, b) => b.score - a.score || b.metric.latest - a.metric.latest)
+    .slice(0, 4)
+    .map(item => ({
+      ...item.service,
+      price_ngn: floorSellNgn(item.service.price_ngn, item.service.service_id)
+    }));
+
+  return res.status(200).json({ success: true, data: ranked });
+}
+
 async function handleServiceQuote(req, res) {
   const userGate = await requireUser(req);
   if (!userGate.ok) return res.status(userGate.status).json({ success: false, message: userGate.message });
@@ -2396,7 +2469,7 @@ export default async function handler(req, res) {
   if (action === 'order') {
     return handleOrder(req, res);
   }
-  if (action === 'service_quote') {
+  if (action === 'recommendations') {\n    const u = await requireUser(req);\n    if (!u.ok) return res.status(u.status).json({ success: false, message: u.message });\n    return handleRecommendations(req, res);\n  }\n  if (action === 'service_quote') {
     return handleServiceQuote(req, res);
   }
   if (action === 'my_orders') {
