@@ -1327,9 +1327,9 @@ async function handleRecommendations(req, res) {
     .map(service => {
       const key = String(service.source || '').trim().toLowerCase() + '|' + String(service.service_id);
       const metric = stats.get(key);
-      if (!metric || metric.completed < 1) return null;
-      // Every service with at least one completed, non-refunded order qualifies.
-      // Recent activity influences ranking but never acts as an eligibility gate.
+      if (!metric || metric.completed < 2) return null;
+      // Require at least two completed, non-refunded orders for stronger evidence.
+      // Recent activity influences ranking without replacing the minimum threshold.
       const score = metric.completed + metric.recent60 * 0.5 + metric.recent14 * 0.75;
       return { service, metric, score };
     })
@@ -1340,6 +1340,7 @@ async function handleRecommendations(req, res) {
       b.metric.latest - a.metric.latest ||
       String(a.service.name || '').localeCompare(String(b.service.name || ''))
     )
+    .slice(0, 4)
     .map(item => ({
       ...item.service,
       price_ngn: floorSellNgn(item.service.price_ngn, item.service.service_id)
