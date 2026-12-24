@@ -875,6 +875,19 @@ async function loadPlans(){
   }
   if(!multiMode){
     var vsCodes=Array.isArray(selectedService.vs_service_ids)&&selectedService.vs_service_ids.length?selectedService.vs_service_ids:(selectedService.vs_service_id?[String(selectedService.vs_service_id)]:[]);
+    // Query the supplier again whenever a service is opened. If verification fails,
+    // do not display stale VirtualSMS stock as available.
+    if(vsCodes.length){
+      try{
+        var freshVs=await vsRentApi('catalog',{query:'refresh=1'});
+        if(freshVs&&freshVs.success&&freshVs.live===true&&Array.isArray(freshVs.data)){
+          vsRentPlans=freshVs.data.filter(function(p){return String(p.country_code||'US').toUpperCase()==='US';});
+        }else{
+          vsRentPlans=[];
+          console.warn('[VirtualSMS live stock check failed]',freshVs&&freshVs.warning||freshVs&&freshVs.message||'Supplier verification incomplete');
+        }
+      }catch(vsError){vsRentPlans=[];console.warn('[VirtualSMS live stock check failed]',vsError&&vsError.message||vsError);}
+    }
     var vsName=normSvcName(selectedService.name);
     var matchedVs=vsRentPlans.filter(function(p){return vsCodes.indexOf(String(p.service_id))>=0;});
     if(!matchedVs.length&&vsName)matchedVs=vsRentPlans.filter(function(p){
