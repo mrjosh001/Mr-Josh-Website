@@ -1056,13 +1056,21 @@ async function confirmRentAvailability(){
     var checkGotIds=Array.isArray(selectedService.gotsms_ids)&&selectedService.gotsms_ids.length
       ? selectedService.gotsms_ids
       : (selectedService.gotsms_id ? [String(selectedService.gotsms_id)] : [String(selectedService.id)]);
-    var checkResults=await Promise.all(checkGotIds.map(function(gotId){
-      return api('plans',{query:'service_id='+encodeURIComponent(gotId)+'&per_page=100'})
-        .catch(function(){return {success:false,data:[]};});
+    // Use the same complete, paginated live-stock scan as the initial plan load.
+    // A single page can omit a 15-minute plan when the supplier catalogue is large.
+    // Any failed page aborts verification instead of being misreported as sold out.
+    var checkResults=await Promise.all(checkGotIds.map(async function(gotId){
+      return {serviceId:String(gotId),rows:await fetchAllGotSmsPlans(gotId,false)};
     }));
-    var list=[];
-    checkResults.forEach(function(result){if(result&&result.success&&Array.isArray(result.data))list=list.concat(result.data);});
-    var fresh=list.find(function(p){ return String(p.id)===String(selectedPlan.id); });
+    var fresh=null;
+    checkResults.some(function(result){
+      var hit=result.rows.find(function(p){
+        var pid=p&&(p.id!=null?p.id:p.plan_id);
+        return String(pid)===String(selectedPlan.id);
+      });
+      if(hit){fresh=hit;return true;}
+      return false;
+    });
     if(!fresh || (typeof planIsAvailable==='function' ? !planIsAvailable(fresh) : fresh.is_available===false)){
       markPlanSoldOutInUi(selectedPlan.id);
       if(rb){ rb.disabled=true; rb.textContent='Sold out'; }
