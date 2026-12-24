@@ -1608,37 +1608,68 @@ async function gotsmsFetch(path, { method = 'GET', body, timeoutMs = 20000, maxA
 }
 
 function gotsmsPlanUnavailable(plan) {
-  // A missing/unknown stock field must not be interpreted as sold out.
-  // Only explicit availability flags, explicit unavailable statuses, and
-  // clearly named inventory counters can mark a live supplier plan unavailable.
+  // Treat supplier inventory consistently across all rental durations,
+  // including 15-minute plans. GotSMS has used both flat and nested stock
+  // fields across plan catalogue responses.
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return true;
 
   const unavailableValues = new Set([
     false, 0, '0', 'false', 'no', 'unavailable',
     'out_of_stock', 'out-of-stock', 'out of stock', 'outofstock',
-    'sold_out', 'sold-out', 'sold out'
+    'sold_out', 'sold-out', 'sold out', 'no_stock', 'no stock'
   ]);
-
-  for (const key of ['is_available', 'available', 'in_stock', 'has_stock', 'stock_available']) {
-    if (!Object.prototype.hasOwnProperty.call(plan, key) || plan[key] == null) continue;
-    const value = typeof plan[key] === 'string' ? plan[key].trim().toLowerCase() : plan[key];
-    if (unavailableValues.has(value)) return true;
-  }
-
-  for (const key of ['status', 'stock_status', 'availability']) {
-    const value = plan[key];
-    if (typeof value === 'string' && unavailableValues.has(value.trim().toLowerCase())) return true;
-  }
-
-  // Do not use generic "quantity" or "remaining" fields as stock indicators:
-  // providers may use them for non-inventory metadata. These names are explicit.
-  for (const key of ['stock', 'available_count']) {
-    if (!Object.prototype.hasOwnProperty.call(plan, key) || plan[key] == null || plan[key] === '') continue;
-    const count = Number(plan[key]);
-    if (Number.isFinite(count) && count <= 0) return true;
-  }
-
-  return false;
+  const countKeys = new Set([
+    'stock', 'stock_count', 'available_count', 'available_quantity',
+    'available_qty', 'stock_quantity', 'stock_qty', 'physical_count',
+    'physical_stock', 'quantity_available', 'remaining_stock',
+    'inventory_count', 'available_numbers', 'available_phones'
+  ]);
+  const flagKeys = new Set([
+    'is_available', 'available', 'in_stock', 'has_stock', 'stock_available'
+  ]);
+  const statusKeys = new Set(['status', 'stock_status', 'availability', 'availability_status']);
+  const counts = [];
+  const flags = [];
+  const statuses = [];
+  const walk = (value, depth = 0) => {
+    if (value == null || depth > 5) return;
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, depth + 1);
+      return;
+    }
+    if (typeof value !== 'object') return;
+    for (const [key, raw] of Object.entries(value)) {
+      const normalized = String(key).toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (countKeys.has(normalized)) {
+        if (typeof raw === 'boolean') counts.push(raw ? 1 : 0);
+        else if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) counts.push(raw);
+        else if (typeof raw === 'string' && raw.trim() !== '') {
+          const value = raw.trim().toLowerCase();
+          if (/^(true|yes|available|in[\\s_-]*stock)$/.test(value)) counts.push(1);
+          else if (/^(false|no|unavailable|out[\\s_-]*of[\\s_-]*stock|sold[\\s_-]*out)$/.test(value)) counts.push(0);
+          else if (Number.isFinite(Number(value)) && Number(value) >= 0) counts.push(Number(value));
+        }
+      } else if (flagKeys.has(normalized)) {
+        const value = typeof raw === 'string' ? raw.trim().toLowerCase() : raw;
+        if (typeof value === 'boolean') flags.push(value);
+        else if (typeof value === 'number') flags.push(value > 0);
+        else if (/^(true|yes|1|available)$/.test(String(value))) flags.push(true);
+        else if (/^(false|no|0|unavailable)$/.test(String(value))) flags.push(false);
+      } else if (statusKeys.has(normalized) && typeof raw === 'string') {
+        const value = raw.trim().toLowerCase().replace(/[\\s-]+/g, '_');
+        if (unavailableValues.has(value) || /sold_out|out_of_stock|no_stock|unavailable/.test(value)) statuses.push(false);
+        else if (/^(available|in_stock|active|ready|success)$/.test(value)) statuses.push(true);
+      }
+      if (raw && typeof raw === 'object') walk(raw, depth + 1);
+    }
+  };
+  walk(plan);
+  // A positive inventory value wins over a zero summary field, matching the
+  // supplier catalogue's other rental-duration availability checks.
+  if (counts.length) return Math.max(...counts) <= 0;
+  if (flags.length) return !flags.some(Boolean);
+  if (statuses.length) return !statuses.some(Boolean);
+  return false; // Unknown stock is not proof that a plan is sold out.
 }
 
 /** Switch-plan options are supplied on the documented GET /api/rents collection. */
@@ -6848,7 +6879,7 @@ if (method === 'GET' && ga === 'gotsms_my_orders') {
               : (pl.duration_translation || pl.service_name || 'USA rental');
             const countryId = 12;
             const countryName = String((pl.country && (pl.country.name || pl.country)) || 'United States');
-            const avail = pl.is_available !== false;
+            const avail = !gotsmsPlanUnavailable(pl);
             const existing = existingMap.get(sid);
 
             if (existing) {
