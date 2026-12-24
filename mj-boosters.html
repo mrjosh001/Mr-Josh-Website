@@ -634,10 +634,20 @@ function filteredCategories(){
   return allCategories.filter(c => matchesPlatform(c.name, activePlatform));
 }
 
+function clearRecommendations(){
+  // Invalidate in-flight requests so an older platform cannot repaint stale results.
+  recommendationRequestId++;
+  const wrap=document.getElementById('recommendations');
+  const grid=document.getElementById('recommendationsGrid');
+  if(wrap)wrap.classList.remove('show');
+  if(grid)grid.innerHTML='';
+}
+
 function selectPlatform(p){
   activePlatform=p;
   activeCategory='';
   page=1;
+  clearRecommendations();
   document.querySelectorAll('.plat').forEach(el=>{
     el.classList.toggle('active', el.dataset.p===p);
   });
@@ -664,8 +674,10 @@ function renderCategoryTabs(){
       activeCategory = (idx < 0 || Number.isNaN(idx)) ? '' : (list[idx] ? list[idx].name : '');
       page = 1;
       renderCategoryTabs();
-      if (!activeCategory) showCategoryCards(filteredCategories());
-      else loadServices();
+      if (!activeCategory) {
+        clearRecommendations();
+        showCategoryCards(filteredCategories());
+      } else loadServices();
     };
   });
 }
