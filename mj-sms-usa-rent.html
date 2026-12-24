@@ -768,20 +768,29 @@ async function loadCarriers(){
   }catch(e){ /* keep previous if any */ }
 }
 async function fetchAllGotSmsPlans(serviceId, includeUnavailable){
-  var rows=[],page=1,perPage=100;
+  var rows=[],page=1,perPage=100,lastPage=null,total=null;
   while(page<=100){
     var query='service_id='+encodeURIComponent(serviceId)+'&per_page='+perPage+'&page='+page+(includeUnavailable?'&include_unavailable=1':'');
     var result=await api('plans',{query:query});
     if(!result||result.success!==true||!Array.isArray(result.data)){
       throw new Error(result&&result.message||'GotSMS availability response was invalid');
     }
+    var meta=result.meta||{};
+    var reportedLast=Number(meta.last_page||meta.lastPage||meta.total_pages||meta.pages||0);
+    var reportedTotal=Number(meta.total||meta.total_count||0);
+    var reportedPerPage=Number(meta.per_page||meta.perPage||perPage);
+    if(reportedLast>0)lastPage=reportedLast;
+    else if(reportedTotal>0&&reportedPerPage>0)lastPage=Math.ceil(reportedTotal/reportedPerPage);
+    else throw new Error('GotSMS did not provide pagination totals. Stock verification is incomplete.');
+    if(reportedTotal>0)total=reportedTotal;
     rows=rows.concat(result.data);
-    // A full page may have more results. Continue until a short page proves
-    // the catalogue is complete. Hitting the safety cap is a failed check.
-    if(result.data.length<perPage)return rows;
+    if(page>=lastPage){
+      if(total!==null&&rows.length<total)throw new Error('GotSMS returned an incomplete plan catalogue. Stock verification failed.');
+      return rows;
+    }
     page++;
   }
-  throw new Error('GotSMS returned too many plans to verify safely. Please retry.');
+  throw new Error('GotSMS returned too many plan pages to verify safely. Please retry.');
 }
 async function loadPlans(){
   var body=document.getElementById('detailBody');
