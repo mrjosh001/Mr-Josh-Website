@@ -794,60 +794,52 @@ async function loadPlans(){
   var gotIds=Array.isArray(selectedService.gotsms_ids)&&selectedService.gotsms_ids.length
     ?selectedService.gotsms_ids.map(String)
     :(selectedService.gotsms_id?[String(selectedService.gotsms_id)]:[]);
-  var gotPlansError='',catalogue=[],liveStockByKey=new Set(),stockVerified=false;
+  var gotPlansError='',catalogue=[],stockVerified=false;
   try{
+    // One authoritative supplier read per underlying GotSMS service.
+    // GotSMS documents include_unavailable=true as returning every plan and
+    // marking sold-out plans with is_available=false.
     var tasks=await Promise.all([
       Promise.all(gotIds.map(async function(gotId){
         try{return{serviceId:gotId,rows:await fetchAllGotSmsPlans(gotId,true)};}
-        catch(error){return{serviceId:gotId,error:error&&error.message||'Catalogue unavailable'};}
-      })),
-      Promise.all(gotIds.map(async function(gotId){
-        try{return{serviceId:gotId,rows:await fetchAllGotSmsPlans(gotId,false)};}
-        catch(error){return{serviceId:gotId,error:error&&error.message||'Live stock check failed'};}
+        catch(error){return{serviceId:gotId,error:error&&error.message||'Supplier catalogue unavailable'};}
       })),
       gotIds.length?loadCarriers().catch(function(){return null;}):Promise.resolve()
     ]);
-    var catalogResults=tasks[0],stockResults=tasks[1];
-    catalogResults.forEach(function(result){
+    var results=tasks[0];
+    results.forEach(function(result){
       if(result.error){gotPlansError=result.error;return;}
       catalogue=catalogue.concat(result.rows.map(function(p){
         return Object.assign({},p,{_availability_service_id:result.serviceId});
       }));
     });
-    stockVerified=stockResults.length===gotIds.length&&stockResults.every(function(result){return !result.error;});
-    if(stockVerified){
-      stockResults.forEach(function(result){
-        result.rows.forEach(function(p){
-          if(!p)return;
-          var pid=p.id!=null?p.id:(p.plan_id!=null?p.plan_id:null);
-          if(pid!=null)liveStockByKey.add(result.serviceId+'::'+String(pid));
-        });
+    stockVerified=results.length===gotIds.length&&results.every(function(result){
+      return !result.error&&result.rows.every(function(p){
+        return p&&typeof p.supplier_is_available==='boolean';
       });
-    }
-    if(!catalogue.length&&gotIds.length&&!catalogResults.some(function(result){return !result.error;})){
+    });
+    if(!catalogue.length&&gotIds.length&&!results.some(function(result){return !result.error;})){
       throw new Error(gotPlansError||'GotSMS catalogue unavailable');
     }
     if(gotIds.length&&!stockVerified){
-      // Never present cached/ambiguous availability as confirmed stock.
-      // Keep catalogue cards visible, but disable GotSMS plans until a live
-      // supplier check succeeds. This is distinct from a confirmed sold-out state.
-      console.warn('GotSMS live stock verification failed for one or more service IDs.',stockResults.filter(function(x){return x.error;}));
+      console.warn('GotSMS did not return a complete authoritative availability response.',results.filter(function(x){return x.error;}));
     }
   }catch(error){
     gotPlansError=String(error&&error.message||error||'GotSMS plans unavailable');
   }
   plans=catalogue.map(function(p){
-    var pid=p.id!=null?p.id:(p.plan_id!=null?p.plan_id:null);
-    var inStock=stockVerified&&pid!=null&&liveStockByKey.has(String(p._availability_service_id)+'::'+String(pid));
+    var hasSupplierStatus=typeof p.supplier_is_available==='boolean';
+    var verified=stockVerified&&hasSupplierStatus;
+    var inStock=verified&&p.supplier_is_available===true;
     return Object.assign({source:'gotsms'},p,{
-      is_available:stockVerified?inStock:false,
-      stock_status:stockVerified?(inStock?'available':'sold_out'):'verification_failed',
-      stock_checked_on_selection:stockVerified,
-      availability_verified_at:stockVerified?new Date().toISOString():null
+      is_available:verified?inStock:false,
+      stock_status:verified?(inStock?'available':'sold_out'):'verification_failed',
+      stock_checked_on_selection:verified,
+      availability_verified_at:verified?new Date().toISOString():null
     });
   });
   if(gotIds.length&&!stockVerified&&!plans.length){
-    if(body)body.innerHTML='<div class="empty">Live availability could not be verified. No purchase can be made until the supplier check succeeds.<br><button type="button" class="btn-buy" id="retryPlansBtn" style="margin-top:12px">Try again</button></div>';
+    if(body)body.innerHTML='<div class="empty">The supplier did not return a complete live stock result. No purchase can be made until availability is verified.<br><button type="button" class="btn-buy" id="retryPlansBtn" style="margin-top:12px">Try again</button></div>';
     var retry=document.getElementById('retryPlansBtn');if(retry)retry.onclick=loadPlans;return;
   }
   if(!multiMode){
@@ -1060,7 +1052,7 @@ async function confirmRentAvailability(){
     // A single page can omit a 15-minute plan when the supplier catalogue is large.
     // Any failed page aborts verification instead of being misreported as sold out.
     var checkResults=await Promise.all(checkGotIds.map(async function(gotId){
-      return {serviceId:String(gotId),rows:await fetchAllGotSmsPlans(gotId,false)};
+      return {serviceId:String(gotId),rows:await fetchAllGotSmsPlans(gotId,true)};
     }));
     var fresh=null;
     checkResults.some(function(result){
@@ -1071,7 +1063,9 @@ async function confirmRentAvailability(){
       if(hit){fresh=hit;return true;}
       return false;
     });
-    if(!fresh || (typeof planIsAvailable==='function' ? !planIsAvailable(fresh) : fresh.is_available===false)){
+    // A missing plan or missing supplier availability flag is not treated as
+    // available. GotSMS's documented is_available flag is the source of truth.
+    if(!fresh || typeof fresh.supplier_is_available!=='boolean' || fresh.supplier_is_available!==true){
       markPlanSoldOutInUi(selectedPlan.id);
       if(rb){ rb.disabled=true; rb.textContent='Sold out'; }
       if(err) err.textContent='No number available for this service right now.';
@@ -1081,7 +1075,7 @@ async function confirmRentAvailability(){
     // Never let a stock-only refresh replace an admin-controlled customer price
     // with a supplier-derived/default price. Checkout and the plan card must agree.
     var adminPrice = selectedPlan.price_source === 'admin' ? Number(selectedPlan.price_ngn) : null;
-    var mergedFresh = Object.assign({}, selectedPlan, fresh, { is_available:true, stock_status:'available' });
+    var mergedFresh = Object.assign({}, selectedPlan, fresh, { is_available:true, supplier_is_available:true, stock_status:'available' });
     if(adminPrice != null && isFinite(adminPrice) && adminPrice > 0){
       mergedFresh.price_ngn = adminPrice;
       mergedFresh.price_source = 'admin';
