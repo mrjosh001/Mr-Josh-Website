@@ -915,10 +915,11 @@ function renderDetailForm(){
   // This keeps one parent catalogue service while separating its included services.
   var planGroups=[],groupByName={};
   plans.forEach(function(p,i){
-    var identity='';
-    if(p&&p.service&&typeof p.service==='object') identity=String(p.service.name||p.service.service_name||'').trim();
+    // Prefer the service identity resolved from our own plan catalogue.
+    // Supplier service objects are retained as a fallback for uncatalogued plans.
+    var identity=String(p&&p.service_name||'').trim();
+    if(!identity&&p&&p.service&&typeof p.service==='object') identity=String(p.service.name||p.service.service_name||p.service.title||'').trim();
     if(!identity&&p&&typeof p.service==='string') identity=String(p.service).trim();
-    if(!identity) identity=String(p&&p.service_name||'').trim();
     if(!identity) identity=String(selectedService&&selectedService.name||'Service').trim();
     var key=identity.toLowerCase();
     if(!groupByName[key]){groupByName[key]={name:identity,items:[]};planGroups.push(groupByName[key]);}
