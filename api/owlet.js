@@ -1249,7 +1249,10 @@ async function handleRecommendations(req, res) {
   const selectedKey = boosterCategoryGroupKey(category);
   let serviceRows = [];
   try {
-    serviceRows = await fetchCatalogCandidateRows({ category, platform, tokens: [] });
+    // Use the complete available customer catalogue. The previous candidate
+    // lookup combined several text-search clauses before canonical matching,
+    // which could omit valid services whose names/categories use different wording.
+    serviceRows = await fetchAllCustomerServiceRows();
   } catch (serviceError) {
     console.error('[booster recommendations] service lookup failed', serviceError.message);
     return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
@@ -1264,47 +1267,79 @@ async function handleRecommendations(req, res) {
   });
   if (!candidates.length) return res.status(200).json({ success: true, data: [] });
 
-  const candidateKeys = new Set(candidates.map(s => normalizePanelSource(s.source) + '|' + String(s.service_id)));
-  const candidateServiceIds = [...new Set(candidates.map(service => String(service.service_id)))];
-  const { data: completedOrders, error: orderError } = await supabase
-    .from('booster_orders')
-    .select('source,service_id,created_at,refund_ngn')
-    .in('source', CUSTOMER_SOURCES)
-    .in('service_id', candidateServiceIds)
-    .ilike('status', 'completed')
-    .order('created_at', { ascending: false })
-    .limit(10000);
-  if (orderError) {
-    console.error('[booster recommendations] order stats lookup failed', orderError.message);
-    return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
+  // Match history by BOTH supplier and service ID. IDs can overlap between panels.
+  const candidatesBySource = new Map();
+  for (const service of candidates) {
+    const source = String(service.source || '').trim().toLowerCase();
+    if (!CUSTOMER_SOURCES.includes(source)) continue;
+    if (!candidatesBySource.has(source)) candidatesBySource.set(source, new Set());
+    candidatesBySource.get(source).add(String(service.service_id));
   }
 
   const now = Date.now();
   const stats = new Map();
-  for (const order of completedOrders || []) {
-    if (Number(order.refund_ngn || 0) > 0) continue;
-    const key = normalizePanelSource(order.source) + '|' + String(order.service_id || '');
-    if (!candidateKeys.has(key)) continue;
-    const createdAt = Date.parse(order.created_at || '');
-    const entry = stats.get(key) || { completed: 0, recent: 0, latest: 0 };
-    entry.completed += 1;
-    if (Number.isFinite(createdAt)) {
-      entry.latest = Math.max(entry.latest, createdAt);
-      if (now - createdAt <= 60 * 24 * 60 * 60 * 1000) entry.recent += 1;
+  const pageSize = 1000;
+  const idBatchSize = 150;
+
+  // Paginate the complete completed-order history instead of stopping at the
+  // first 10,000 rows. Chunk IDs to keep PostgREST query URLs bounded.
+  for (const [source, idSet] of candidatesBySource.entries()) {
+    const ids = [...idSet];
+    for (let batchStart = 0; batchStart < ids.length; batchStart += idBatchSize) {
+      const idBatch = ids.slice(batchStart, batchStart + idBatchSize);
+      for (let offset = 0; ; offset += pageSize) {
+        const { data: orders, error: orderError } = await supabase
+          .from('booster_orders')
+          .select('source,service_id,created_at,refund_ngn')
+          .eq('source', source)
+          .in('service_id', idBatch)
+          .ilike('status', 'completed')
+          .order('created_at', { ascending: false })
+          .range(offset, offset + pageSize - 1);
+
+        if (orderError) {
+          console.error('[booster recommendations] order stats lookup failed', orderError.message);
+          return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
+        }
+
+        const batch = Array.isArray(orders) ? orders : [];
+        for (const order of batch) {
+          if (Number(order.refund_ngn || 0) > 0) continue;
+          const key = source + '|' + String(order.service_id || '');
+          const createdAt = Date.parse(order.created_at || '');
+          const entry = stats.get(key) || { completed: 0, recent60: 0, recent14: 0, latest: 0 };
+          entry.completed += 1;
+          if (Number.isFinite(createdAt)) {
+            entry.latest = Math.max(entry.latest, createdAt);
+            const age = now - createdAt;
+            if (age <= 60 * 24 * 60 * 60 * 1000) entry.recent60 += 1;
+            if (age <= 14 * 24 * 60 * 60 * 1000) entry.recent14 += 1;
+          }
+          stats.set(key, entry);
+        }
+
+        if (batch.length < pageSize) break;
+      }
     }
-    stats.set(key, entry);
   }
 
   const ranked = candidates
     .map(service => {
-      const key = normalizePanelSource(service.source) + '|' + String(service.service_id);
+      const key = String(service.source || '').trim().toLowerCase() + '|' + String(service.service_id);
       const metric = stats.get(key);
-      return metric ? { service, metric, score: metric.completed + metric.recent * 0.65 } : null;
+      if (!metric || metric.completed < 1) return null;
+      // Every service with at least one completed, non-refunded order qualifies.
+      // Recent activity influences ranking but never acts as an eligibility gate.
+      const score = metric.completed + metric.recent60 * 0.5 + metric.recent14 * 0.75;
+      return { service, metric, score };
     })
     .filter(Boolean)
-    .filter(item => item.metric.completed >= 2)
-    .sort((a, b) => b.score - a.score || b.metric.latest - a.metric.latest)
-    .slice(0, 4)
+    .sort((a, b) =>
+      b.score - a.score ||
+      b.metric.completed - a.metric.completed ||
+      b.metric.latest - a.metric.latest ||
+      String(a.service.name || '').localeCompare(String(b.service.name || ''))
+    )
     .map(item => ({
       ...item.service,
       price_ngn: floorSellNgn(item.service.price_ngn, item.service.service_id)
