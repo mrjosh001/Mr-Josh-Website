@@ -1462,10 +1462,30 @@ async function gotsmsFindPlanById(planId, serviceId = '') {
       const chunk = gotsmsListPayload(g.data);
       const found = chunk.find((p) => String(p.id ?? p.plan_id ?? '') === wanted);
       if (found) {
-        // Checkout must have an explicit live stock decision from GotSMS.
-        // A missing flag is a verification failure, never an available plan.
-        if (typeof found.is_available !== 'boolean') return { ok: false, status: 503, plan: null, complete: false };
-        return { ok: true, status: 200, plan: found, complete: true };
+        // Cross-check the full catalogue row against GotSMS's default
+        // in-stock-only catalogue. This handles providers that omit the
+        // optional is_available flag while still returning reliable stock
+        // membership from their dedicated in-stock endpoint.
+        let listedInStockOnly = false;
+        let stockScanComplete = false;
+        for (let stockPage = 1; stockPage <= 100; stockPage += 1) {
+          const stockQs = new URLSearchParams({ ...filters, per_page: String(perPage), page: String(stockPage) });
+          const stockResponse = await gotsmsFetch('/api/rents/plans?' + stockQs);
+          if (!stockResponse.ok) return { ok: false, status: stockResponse.status || 503, plan: null, complete: false };
+          const stockRows = gotsmsListPayload(stockResponse.data);
+          if (stockRows.some((p) => String(p.id ?? p.plan_id ?? '') === wanted)) listedInStockOnly = true;
+          if (!gotsmsHasNextPage(stockResponse.data, stockRows, stockPage, perPage)) {
+            stockScanComplete = true;
+            break;
+          }
+        }
+        if (!stockScanComplete) return { ok: false, status: 503, plan: null, complete: false };
+        if (found.is_available === false) listedInStockOnly = false;
+        return {
+          ok: true, status: 200,
+          plan: { ...found, is_available: listedInStockOnly, supplier_is_available: listedInStockOnly },
+          complete: true
+        };
       }
       if (!gotsmsHasNextPage(g.data, chunk, page, perPage)) break;
       if (page === 100) return { ok: false, status: 503, plan: null, complete: false };
@@ -5069,7 +5089,16 @@ export default async function handler(req, res) {
         // Always omit plans explicitly hidden by admin. When requested, retain
         // supplier-marked sold-out plans so the UI can label them before purchase.
         enriched = enriched.filter((p) => p.admin_hidden !== true);
-        if (!includeUnavailable) enriched = enriched.filter((p) => p.is_available !== false);
+        // The supplier's default catalogue is already in-stock-only. Do not
+        // re-filter it using our enriched is_available field: that field can be
+        // false when GotSMS omits the optional flag, which would erase valid
+        // stock-only results and defeat the frontend's independent cross-check.
+        // include_unavailable=true is the full catalogue and keeps sold-out rows.
+        // For the default catalogue, return every supplier row unchanged in membership.
+        if (!includeUnavailable) {
+          // No additional local stock filtering here. The supplier endpoint's
+          // own stock-only response is the authoritative membership signal.
+        }
 
         return json(res, 200, { success: true, data: enriched, meta: supplierPaginationMeta });
       }
