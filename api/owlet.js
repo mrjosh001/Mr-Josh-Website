@@ -1247,12 +1247,10 @@ async function handleRecommendations(req, res) {
   }
 
   const selectedKey = boosterCategoryGroupKey(category);
-  const { data: serviceRows, error: serviceError } = await supabase
-    .from('booster_services')
-    .select('service_id,name,category,service_type,price_ngn,min_quantity,max_quantity,refill,cancel,is_available,source')
-    .in('source', CUSTOMER_SOURCES)
-    .or('is_available.eq.true,is_available.is.null');
-  if (serviceError) {
+  let serviceRows = [];
+  try {
+    serviceRows = await fetchCatalogCandidateRows({ category, platform, tokens: [] });
+  } catch (serviceError) {
     console.error('[booster recommendations] service lookup failed', serviceError.message);
     return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
   }
@@ -1267,9 +1265,12 @@ async function handleRecommendations(req, res) {
   if (!candidates.length) return res.status(200).json({ success: true, data: [] });
 
   const candidateKeys = new Set(candidates.map(s => normalizePanelSource(s.source) + '|' + String(s.service_id)));
+  const candidateServiceIds = [...new Set(candidates.map(service => String(service.service_id)))];
   const { data: completedOrders, error: orderError } = await supabase
     .from('booster_orders')
     .select('source,service_id,created_at,refund_ngn')
+    .in('source', CUSTOMER_SOURCES)
+    .in('service_id', candidateServiceIds)
     .ilike('status', 'completed')
     .order('created_at', { ascending: false })
     .limit(10000);
