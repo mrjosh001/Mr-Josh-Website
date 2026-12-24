@@ -1612,6 +1612,9 @@ function gotsmsPlanUnavailable(plan) {
   // snake_case and camelCase names. Keys below are normalized exactly the
   // same way as incoming supplier keys before comparison.
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return true;
+  // GotSMS documents is_available as the authoritative per-plan stock flag
+  // when include_unavailable=true. Never override this with inferred fields.
+  if (typeof plan.is_available === 'boolean') return plan.is_available === false;
 
   const unavailableValues = new Set([
     false, 0, '0', 'false', 'no', 'unavailable',
@@ -1758,8 +1761,8 @@ function gotsmsEnrichPlan(p) {
     carrier_addon_ngn: GOTSMS_CARRIER_ADDON_NGN,
     area_addon_ngn: GOTSMS_AREA_ADDON_NGN,
     is_monthly_supported: p.is_monthly_supported,
-    is_available: !gotsmsPlanUnavailable(p),
-    stock_status: gotsmsPlanUnavailable(p) ? 'sold_out' : 'available'
+    is_available: typeof p.is_available === 'boolean' ? p.is_available : !gotsmsPlanUnavailable(p),
+    stock_status: (typeof p.is_available === 'boolean' ? !p.is_available : gotsmsPlanUnavailable(p)) ? 'sold_out' : 'available'
   };
 }
 
