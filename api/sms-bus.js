@@ -1461,7 +1461,12 @@ async function gotsmsFindPlanById(planId, serviceId = '') {
       if (!g.ok) return { ok: false, status: g.status || 503, plan: null, complete: false };
       const chunk = gotsmsListPayload(g.data);
       const found = chunk.find((p) => String(p.id ?? p.plan_id ?? '') === wanted);
-      if (found) return { ok: true, status: 200, plan: found, complete: true };
+      if (found) {
+        // Checkout must have an explicit live stock decision from GotSMS.
+        // A missing flag is a verification failure, never an available plan.
+        if (typeof found.is_available !== 'boolean') return { ok: false, status: 503, plan: null, complete: false };
+        return { ok: true, status: 200, plan: found, complete: true };
+      }
       if (!gotsmsHasNextPage(g.data, chunk, page, perPage)) break;
       if (page === 100) return { ok: false, status: 503, plan: null, complete: false };
     }
@@ -1761,9 +1766,11 @@ function gotsmsEnrichPlan(p) {
     carrier_addon_ngn: GOTSMS_CARRIER_ADDON_NGN,
     area_addon_ngn: GOTSMS_AREA_ADDON_NGN,
     is_monthly_supported: p.is_monthly_supported,
-     supplier_is_available: typeof p.is_available === 'boolean' ? p.is_available : null,
-    is_available: typeof p.is_available === 'boolean' ? p.is_available : !gotsmsPlanUnavailable(p),
-    stock_status: (typeof p.is_available === 'boolean' ? !p.is_available : gotsmsPlanUnavailable(p)) ? 'sold_out' : 'available'
+     // Never infer availability from a missing supplier flag. Missing means the
+    // supplier has not verified stock, not that stock is available.
+    supplier_is_available: typeof p.is_available === 'boolean' ? p.is_available : null,
+    is_available: typeof p.is_available === 'boolean' ? p.is_available : false,
+    stock_status: typeof p.is_available !== 'boolean' ? 'verification_failed' : (p.is_available ? 'available' : 'sold_out')
   };
 }
 
