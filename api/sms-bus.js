@@ -4987,18 +4987,29 @@ export default async function handler(req, res) {
         qs.set('per_page', String(Math.min(100, Number(url.searchParams.get('per_page') || 100))));
         const includeUnavailable = ['1', 'true'].includes(String(url.searchParams.get('include_unavailable') || '').toLowerCase());
         if (includeUnavailable) qs.set('include_unavailable', 'true');
-        let page = 1;
         const all = [];
-        let lastPage = 1;
-        do {
-          qs.set('page', String(page));
+        const requestedPage = Math.max(0, Number(url.searchParams.get('page') || 0));
+        if (requestedPage > 0) {
+          // Explicit page requests are used by the browser's complete stock scan.
+          // Return exactly one supplier page so callers can paginate without
+          // repeatedly receiving page 1 and falsely treating live stock as empty.
+          qs.set('page', String(requestedPage));
           const g = await gotsmsFetch(`/api/rents/plans?${qs}`);
           if (!g.ok) return json(res, g.status || 400, { success: false, message: gotsmsSafeMsg(g.data?.message, 'Could not load plans') });
           all.push(...gotsmsListPayload(g.data));
-          const pageMeta = gotsmsMetaPayload(g.data);
-          lastPage = Number(pageMeta.last_page || pageMeta.lastPage || pageMeta.total_pages || 1);
-          page += 1;
-        } while (page <= lastPage && page <= 8);
+        } else {
+          let page = 1;
+          let lastPage = 1;
+          do {
+            qs.set('page', String(page));
+            const g = await gotsmsFetch(`/api/rents/plans?${qs}`);
+            if (!g.ok) return json(res, g.status || 400, { success: false, message: gotsmsSafeMsg(g.data?.message, 'Could not load plans') });
+            all.push(...gotsmsListPayload(g.data));
+            const pageMeta = gotsmsMetaPayload(g.data);
+            lastPage = Number(pageMeta.last_page || pageMeta.lastPage || pageMeta.total_pages || 1);
+            page += 1;
+          } while (page <= lastPage && page <= 8);
+        }
 
         // Overlay admin prices / hidden flags from number_services (source=gotsms, service_id = plan id)
         let enriched = all.map(gotsmsEnrichPlan);
@@ -5006,7 +5017,7 @@ export default async function handler(req, res) {
         if (planIds.length) {
           const { data: dbRows } = await supabase
             .from('number_services')
-            .select('service_id, price, price_source, is_available')
+            .select('service_id, service_name, price, price_source, is_available')
             .eq('source', 'gotsms')
             .in('service_id', planIds);
           const bySid = new Map((dbRows || []).map((r) => [String(r.service_id), r]));
