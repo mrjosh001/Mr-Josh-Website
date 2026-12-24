@@ -5017,7 +5017,7 @@ export default async function handler(req, res) {
             // service identity for each plan. Strip only its trailing duration
             // suffix so plans for the same service can be grouped accurately.
             if (db && db.service_name) {
-              const label = String(db.service_name).trim().replace(/\\s*[·|]\\s*\\d+\\s*(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\s*$/i, '').trim();
+              const label = String(db.service_name).trim().replace(/\s*[·|]\s*\d+\s*(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\s*$/i, '').trim();
               if (label) out.service_name = label;
             }
             if (!out.service_name) {
