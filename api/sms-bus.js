@@ -851,7 +851,7 @@ const GOTSMS_DURATION_PRICE_NGN = {
   '15_minutes': 1200,
   '1_hour': 1800,
   '1_hours': 1800,
-  '1_day': 2500,
+  '1_day': 3500,
   '3_day': 3500,
   '7_day': 4500,
   '14_day': 9000,
@@ -861,7 +861,7 @@ const GOTSMS_DURATION_PRICE_NGN = {
   '6_month': 65000,
   '1_year': 102000,
   // aliases
-  '1_days': 2500,
+  '1_days': 3500,
   '3_days': 3500,
   '7_days': 4500,
   '14_days': 9000,
@@ -1990,7 +1990,7 @@ async function gotsmsApplyAdminPlanPrices(options) {
       const db = by.get(String(o.plan_id != null ? o.plan_id : o.id));
       if (!db) return o;
       const out = { ...o };
-      if (db.price_source === 'admin' && Number(db.price) > 0 && gotsmsDurationKey(o) !== '15_minute') out.price_ngn = Number(db.price);
+      if (db.price_source === 'admin' && Number(db.price) > 0 && !['15_minute','1_day'].includes(gotsmsDurationKey(o))) out.price_ngn = Number(db.price);
       if (db.is_available === false && db.price_source === 'admin') out.is_available = false;
       return out;
     });
@@ -5073,7 +5073,7 @@ export default async function handler(req, res) {
               if (supplierService) out.service_name = String(supplierService).trim();
             }
             if (!db) return out;
-            if (db.price_source === 'admin' && db.price != null && Number(db.price) > 0) {
+            if (db.price_source === 'admin' && db.price != null && Number(db.price) > 0 && gotsmsDurationKey(p) !== '1_day') {
               out.price_ngn = Number(db.price);
               out.price_source = 'admin';
             }
@@ -5151,7 +5151,7 @@ export default async function handler(req, res) {
           if (dbPlan && dbPlan.is_available === false) {
             return json(res, 400, { success: false, message: 'This plan is not available' });
           }
-          if (dbPlan && dbPlan.price_source === 'admin' && Number(dbPlan.price) > 0 && gotsmsDurationKey(plan) !== '15_minute') {
+          if (dbPlan && dbPlan.price_source === 'admin' && Number(dbPlan.price) > 0 && !['15_minute','1_day'].includes(gotsmsDurationKey(plan))) {
             price = Number(dbPlan.price);
           }
         } catch (_) {}
