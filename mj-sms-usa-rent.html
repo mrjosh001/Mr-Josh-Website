@@ -842,51 +842,92 @@ async function loadCarriers(){
     }).filter(function(x){ return x.id && x.name; });
   }catch(e){ /* keep previous if any */ }
 }
+async function fetchAllGotSmsPlans(serviceId, includeUnavailable){
+  var rows=[],page=1,perPage=100;
+  while(page<=100){
+    var query='service_id='+encodeURIComponent(serviceId)+'&per_page='+perPage+'&page='+page+(includeUnavailable?'&include_unavailable=1':'');
+    var result=await api('plans',{query:query});
+    if(!result||result.success!==true||!Array.isArray(result.data)){
+      throw new Error(result&&result.message||'GotSMS availability response was invalid');
+    }
+    rows=rows.concat(result.data);
+    // A full page may have more results. Continue until a short page proves
+    // the catalogue is complete. Hitting the safety cap is a failed check.
+    if(result.data.length<perPage)return rows;
+    page++;
+  }
+  throw new Error('GotSMS returned too many plans to verify safely. Please retry.');
+}
 async function loadPlans(){
   var body=document.getElementById('detailBody');
   if(body) body.innerHTML='<div class="sk-plan-grid"><div class="sk-plan"></div><div class="sk-plan"></div><div class="sk-plan"></div></div><div class="sk-form-label"></div><div class="sk-input"></div><div class="sk-form-label"></div><div class="sk-input"></div><div class="sk-total"></div><div class="sk-button"></div>';
-  // Load live carriers from supplier in parallel with plans
   if(!selectedService || !selectedService.id){
     plans=[];
     if(body) body.innerHTML='<div class="empty">Choose a service again to load its rental plans.</div>';
     return;
   }
-  // Recheck the selected service against GotSMS live stock immediately on selection.
-  // The catalogue request includes sold-out plans so their cards can be shown disabled;
-  // the parallel stock-only request (without include_unavailable) identifies plans
-  // that can actually be rented right now, including 15-minute plans.
-  var j={success:true,data:[]},gotPlansError='';
+  var gotIds=Array.isArray(selectedService.gotsms_ids)&&selectedService.gotsms_ids.length
+    ?selectedService.gotsms_ids.map(String)
+    :(selectedService.gotsms_id?[String(selectedService.gotsms_id)]:[]);
+  var gotPlansError='',catalogue=[],liveStockByKey=new Set(),stockVerified=false;
   try{
-    // Keep the combined VirtualSMS catalogue cached; only GotSMS is checked per selection.
-    var gotIds=Array.isArray(selectedService.gotsms_ids)&&selectedService.gotsms_ids.length?selectedService.gotsms_ids:(selectedService.gotsms_id?[String(selectedService.gotsms_id)]:[]);
-    var results=await Promise.all([
-      Promise.all(gotIds.map(function(gotId){return api('plans',{query:'service_id='+encodeURIComponent(gotId)+'&per_page=100&include_unavailable=1'}).catch(function(e){return{success:false,message:e&&e.message||'GotSMS plans unavailable'};});})),
-      Promise.all(gotIds.map(function(gotId){return api('plans',{query:'service_id='+encodeURIComponent(gotId)+'&per_page=100'}).catch(function(e){return{success:false,message:e&&e.message||'GotSMS live stock check failed'};});})),
+    var tasks=await Promise.all([
+      Promise.all(gotIds.map(async function(gotId){
+        try{return{serviceId:gotId,rows:await fetchAllGotSmsPlans(gotId,true)};}
+        catch(error){return{serviceId:gotId,error:error&&error.message||'Catalogue unavailable'};}
+      })),
+      Promise.all(gotIds.map(async function(gotId){
+        try{return{serviceId:gotId,rows:await fetchAllGotSmsPlans(gotId,false)};}
+        catch(error){return{serviceId:gotId,error:error&&error.message||'Live stock check failed'};}
+      })),
       gotIds.length?loadCarriers().catch(function(){return null;}):Promise.resolve()
     ]);
-    j={success:true,data:[],errors:[]};
-    results[0].forEach(function(result){if(result&&result.success&&Array.isArray(result.data))j.data=j.data.concat(result.data);else if(result&&result.message)j.errors.push(result.message);});
-    if(!j.data.length&&j.errors.length)j.success=false;
-    var stockChecks=results[1]||[];
-    var stockCheckComplete=stockChecks.length===gotIds.length&&stockChecks.every(function(result){return result&&result.success&&Array.isArray(result.data);});
-    if(stockCheckComplete){
-      var liveIds=new Set();
-      stockChecks.forEach(function(result){result.data.forEach(function(p){if(p&&p.id!=null)liveIds.add(String(p.id));});});
-      j.data=j.data.map(function(p){
-        if(!p||p.id==null)return p;
-        var inLiveStock=liveIds.has(String(p.id));
-        return Object.assign({},p,{is_available:inLiveStock,stock_status:inLiveStock?'available':'sold_out',stock_checked_on_selection:true});
+    var catalogResults=tasks[0],stockResults=tasks[1];
+    catalogResults.forEach(function(result){
+      if(result.error){gotPlansError=result.error;return;}
+      catalogue=catalogue.concat(result.rows.map(function(p){
+        return Object.assign({},p,{_availability_service_id:result.serviceId});
+      }));
+    });
+    stockVerified=stockResults.length===gotIds.length&&stockResults.every(function(result){return !result.error;});
+    if(stockVerified){
+      stockResults.forEach(function(result){
+        result.rows.forEach(function(p){
+          if(!p)return;
+          var pid=p.id!=null?p.id:(p.plan_id!=null?p.plan_id:null);
+          if(pid!=null)liveStockByKey.add(result.serviceId+'::'+String(pid));
+        });
       });
-    }else if(gotIds.length){
-      console.warn('GotSMS live stock check incomplete; retaining supplier catalogue availability.');
     }
-  }catch(err){gotPlansError=String(err&&err.message||err||'GotSMS plans unavailable');}
-  plans=(j&&j.success&&Array.isArray(j.data)?j.data:[]).map(function(p){return Object.assign({source:'gotsms'},p);});
-  if(j&&j.success===false)gotPlansError=String(j.errors&&j.errors.join('; ')||j.message||'GotSMS plans unavailable');
+    if(!catalogue.length&&gotIds.length&&!catalogResults.some(function(result){return !result.error;})){
+      throw new Error(gotPlansError||'GotSMS catalogue unavailable');
+    }
+    if(gotIds.length&&!stockVerified){
+      // Never present cached/ambiguous availability as confirmed stock.
+      // Keep catalogue cards visible, but disable GotSMS plans until a live
+      // supplier check succeeds. This is distinct from a confirmed sold-out state.
+      console.warn('GotSMS live stock verification failed for one or more service IDs.',stockResults.filter(function(x){return x.error;}));
+    }
+  }catch(error){
+    gotPlansError=String(error&&error.message||error||'GotSMS plans unavailable');
+  }
+  plans=catalogue.map(function(p){
+    var pid=p.id!=null?p.id:(p.plan_id!=null?p.plan_id:null);
+    var inStock=stockVerified&&pid!=null&&liveStockByKey.has(String(p._availability_service_id)+'::'+String(pid));
+    return Object.assign({source:'gotsms'},p,{
+      is_available:stockVerified?inStock:false,
+      stock_status:stockVerified?(inStock?'available':'sold_out'):'verification_failed',
+      stock_checked_on_selection:stockVerified,
+      availability_verified_at:stockVerified?new Date().toISOString():null
+    });
+  });
+  if(gotIds.length&&!stockVerified&&!plans.length){
+    if(body)body.innerHTML='<div class="empty">Live availability could not be verified. No purchase can be made until the supplier check succeeds.<br><button type="button" class="btn-buy" id="retryPlansBtn" style="margin-top:12px">Try again</button></div>';
+    var retry=document.getElementById('retryPlansBtn');if(retry)retry.onclick=loadPlans;return;
+  }
   if(!multiMode){
     var vsCodes=Array.isArray(selectedService.vs_service_ids)&&selectedService.vs_service_ids.length?selectedService.vs_service_ids:(selectedService.vs_service_id?[String(selectedService.vs_service_id)]:[]);
     var vsName=normSvcName(selectedService.name);
-    // Match provider IDs first, then normalized service names with common suffix variations.
     var matchedVs=vsRentPlans.filter(function(p){return vsCodes.indexOf(String(p.service_id))>=0;});
     if(!matchedVs.length&&vsName)matchedVs=vsRentPlans.filter(function(p){
       var pn=normSvcName(p.service_name);
@@ -917,7 +958,7 @@ function areaCodeFieldHtml(){
 function planIsAvailable(p){
   if(!p) return false;
   if(p.source==='virtualsms_rent') return p.admin_hidden!==true && p.is_available!==false;
-  if(p.is_available===false || p.stock_status==='sold_out') return false;
+  if(p.is_available===false || p.stock_status==='sold_out' || p.stock_status==='verification_failed') return false;
   if(p.admin_hidden===true) return false;
   var st=String(p.stock_status||p.status||p.availability||'').toLowerCase();
   if(/sold\s*out|out_of_stock|unavailable|no\s*stock/.test(st)) return false;
