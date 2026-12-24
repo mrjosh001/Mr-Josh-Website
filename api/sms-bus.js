@@ -1761,6 +1761,7 @@ function gotsmsEnrichPlan(p) {
     carrier_addon_ngn: GOTSMS_CARRIER_ADDON_NGN,
     area_addon_ngn: GOTSMS_AREA_ADDON_NGN,
     is_monthly_supported: p.is_monthly_supported,
+     supplier_is_available: typeof p.is_available === 'boolean' ? p.is_available : null,
     is_available: typeof p.is_available === 'boolean' ? p.is_available : !gotsmsPlanUnavailable(p),
     stock_status: (typeof p.is_available === 'boolean' ? !p.is_available : gotsmsPlanUnavailable(p)) ? 'sold_out' : 'available'
   };
