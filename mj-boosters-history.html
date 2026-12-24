@@ -423,8 +423,12 @@ function isActive(o){
     if(!row.service_id || !row.source){ alert('The original service details are unavailable for this order.'); return; }
     reorderContext = row;
     document.getElementById('reorderService').value = row.service_name || 'Booster service';
-    document.getElementById('reorderLink').value = row.link || '';
-    document.getElementById('reorderQuantity').value = String(row.quantity || '');
+    // Reorders are new orders: require the customer to enter a fresh target link
+    // and quantity rather than silently copying values from the completed order.
+    document.getElementById('reorderLink').value = '';
+    document.getElementById('reorderLink').placeholder = 'Enter the new target link';
+    document.getElementById('reorderQuantity').value = '';
+    document.getElementById('reorderQuantity').placeholder = 'Enter a new quantity';
     document.getElementById('reorderLimits').textContent = 'Loading current minimum and maximum…';
     document.getElementById('reorderRate').textContent = '';
     document.getElementById('reorderTotal').textContent = '—';
