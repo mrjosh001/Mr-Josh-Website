@@ -830,16 +830,24 @@ async function loadPlans(){
       catalogue=catalogue.concat(result.rows.map(function(p){
         var pid=String(p&&(p.id!=null?p.id:p.plan_id)||'');
         var listedInStockOnly=result.availableIds.indexOf(pid)>=0;
+        var explicit=typeof p.supplier_is_available==='boolean'?p.supplier_is_available:null;
+        // The supplier's default catalogue is explicitly in-stock-only.
+        // Use its membership as the live stock signal when the full catalogue
+        // omits is_available, but never override an explicit sold-out flag.
+        var resolved=explicit===false?false:(listedInStockOnly?true:(explicit===true?false:false));
+        var conflict=explicit===true&&!listedInStockOnly;
         return Object.assign({},p,{
-          supplier_is_available:typeof p.supplier_is_available==='boolean'?(p.supplier_is_available&&listedInStockOnly):null,
-          _availability_service_id:result.serviceId
+          supplier_is_available:conflict?null:resolved,
+          _availability_service_id:result.serviceId,
+          _stock_listed:listedInStockOnly,
+          _stock_conflict:conflict
         });
       }));
     });
+    // Verification is about both complete supplier scans, not whether every
+    // full-catalogue row contains an optional boolean flag.
     stockVerified=results.length===gotIds.length&&results.every(function(result){
-      return !result.error&&result.rows.every(function(p){
-        return p&&typeof p.supplier_is_available==='boolean';
-      });
+      return !result.error&&Array.isArray(result.rows)&&Array.isArray(result.availableIds);
     });
     if(!catalogue.length&&gotIds.length&&!results.some(function(result){return !result.error;})){
       throw new Error(gotPlansError||'GotSMS catalogue unavailable');
@@ -1097,7 +1105,7 @@ async function confirmRentAvailability(){
     // The supplier's default catalogue contains only plans with stock.
     // Require the plan to appear there as well as having is_available=true
     // in the include_unavailable catalogue before allowing checkout.
-    if(!fresh || !listedInStockOnly || typeof fresh.supplier_is_available!=='boolean' || fresh.supplier_is_available!==true){
+    if(!fresh || !listedInStockOnly || fresh.is_available===false || fresh.supplier_is_available===false){
       markPlanSoldOutInUi(selectedPlan.id);
       if(rb){ rb.disabled=true; rb.textContent='Sold out'; }
       if(err) err.textContent='No number available for this service right now.';
