@@ -810,8 +810,17 @@ async function loadPlans(){
     // marking sold-out plans with is_available=false.
     var tasks=await Promise.all([
       Promise.all(gotIds.map(async function(gotId){
-        try{return{serviceId:gotId,rows:await fetchAllGotSmsPlans(gotId,true)};}
-        catch(error){return{serviceId:gotId,error:error&&error.message||'Supplier catalogue unavailable'};}
+        try{
+          // Cross-check the complete catalogue against GotSMS's default
+          // in-stock-only catalogue. A plan is available only when it appears
+          // in BOTH responses and its explicit supplier flag is true.
+          var scans=await Promise.all([
+            fetchAllGotSmsPlans(gotId,true),
+            fetchAllGotSmsPlans(gotId,false)
+          ]);
+          var availableIds=scans[1].map(function(p){return String(p&&(p.id!=null?p.id:p.plan_id)||'');}).filter(Boolean);
+          return{serviceId:gotId,rows:scans[0],availableIds:availableIds};
+        }catch(error){return{serviceId:gotId,error:error&&error.message||'Supplier catalogue unavailable'};}
       })),
       gotIds.length?loadCarriers().catch(function(){return null;}):Promise.resolve()
     ]);
@@ -819,7 +828,12 @@ async function loadPlans(){
     results.forEach(function(result){
       if(result.error){gotPlansError=result.error;return;}
       catalogue=catalogue.concat(result.rows.map(function(p){
-        return Object.assign({},p,{_availability_service_id:result.serviceId});
+        var pid=String(p&&(p.id!=null?p.id:p.plan_id)||'');
+        var listedInStockOnly=result.availableIds.indexOf(pid)>=0;
+        return Object.assign({},p,{
+          supplier_is_available:typeof p.supplier_is_available==='boolean'?(p.supplier_is_available&&listedInStockOnly):null,
+          _availability_service_id:result.serviceId
+        });
       }));
     });
     stockVerified=results.length===gotIds.length&&results.every(function(result){
@@ -1064,20 +1078,26 @@ async function confirmRentAvailability(){
     // A single page can omit a 15-minute plan when the supplier catalogue is large.
     // Any failed page aborts verification instead of being misreported as sold out.
     var checkResults=await Promise.all(checkGotIds.map(async function(gotId){
-      return {serviceId:String(gotId),rows:await fetchAllGotSmsPlans(gotId,true)};
+      var scans=await Promise.all([
+        fetchAllGotSmsPlans(gotId,true),
+        fetchAllGotSmsPlans(gotId,false)
+      ]);
+      var availableIds=scans[1].map(function(p){return String(p&&(p.id!=null?p.id:p.plan_id)||'');});
+      return {serviceId:String(gotId),rows:scans[0],availableIds:availableIds};
     }));
-    var fresh=null;
+    var fresh=null,listedInStockOnly=false;
     checkResults.some(function(result){
       var hit=result.rows.find(function(p){
         var pid=p&&(p.id!=null?p.id:p.plan_id);
         return String(pid)===String(selectedPlan.id);
       });
-      if(hit){fresh=hit;return true;}
+      if(hit){fresh=hit;listedInStockOnly=result.availableIds.indexOf(String(selectedPlan.id))>=0;return true;}
       return false;
     });
-    // A missing plan or missing supplier availability flag is not treated as
-    // available. GotSMS's documented is_available flag is the source of truth.
-    if(!fresh || typeof fresh.supplier_is_available!=='boolean' || fresh.supplier_is_available!==true){
+    // The supplier's default catalogue contains only plans with stock.
+    // Require the plan to appear there as well as having is_available=true
+    // in the include_unavailable catalogue before allowing checkout.
+    if(!fresh || !listedInStockOnly || typeof fresh.supplier_is_available!=='boolean' || fresh.supplier_is_available!==true){
       markPlanSoldOutInUi(selectedPlan.id);
       if(rb){ rb.disabled=true; rb.textContent='Sold out'; }
       if(err) err.textContent='No number available for this service right now.';
