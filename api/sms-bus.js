@@ -1949,7 +1949,7 @@ async function gotsmsApplyAdminPlanPrices(options) {
     if (!ids.length) return list;
     const { data: rows } = await supabase
       .from('number_services')
-      .select('service_id, price, price_source, is_available')
+      .select('service_id, service_name, price, price_source, is_available')
       .eq('source', 'gotsms')
       .in('service_id', ids);
     const by = new Map((rows || []).map((r) => [String(r.service_id), r]));
@@ -5012,8 +5012,21 @@ export default async function handler(req, res) {
           const bySid = new Map((dbRows || []).map((r) => [String(r.service_id), r]));
           enriched = enriched.map((p) => {
             const db = bySid.get(String(p.id));
-            if (!db) return p;
             const out = { ...p };
+            // number_services.service_name is the authoritative customer-facing
+            // service identity for each plan. Strip only its trailing duration
+            // suffix so plans for the same service can be grouped accurately.
+            if (db && db.service_name) {
+              const label = String(db.service_name).trim().replace(/\\s*[·|]\\s*\\d+\\s*(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)\\s*$/i, '').trim();
+              if (label) out.service_name = label;
+            }
+            if (!out.service_name) {
+              const supplierService = p.service && typeof p.service === 'object'
+                ? (p.service.name || p.service.service_name || p.service.title)
+                : p.service;
+              if (supplierService) out.service_name = String(supplierService).trim();
+            }
+            if (!db) return out;
             if (db.price_source === 'admin' && db.price != null && Number(db.price) > 0) {
               out.price_ngn = Number(db.price);
               out.price_source = 'admin';
