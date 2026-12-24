@@ -81,7 +81,7 @@ const CUSTOMER_SOURCES = ['jap', 'casper', 'smmkings', 'peakerr'];
 // Reuse the complete pooled catalogue between paginated requests on a warm
 // serverless instance. Without this, every scroll batch downloads every
 // supplier's full catalogue and rebuilds category counts from scratch.
-const BOOSTER_CATALOG_CACHE_TTL_MS = 30000;
+const BOOSTER_CATALOG_CACHE_TTL_MS = 300000;
 const boosterCatalogCache = {
   categories: { expiresAt: 0, promise: null },
   services: { expiresAt: 0, promise: null }
@@ -939,6 +939,54 @@ async function fetchAllCustomerServiceRows() {
   });
 }
 
+/** Fetch only likely matches from Supabase before applying canonical platform/category rules. */
+async function fetchCatalogCandidateRows({ category, platform, tokens }) {
+  const terms = [];
+  const selectedKey = boosterCategoryGroupKey(category);
+  if (platform && platform !== 'all' && platform !== 'other') {
+    const aliases = BOOSTER_PLATFORM_KEYS[platform] || [platform];
+    terms.push(aliases.map(x => String(x).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()).filter(Boolean));
+  }
+  if (selectedKey) {
+    const [, context, actions] = selectedKey.split('|');
+    if (context) terms.push([context]);
+    for (const action of actions.split('+')) terms.push([action]);
+  }
+  for (const token of (tokens || [])) {
+    const safe = String(token).toLowerCase().replace(/[^a-z0-9]+/g, '');
+    if (safe.length >= 2 && !terms.some(group => group.includes(safe))) terms.push([safe]);
+  }
+  const groups = terms.filter(group => group.length);
+  const pageSize = 500;
+  const perSource = await Promise.all(CUSTOMER_SOURCES.map(async source => {
+    const rows = [];
+    for (let offset = 0; ; offset += pageSize) {
+      let query = supabase.from('booster_services')
+        .select('id,service_id,name,category,service_type,supplier_rate_usd,price_ngn,min_quantity,max_quantity,refill,cancel,is_available,source')
+        .eq('source', source)
+        .or('is_available.eq.true,is_available.is.null')
+        .not('category', 'ilike', '%telegram premium to any%')
+        .not('category', 'ilike', '%telegram stars to any%')
+        .order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      for (const group of groups) {
+        const clauses = group.flatMap(term => [
+          'name.ilike.%' + term + '%',
+          'category.ilike.%' + term + '%'
+        ]);
+        query = query.or(clauses.join(','));
+      }
+      const { data, error } = await query;
+      if (error) throw error;
+      const batch = Array.isArray(data) ? data : [];
+      rows.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return rows;
+  }));
+  return perSource.flat();
+}
+
 async function handleCatalog(req, res) {
   // Public to signed-in users — categories + optional services
   const category = (req.query?.category || '').toString().trim();
@@ -949,40 +997,35 @@ async function handleCatalog(req, res) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
 
-  // Full category set across every customer-facing supplier.
+  // Category metadata is needed only for the initial browse screen.
+  let categories = [];
   let catRows = [];
-  try {
-    catRows = await fetchAllCategoryRows();
-  } catch (e) {
-    return res.status(500).json({ success: false, message: e.message || 'Could not load categories' });
-  }
-  catRows = (catRows || []).filter(r => !telegramKind(r));
-  const categoryGroups = new Map();
-  for (const row of catRows) {
-    const rawCategory = String(row.category || '').trim();
-    const groupKey = boosterServiceCategoryKey(row) || (rawCategory ? ('raw|' + rawCategory.toLowerCase()) : null);
-    if (!groupKey) continue;
-    if (!categoryGroups.has(groupKey)) {
-      categoryGroups.set(groupKey, {
-        name: boosterServiceCategoryLabel(row),
-        count: 0,
-        sources: new Set()
-      });
+  if (!category && !q && (!platform || platform === 'all')) {
+    try {
+      catRows = await fetchAllCategoryRows();
+    } catch (e) {
+      return res.status(500).json({ success: false, message: e.message || 'Could not load categories' });
     }
-    const group = categoryGroups.get(groupKey);
-    group.count += 1;
-    const source = String(row.source || '').toLowerCase();
-    if (CUSTOMER_SOURCES.includes(source)) group.sources.add(source);
+    catRows = (catRows || []).filter(r => !telegramKind(r));
+    const categoryGroups = new Map();
+    for (const row of catRows) {
+      const rawCategory = String(row.category || '').trim();
+      const groupKey = boosterServiceCategoryKey(row) || (rawCategory ? ('raw|' + rawCategory.toLowerCase()) : null);
+      if (!groupKey) continue;
+      if (!categoryGroups.has(groupKey)) {
+        categoryGroups.set(groupKey, { name: boosterServiceCategoryLabel(row), count: 0, sources: new Set() });
+      }
+      const group = categoryGroups.get(groupKey);
+      group.count += 1;
+      const source = String(row.source || '').toLowerCase();
+      if (CUSTOMER_SOURCES.includes(source)) group.sources.add(source);
+    }
+    categories = Array.from(categoryGroups.values())
+      .map(group => ({ name: group.name, count: group.count, sources: Array.from(group.sources).sort() }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
-  const categories = Array.from(categoryGroups.values())
-    .map(group => ({
-      name: group.name,
-      count: group.count,
-      sources: Array.from(group.sources).sort()
-    }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
-  if (!category && !q) {
+  if (!category && !q && (!platform || platform === 'all')) {
     return res.status(200).json({
       success: true,
       mode: 'categories',
@@ -997,7 +1040,7 @@ async function handleCatalog(req, res) {
   let rows = [];
   if (tokens.length || platform || category) {
     try {
-      rows = await fetchAllCustomerServiceRows();
+      rows = await fetchCatalogCandidateRows({ category, platform, tokens });
     } catch (e) {
       return res.status(500).json({ success: false, message: e.message || 'Could not load services' });
     }
