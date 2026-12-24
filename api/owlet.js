@@ -1323,18 +1323,46 @@ async function handleRecommendations(req, res) {
     }
   }
 
+  // Build category-level evidence across suppliers and closely related service
+  // variants. A candidate still needs at least one completed, non-refunded
+  // order of its own; category evidence can then lift it when related variants
+  // demonstrate repeat demand. Exact-service evidence remains weighted higher.
+  const categoryStats = new Map();
+  for (const service of candidates) {
+    const exactKey = String(service.source || '').trim().toLowerCase() + '|' + String(service.service_id);
+    const metric = stats.get(exactKey);
+    const groupKey = boosterServiceCategoryKey(service);
+    if (!metric || !groupKey) continue;
+    const group = categoryStats.get(groupKey) || { completed: 0, recent60: 0, recent14: 0, latest: 0 };
+    group.completed += metric.completed;
+    group.recent60 += metric.recent60;
+    group.recent14 += metric.recent14;
+    group.latest = Math.max(group.latest, metric.latest);
+    categoryStats.set(groupKey, group);
+  }
+
   const ranked = candidates
     .map(service => {
       const key = String(service.source || '').trim().toLowerCase() + '|' + String(service.service_id);
       const metric = stats.get(key);
-      if (!metric || metric.completed < 2) return null;
-      // Require at least two completed, non-refunded orders for stronger evidence.
-      // Recent activity influences ranking without replacing the minimum threshold.
-      const score = metric.completed + metric.recent60 * 0.5 + metric.recent14 * 0.75;
-      return { service, metric, score };
+      const group = categoryStats.get(boosterServiceCategoryKey(service));
+      // Never recommend an unproven individual package. If it has at least one
+      // completed order, allow related variants in the same canonical
+      // platform/action category to contribute toward the two-order threshold.
+      if (!metric || metric.completed < 1 || (!group || group.completed < 2)) return null;
+      const exactQualified = metric.completed >= 2;
+      const score =
+        metric.completed * 2 +
+        group.completed * 0.35 +
+        metric.recent60 * 0.75 +
+        metric.recent14 * 1.25 +
+        group.recent60 * 0.15 +
+        group.recent14 * 0.25;
+      return { service, metric, group, exactQualified, score };
     })
     .filter(Boolean)
     .sort((a, b) =>
+      Number(b.exactQualified) - Number(a.exactQualified) ||
       b.score - a.score ||
       b.metric.completed - a.metric.completed ||
       b.metric.latest - a.metric.latest ||
