@@ -2469,7 +2469,12 @@ export default async function handler(req, res) {
   if (action === 'order') {
     return handleOrder(req, res);
   }
-  if (action === 'recommendations') {\n    const u = await requireUser(req);\n    if (!u.ok) return res.status(u.status).json({ success: false, message: u.message });\n    return handleRecommendations(req, res);\n  }\n  if (action === 'service_quote') {
+  if (action === 'recommendations') {
+    const u = await requireUser(req);
+    if (!u.ok) return res.status(u.status).json({ success: false, message: u.message });
+    return handleRecommendations(req, res);
+  }
+  if (action === 'service_quote') {
     return handleServiceQuote(req, res);
   }
   if (action === 'my_orders') {
