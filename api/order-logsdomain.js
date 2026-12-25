@@ -848,7 +848,11 @@ async function handleBulkmailProductOrder(req, res, body) {
       supplierResponse = { ok: false, status: 502, networkError: true, data: {} };
     }
 
-    if (supplierResponse.networkError || supplierResponse.status >= 500) {
+    const supplierData = supplierResponse.data || {};
+    // A parsed, explicit supplier rejection is definitive even when the supplier
+    // responds with HTTP 5xx. Only transport failures or 5xx responses without
+    // an explicit rejection are ambiguous and require reconciliation.
+    if (supplierResponse.networkError || (supplierResponse.status >= 500 && supplierData.success !== false)) {
       // Supplier may have accepted the request before the connection failed.
       // Keep the debit and mark pending review to prevent a duplicate supplier order.
       await supabase.from('orders').update({
@@ -866,7 +870,6 @@ async function handleBulkmailProductOrder(req, res, body) {
       return res.status(202).json({ success: true, pending: true, message: 'Your purchase is being confirmed. Do not submit it again. Contact support with reference ' + orderRef, order_id: orderRef });
     }
 
-    const supplierData = supplierResponse.data || {};
     if (!supplierResponse.ok || supplierData.success !== true) {
       const reason = String(supplierData.error || supplierData.message || 'BulkMail rejected the order').slice(0, 250);
       const refund = await refundWalletDebit(supabase, userId, debitId);
@@ -942,6 +945,21 @@ async function handleBulkmailProductOrder(req, res, body) {
       product_details: completed ? credentials : null, external_reference: orderRef
     });
 
+    // Notify admins for every supplier-accepted BulkMail purchase, including
+    // immediately delivered orders. Pending delivery is still a new purchase.
+    try {
+      await sendPushToAdmins(supabase, {
+        title: 'New BulkMail purchase',
+        body: customerProductName + ' ×' + quantity + ' · ₦' + Number(total).toLocaleString('en-NG') +
+          (completed ? ' · Completed' : ' · Delivery pending') +
+          ' · Customer: ' + String(customerId || userId) + ' · Ref: ' + orderRef,
+        url: '/admin.html',
+        type: 'admin_sale'
+      });
+    } catch (notificationError) {
+      console.error('[bulkmail purchase] admin purchase notification failed', orderRef, notificationError?.message || notificationError);
+    }
+
     if (completed) {
       await supabase.from('products').update({
         stock_quantity: Math.max(0, stock - quantity),
@@ -982,11 +1000,6 @@ async function handleBulkmailProductOrder(req, res, body) {
           wallet_debit_id: debitId, order_id: orderRef, supplier_order_id: supplierOrderId, source: 'bulkmail' } });
     }
 
-    try { await sendPushToAdmins(supabase, {
-      title: 'BulkMail order needs delivery review',
-      body: customerProductName + ' supplier accepted the purchase but delivery is pending. Ref: ' + orderRef,
-      url: '/admin.html', type: 'admin_review'
-    }); } catch (_) {}
     return res.status(202).json({ success: true, pending: true, delivery_pending_review: true,
       message: 'Your purchase was accepted and delivery is being confirmed. Do not purchase again.',
       order_id: orderRef, total_amount: total });
