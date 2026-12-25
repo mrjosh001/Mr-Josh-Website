@@ -2527,7 +2527,7 @@ async function getOverviewStats(body) {
     .gte('created_at', cutoff);
   if (endAt) smsQuery = smsQuery.lte('created_at', endAt);
   let boostQuery = supabase.from('booster_orders')
-    .select('price_ngn, charge_usd, quantity, source, service_id, service_name, category, raw, status, created_at')
+    .select('price_ngn, charge_usd, quantity, source, service_id, service_name, raw, status, created_at')
     .gte('created_at', cutoff);
   if (endAt) boostQuery = boostQuery.lte('created_at', endAt);
 
