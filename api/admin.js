@@ -1430,7 +1430,7 @@ async function listSmsOrdersHandle() {
   let { data, error } = await supabase
     .from('number_orders')
     .select('*')
-    .is('archived_at', 'is', null)
+    .is('archived_at', null)
     .order('created_at', { ascending: false })
     .limit(1000);
   if (error) {
