@@ -1318,7 +1318,7 @@ tbody tr:last-child td { border-bottom: 0 !important; }
  <div class="metric-card"><div class="metric-label" id="revenuePeriodLabel">Last 7 Days</div><div class="metric-value" id="mRevenueNgn">₦0</div><div class="metric-sub" id="mRevenueUsd">$0.00 USD</div></div>
  <div class="metric-card"><div class="metric-label">Sales</div><div class="metric-value" id="mSalesNgn">₦0</div><div class="metric-sub">Completed orders: Logs + SMS + Boosters</div></div>
  <div class="metric-card"><div class="metric-label">Profit</div><div class="metric-value" id="mProfitNgn" style="color:#34d399;">₦0</div><div class="metric-sub">After supplier cost</div></div>
- <div class="metric-card"><div class="metric-label">Wallet Balances</div><div class="metric-value" id="mTotalBalance">₦0</div><div class="metric-sub">All user wallets</div></div>
+ <div class="metric-card"><div class="metric-label">Wallet Balances</div><div class="metric-value" id="mTotalBalance">Loading…</div><div class="metric-sub">All user wallets</div></div>
  </div>
  </div>
  <div class="panel">
@@ -2834,6 +2834,10 @@ async function loadAllData() {
  if (_adminDataLoading) return;
  _adminDataLoading = true;
  try {
+ // Fetch the wallet aggregate independently from the full customer directory.
+ if (typeof loadWalletSummary === 'function') {
+   loadWalletSummary().catch(function(e){ console.error('wallet summary', e); });
+ }
  // Supplier balances are secondary to the first dashboard paint.
  // Start provider checks after the overview has rendered so external supplier
  // latency does not compete with the initial dashboard data.
@@ -5231,9 +5235,30 @@ function updateMetrics() {
  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
  set('mTotalUsers', total); set('mActiveUsers', activeCount); set('mInactiveUsers', inactiveCount);
  set('uTotalCount', total); set('uActiveCount', activeCount); set('uInactiveCount', inactiveCount);
- const totalBal = allProfiles.reduce((s, p) => s + (Number(p.balance) || 0), 0);
- set('mTotalBalance', '₦' + totalBal.toLocaleString(undefined, { maximumFractionDigits: 0 }));
  updateRevenueDisplay();
+}
+
+async function loadWalletSummary() {
+ const el = document.getElementById('mTotalBalance');
+ if (el && (!el.textContent || el.textContent === '₦0')) el.textContent = 'Loading…';
+ try {
+   const headers = await authHeaders();
+   headers['Content-Type'] = 'application/json';
+   const res = await fetch('/api/admin', {
+     method: 'POST',
+     headers,
+     body: JSON.stringify({ resource: 'wallet_summary' })
+   });
+   const data = await res.json().catch(() => ({}));
+   if (!res.ok || !data.success) throw new Error(data.message || 'Wallet summary request failed');
+   if (el) {
+     el.textContent = '₦' + Number(data.total_balance || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+     el.title = Number(data.profiles_count || 0).toLocaleString() + ' customer wallets';
+   }
+ } catch (e) {
+   if (el) el.textContent = 'Unavailable';
+   console.warn('Wallet summary failed:', e);
+ }
 }
 
 function updateRevenueDisplay() {
@@ -9063,3 +9088,72 @@ if (typeof sb !== 'undefined' && sb.auth) {
 
 
 <!-- Pull-to-refresh is provided by the shared /js/mj-pull-refresh.js implementation. -->
+
+
+<style id="mj-admin-visual-refresh-v2">
+:root { --admin-accent:#4f8cff; }
+body,.shell,.main { background:#080d18 !important; }
+.sidebar { width:268px !important; background:#0b1220 !important; border-right:1px solid rgba(148,163,184,.16) !important; box-shadow:18px 0 45px rgba(0,0,0,.24) !important; }
+.sidebar-brand { min-height:82px !important; border-bottom:1px solid rgba(148,163,184,.14) !important; }
+.brand-logo-img { max-width:154px !important; }
+.nav-list { padding:18px 13px 22px !important; }
+.nav-item { min-height:44px !important; margin:3px 0 !important; padding:11px 14px !important; border:1px solid transparent !important; border-radius:11px !important; color:#a7b4c8 !important; font-size:12.5px !important; font-weight:650 !important; }
+.nav-item i { width:18px; text-align:center; color:#8292aa; }
+.nav-item:hover { background:rgba(79,140,255,.10) !important; color:#f8fbff !important; transform:translateX(2px); }
+.nav-item.active { color:#fff !important; background:linear-gradient(100deg,rgba(37,99,235,.30),rgba(37,99,235,.09)) !important; border-color:rgba(96,165,250,.28) !important; box-shadow:inset 3px 0 #60a5fa,0 5px 18px rgba(37,99,235,.10) !important; }
+.nav-item.active i { color:#93c5fd !important; }
+.nav-sub { margin:5px 0 10px 11px !important; padding-left:10px !important; border-left:1px solid rgba(148,163,184,.17); }
+.nav-sub .nav-item { min-height:38px !important; font-size:11.5px !important; }
+.sidebar-footer { border-top:1px solid rgba(148,163,184,.14) !important; }
+.topbar { height:74px !important; padding:0 30px !important; background:rgba(10,16,29,.94) !important; border-bottom:1px solid rgba(148,163,184,.15) !important; backdrop-filter:blur(18px) !important; }
+.topbar h2 { color:#f8fafc !important; font-size:18px !important; font-weight:750 !important; }
+.tb-status { background:rgba(34,197,94,.10) !important; border:1px solid rgba(34,197,94,.18) !important; border-radius:999px !important; padding:7px 11px !important; }
+.content { padding:30px !important; }
+.tab-content { max-width:1700px; margin:0 auto; }
+#tab-overview > div:first-child { margin-bottom:24px !important; }
+#tab-overview > div:first-child > div > div:first-child > div:first-child { font-size:28px !important; font-weight:850 !important; color:#f8fafc !important; letter-spacing:-.045em !important; }
+#tab-overview > div:first-child > div > div:first-child > div:last-child { color:#91a0b7 !important; font-size:13px !important; }
+.panel { background:#101a2b !important; border:1px solid rgba(148,163,184,.15) !important; border-radius:17px !important; padding:22px !important; box-shadow:0 12px 34px rgba(0,0,0,.16) !important; }
+.panel-header { padding-bottom:14px !important; border-bottom:1px solid rgba(148,163,184,.12); margin-bottom:18px !important; }
+.panel-title { color:#e8eef8 !important; font-size:14px !important; letter-spacing:-.01em !important; }
+.panel-title::before { width:7px !important; height:7px !important; box-shadow:0 0 12px #4f8cff !important; }
+.metrics { gap:14px !important; }
+.metric-card { background:#142137 !important; border:1px solid rgba(148,163,184,.16) !important; border-radius:14px !important; min-height:122px !important; padding:19px !important; box-shadow:none !important; }
+.metric-card::before { height:3px !important; background:linear-gradient(90deg,#4f8cff,#38bdf8) !important; opacity:.9 !important; }
+.metric-card:hover { border-color:rgba(96,165,250,.48) !important; background:#172943 !important; transform:translateY(-3px) !important; }
+.metric-label { color:#9aabc3 !important; font-size:10px !important; letter-spacing:.09em !important; }
+.metric-value { color:#f8fafc !important; font-size:clamp(22px,2vw,29px) !important; font-weight:800 !important; letter-spacing:-.04em !important; }
+.metric-sub { color:#8495ae !important; font-size:11px !important; }
+#tab-overview .panel:first-of-type .metric-card:first-child { background:linear-gradient(145deg,#1d4ed8,#2563eb 60%,#1e40af) !important; border-color:rgba(147,197,253,.32) !important; }
+#tab-overview .panel:first-of-type .metric-card:first-child .metric-label,#tab-overview .panel:first-of-type .metric-card:first-child .metric-sub { color:rgba(255,255,255,.76) !important; }
+#tab-overview .panel:first-of-type .metric-card:first-child .metric-value { color:#fff !important; }
+input,select,textarea { background:#0b1424 !important; color:#e5edf8 !important; border:1px solid rgba(148,163,184,.22) !important; border-radius:10px !important; }
+input:focus,select:focus,textarea:focus { outline:none !important; border-color:#4f8cff !important; box-shadow:0 0 0 3px rgba(79,140,255,.13) !important; }
+.btn { border-radius:10px !important; font-weight:650 !important; }
+.btn-primary { background:linear-gradient(135deg,#3b82f6,#1d4ed8) !important; box-shadow:0 7px 20px rgba(37,99,235,.22) !important; }
+.table-wrap,.desktop-table { border:1px solid rgba(148,163,184,.16) !important; border-radius:12px !important; }
+thead th { background:#142137 !important; color:#a8b7cc !important; }
+tbody td { border-bottom-color:rgba(148,163,184,.10) !important; }
+tbody tr:hover td { background:rgba(79,140,255,.07) !important; }
+.modal { background:#101a2b !important; border:1px solid rgba(148,163,184,.2) !important; border-radius:18px !important; }
+:root[data-theme="light"] body,:root[data-theme="light"] .shell,:root[data-theme="light"] .main { background:#f3f6fb !important; }
+:root[data-theme="light"] .sidebar { background:#fff !important; border-right-color:#e2e8f0 !important; }
+:root[data-theme="light"] .nav-item { color:#475569 !important; }
+:root[data-theme="light"] .nav-item.active { color:#1d4ed8 !important; background:#eaf2ff !important; }
+:root[data-theme="light"] .nav-item.active i { color:#1d4ed8 !important; }
+:root[data-theme="light"] .topbar { background:rgba(255,255,255,.94) !important; border-bottom-color:#e2e8f0 !important; }
+:root[data-theme="light"] .topbar h2 { color:#0f172a !important; }
+:root[data-theme="light"] #tab-overview > div:first-child > div > div:first-child > div:first-child { color:#0f172a !important; }
+:root[data-theme="light"] .panel { background:#fff !important; border-color:#e2e8f0 !important; box-shadow:0 8px 24px rgba(15,23,42,.045) !important; }
+:root[data-theme="light"] .panel-title { color:#0f172a !important; }
+:root[data-theme="light"] .metric-card { background:#f8fafc !important; border-color:#e2e8f0 !important; }
+:root[data-theme="light"] .metric-label,:root[data-theme="light"] .metric-sub { color:#64748b !important; }
+:root[data-theme="light"] .metric-value { color:#0f172a !important; }
+:root[data-theme="light"] #tab-overview .panel:first-of-type .metric-card:first-child { background:linear-gradient(145deg,#1d4ed8,#2563eb 60%,#1e40af) !important; }
+:root[data-theme="light"] #tab-overview .panel:first-of-type .metric-card:first-child .metric-label,:root[data-theme="light"] #tab-overview .panel:first-of-type .metric-card:first-child .metric-sub,:root[data-theme="light"] #tab-overview .panel:first-of-type .metric-card:first-child .metric-value { color:#fff !important; }
+:root[data-theme="light"] input,:root[data-theme="light"] select,:root[data-theme="light"] textarea { background:#fff !important; color:#0f172a !important; border-color:#cbd5e1 !important; }
+@media (min-width:901px) { .sidebar { width:268px !important; } .main { margin-left:268px !important; width:calc(100% - 268px) !important; } }
+@media (max-width:900px) { .topbar { padding:0 16px !important; } .content { padding:18px 16px !important; } .sidebar { width:min(286px,86vw) !important; } }
+@media (max-width:600px) { .topbar { height:62px !important; } .content { padding:14px 12px 28px !important; } #tab-overview > div:first-child > div > div:first-child > div:first-child { font-size:24px !important; } .panel { padding:15px !important; } .metrics { gap:9px !important; } .metric-card { min-height:100px !important; padding:13px !important; } .metric-value { font-size:19px !important; } }
+</style>
+
