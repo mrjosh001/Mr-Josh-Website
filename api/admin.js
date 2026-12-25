@@ -1387,6 +1387,27 @@ async function listProfilesHandle() {
   return { status: 200, body: { success: true, data: data || [] } };
 }
 
+async function walletSummaryHandle() {
+  // Read only NGN balances independently of the full customer directory.
+  let total = 0;
+  let count = 0;
+  const pageSize = 1000;
+  for (let from = 0; from < 5000; from += pageSize) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('balance')
+      .range(from, from + pageSize - 1);
+    if (error) {
+      return { status: 500, body: { success: false, message: 'Could not load wallet summary: ' + error.message } };
+    }
+    const rows = data || [];
+    count += rows.length;
+    total += rows.reduce((sum, row) => sum + (Number(row.balance) || 0), 0);
+    if (rows.length < pageSize) break;
+  }
+  return { status: 200, body: { success: true, total_balance: total, profiles_count: count } };
+}
+
 async function listOrdersHandle() {
   // Service role: every log sale including manual_ / restock products
   let { data, error } = await supabase
@@ -4062,6 +4083,8 @@ export default async function handler(req, res) {
       else result = { status: 400, body: { success: false, message: 'Unknown sms action. Use "update", "bulk_reprice", or "update_pool_price".' } };
     } else if (resource === 'profiles' && (action === 'list' || !action)) {
       result = await listProfilesHandle();
+    } else if (resource === 'wallet_summary') {
+      result = await walletSummaryHandle();
     } else if (resource === 'orders' && (action === 'list' || !action)) {
       result = await listOrdersHandle();
     } else if (resource === 'sms_orders') {
