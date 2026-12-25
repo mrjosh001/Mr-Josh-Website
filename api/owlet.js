@@ -1239,6 +1239,8 @@ function japCustomFieldsForService(service){
 }
 function japCustomFieldForService(service){return japCustomFieldsForService(service).find(f=>f.key==='comments')||japCustomFieldsForService(service)[0]||null;}
 
+const boosterRecommendationRankCache = new Map();
+
 async function handleRecommendations(req, res) {
   // Recommendations must never be served from an HTTP/CDN cache. The final
   // availability check below also protects against the in-memory catalogue cache.
@@ -1252,131 +1254,146 @@ async function handleRecommendations(req, res) {
   }
 
   const selectedKey = boosterCategoryGroupKey(category);
-  let serviceRows = [];
-  try {
-    // Use the complete available customer catalogue. The previous candidate
-    // lookup combined several text-search clauses before canonical matching,
-    // which could omit valid services whose names/categories use different wording.
-    serviceRows = await fetchAllCustomerServiceRows();
-  } catch (serviceError) {
-    console.error('[booster recommendations] service lookup failed', serviceError.message);
-    return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
-  }
+  const rankCacheKey = platform + '|' + selectedKey;
+  const cachedRank = boosterRecommendationRankCache.get(rankCacheKey);
+  let ranked = cachedRank && cachedRank.expiresAt > Date.now() ? cachedRank.data : null;
 
-  const candidates = (serviceRows || []).filter(service => {
-    if (telegramKind(service) || boosterServicePlatform(service) !== platform) return false;
-    const serviceKey = boosterServiceCategoryKey(service);
-    return selectedKey && serviceKey
-      ? serviceKey === selectedKey
-      : boosterCategoryMatches(category, service.category);
-  });
-  if (!candidates.length) return res.status(200).json({ success: true, data: [] });
-
-  // Match history by BOTH supplier and service ID. IDs can overlap between panels.
-  const candidatesBySource = new Map();
-  for (const service of candidates) {
-    const source = String(service.source || '').trim().toLowerCase();
-    if (!CUSTOMER_SOURCES.includes(source)) continue;
-    if (!candidatesBySource.has(source)) candidatesBySource.set(source, new Set());
-    candidatesBySource.get(source).add(String(service.service_id));
-  }
-
-  const now = Date.now();
-  const stats = new Map();
-  const pageSize = 1000;
-  const idBatchSize = 150;
-
-  // Paginate the complete completed-order history instead of stopping at the
-  // first 10,000 rows. Chunk IDs to keep PostgREST query URLs bounded.
-  for (const [source, idSet] of candidatesBySource.entries()) {
-    const ids = [...idSet];
-    for (let batchStart = 0; batchStart < ids.length; batchStart += idBatchSize) {
-      const idBatch = ids.slice(batchStart, batchStart + idBatchSize);
-      for (let offset = 0; ; offset += pageSize) {
-        const { data: orders, error: orderError } = await supabase
-          .from('booster_orders')
-          .select('source,service_id,created_at,refund_ngn')
-          .eq('source', source)
-          .in('service_id', idBatch)
-          .ilike('status', 'completed')
-          .order('created_at', { ascending: false })
-          .range(offset, offset + pageSize - 1);
-
-        if (orderError) {
-          console.error('[booster recommendations] order stats lookup failed', orderError.message);
-          return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
-        }
-
-        const batch = Array.isArray(orders) ? orders : [];
-        for (const order of batch) {
-          if (Number(order.refund_ngn || 0) > 0) continue;
-          const key = source + '|' + String(order.service_id || '');
-          const createdAt = Date.parse(order.created_at || '');
-          const entry = stats.get(key) || { completed: 0, recent60: 0, recent14: 0, latest: 0 };
-          entry.completed += 1;
-          if (Number.isFinite(createdAt)) {
-            entry.latest = Math.max(entry.latest, createdAt);
-            const age = now - createdAt;
-            if (age <= 60 * 24 * 60 * 60 * 1000) entry.recent60 += 1;
-            if (age <= 14 * 24 * 60 * 60 * 1000) entry.recent14 += 1;
+  if (!ranked) {
+    const selectedKey = boosterCategoryGroupKey(category);
+    let serviceRows = [];
+    try {
+      // Use the complete available customer catalogue. The previous candidate
+      // lookup combined several text-search clauses before canonical matching,
+      // which could omit valid services whose names/categories use different wording.
+      serviceRows = await fetchAllCustomerServiceRows();
+    } catch (serviceError) {
+      console.error('[booster recommendations] service lookup failed', serviceError.message);
+      return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
+    }
+  
+    const candidates = (serviceRows || []).filter(service => {
+      if (telegramKind(service) || boosterServicePlatform(service) !== platform) return false;
+      const serviceKey = boosterServiceCategoryKey(service);
+      return selectedKey && serviceKey
+        ? serviceKey === selectedKey
+        : boosterCategoryMatches(category, service.category);
+    });
+    if (!candidates.length) return res.status(200).json({ success: true, data: [] });
+  
+    // Match history by BOTH supplier and service ID. IDs can overlap between panels.
+    const candidatesBySource = new Map();
+    for (const service of candidates) {
+      const source = String(service.source || '').trim().toLowerCase();
+      if (!CUSTOMER_SOURCES.includes(source)) continue;
+      if (!candidatesBySource.has(source)) candidatesBySource.set(source, new Set());
+      candidatesBySource.get(source).add(String(service.service_id));
+    }
+  
+    const now = Date.now();
+    const stats = new Map();
+    const pageSize = 1000;
+    const idBatchSize = 150;
+  
+    // Paginate the complete completed-order history instead of stopping at the
+    // first 10,000 rows. Chunk IDs to keep PostgREST query URLs bounded.
+    for (const [source, idSet] of candidatesBySource.entries()) {
+      const ids = [...idSet];
+      for (let batchStart = 0; batchStart < ids.length; batchStart += idBatchSize) {
+        const idBatch = ids.slice(batchStart, batchStart + idBatchSize);
+        for (let offset = 0; ; offset += pageSize) {
+          const { data: orders, error: orderError } = await supabase
+            .from('booster_orders')
+            .select('source,service_id,created_at,refund_ngn')
+            .eq('source', source)
+            .in('service_id', idBatch)
+            .ilike('status', 'completed')
+            .order('created_at', { ascending: false })
+            .range(offset, offset + pageSize - 1);
+  
+          if (orderError) {
+            console.error('[booster recommendations] order stats lookup failed', orderError.message);
+            return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
           }
-          stats.set(key, entry);
+  
+          const batch = Array.isArray(orders) ? orders : [];
+          for (const order of batch) {
+            if (Number(order.refund_ngn || 0) > 0) continue;
+            const key = source + '|' + String(order.service_id || '');
+            const createdAt = Date.parse(order.created_at || '');
+            const entry = stats.get(key) || { completed: 0, recent60: 0, recent14: 0, latest: 0 };
+            entry.completed += 1;
+            if (Number.isFinite(createdAt)) {
+              entry.latest = Math.max(entry.latest, createdAt);
+              const age = now - createdAt;
+              if (age <= 60 * 24 * 60 * 60 * 1000) entry.recent60 += 1;
+              if (age <= 14 * 24 * 60 * 60 * 1000) entry.recent14 += 1;
+            }
+            stats.set(key, entry);
+          }
+  
+          if (batch.length < pageSize) break;
         }
-
-        if (batch.length < pageSize) break;
       }
     }
+  
+    // Build category-level evidence across suppliers and closely related service
+    // variants. A candidate still needs at least one completed, non-refunded
+    // order of its own; category evidence can then lift it when related variants
+    // demonstrate repeat demand. Exact-service evidence remains weighted higher.
+    const categoryStats = new Map();
+    for (const service of candidates) {
+      const exactKey = String(service.source || '').trim().toLowerCase() + '|' + String(service.service_id);
+      const metric = stats.get(exactKey);
+      const groupKey = boosterServiceCategoryKey(service);
+      if (!metric || !groupKey) continue;
+      const group = categoryStats.get(groupKey) || { completed: 0, recent60: 0, recent14: 0, latest: 0 };
+      group.completed += metric.completed;
+      group.recent60 += metric.recent60;
+      group.recent14 += metric.recent14;
+      group.latest = Math.max(group.latest, metric.latest);
+      categoryStats.set(groupKey, group);
+    }
+  
+    ranked = candidates
+      .map(service => {
+        const key = String(service.source || '').trim().toLowerCase() + '|' + String(service.service_id);
+        const metric = stats.get(key);
+        const group = categoryStats.get(boosterServiceCategoryKey(service));
+        // Never recommend an unproven individual package. If it has at least one
+        // completed order, allow related variants in the same canonical
+        // platform/action category to contribute toward the two-order threshold.
+        if (!metric || metric.completed < 1 || (!group || group.completed < 2)) return null;
+        const exactQualified = metric.completed >= 2;
+        const score =
+          metric.completed * 2 +
+          group.completed * 0.35 +
+          metric.recent60 * 0.75 +
+          metric.recent14 * 1.25 +
+          group.recent60 * 0.15 +
+          group.recent14 * 0.25;
+        return { service, metric, group, exactQualified, score };
+      })
+      .filter(Boolean)
+      .sort((a, b) =>
+        Number(b.exactQualified) - Number(a.exactQualified) ||
+        b.score - a.score ||
+        b.metric.completed - a.metric.completed ||
+        b.metric.latest - a.metric.latest ||
+        String(a.service.name || '').localeCompare(String(b.service.name || ''))
+      )
+      .map(item => ({
+        ...item.service,
+        price_ngn: floorSellNgn(item.service.price_ngn, item.service.service_id)
+      }));
+  
+      // Cache only the ranking inputs. Live availability is still checked below
+    // on every request, so hidden or disabled services are never served stale.
+    if (boosterRecommendationRankCache.size > 100) {
+      const oldestKey = boosterRecommendationRankCache.keys().next().value;
+      if (oldestKey) boosterRecommendationRankCache.delete(oldestKey);
+    }
+    boosterRecommendationRankCache.set(rankCacheKey, { data: ranked, expiresAt: Date.now() + 60 * 1000 });
   }
-
-  // Build category-level evidence across suppliers and closely related service
-  // variants. A candidate still needs at least one completed, non-refunded
-  // order of its own; category evidence can then lift it when related variants
-  // demonstrate repeat demand. Exact-service evidence remains weighted higher.
-  const categoryStats = new Map();
-  for (const service of candidates) {
-    const exactKey = String(service.source || '').trim().toLowerCase() + '|' + String(service.service_id);
-    const metric = stats.get(exactKey);
-    const groupKey = boosterServiceCategoryKey(service);
-    if (!metric || !groupKey) continue;
-    const group = categoryStats.get(groupKey) || { completed: 0, recent60: 0, recent14: 0, latest: 0 };
-    group.completed += metric.completed;
-    group.recent60 += metric.recent60;
-    group.recent14 += metric.recent14;
-    group.latest = Math.max(group.latest, metric.latest);
-    categoryStats.set(groupKey, group);
-  }
-
-  const ranked = candidates
-    .map(service => {
-      const key = String(service.source || '').trim().toLowerCase() + '|' + String(service.service_id);
-      const metric = stats.get(key);
-      const group = categoryStats.get(boosterServiceCategoryKey(service));
-      // Never recommend an unproven individual package. If it has at least one
-      // completed order, allow related variants in the same canonical
-      // platform/action category to contribute toward the two-order threshold.
-      if (!metric || metric.completed < 1 || (!group || group.completed < 2)) return null;
-      const exactQualified = metric.completed >= 2;
-      const score =
-        metric.completed * 2 +
-        group.completed * 0.35 +
-        metric.recent60 * 0.75 +
-        metric.recent14 * 1.25 +
-        group.recent60 * 0.15 +
-        group.recent14 * 0.25;
-      return { service, metric, group, exactQualified, score };
-    })
-    .filter(Boolean)
-    .sort((a, b) =>
-      Number(b.exactQualified) - Number(a.exactQualified) ||
-      b.score - a.score ||
-      b.metric.completed - a.metric.completed ||
-      b.metric.latest - a.metric.latest ||
-      String(a.service.name || '').localeCompare(String(b.service.name || ''))
-    )
-    .map(item => ({
-      ...item.service,
-      price_ngn: floorSellNgn(item.service.price_ngn, item.service.service_id)
-    }));
 
   // The shared catalogue cache can briefly contain services hidden after it
   // was populated. Re-check every ranked candidate against the live database
