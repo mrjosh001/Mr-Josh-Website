@@ -2531,16 +2531,29 @@ async function getOverviewStats(body) {
     .gte('created_at', cutoff);
   if (endAt) boostQuery = boostQuery.lte('created_at', endAt);
 
+  // Supabase returns at most its configured page size by default. Paginate catalogues
+  // so cost matching is not silently limited to the first 1,000 services/products.
+  async function fetchAllCatalogRows(table, columns) {
+    const rows = [];
+    const pageSize = 1000;
+    for (let from = 0; from < 100000; from += pageSize) {
+      const page = await supabase.from(table).select(columns)
+        .order('id', { ascending: true }).range(from, from + pageSize - 1);
+      if (page.error) return { data: rows, error: page.error };
+      const batch = page.data || [];
+      rows.push(...batch);
+      if (batch.length < pageSize) return { data: rows, error: null };
+    }
+    return { data: rows, error: new Error(table + ' catalogue exceeded the 100,000-row safety limit') };
+  }
+
   const [smsRes, boostRes, productsRes, smsSvcRes, boostSvcRes] = await Promise.all([
     smsQuery,
     boostQuery,
-    supabase.from('products')
-      .select('id, product_key, name, supplier_price'),
-    // Catalog fallback when number_orders.supplier_price was never saved (old Server 2 rows)
-    supabase.from('number_services')
-      .select('service_id, country_id, supplier_price, source'),
-    supabase.from('booster_services')
-      .select('source, service_id, supplier_rate_usd, category, name')
+    fetchAllCatalogRows('products', 'id, product_key, name, supplier_price'),
+    // Catalog fallback when number_orders.supplier_price was never saved (old SMS rows)
+    fetchAllCatalogRows('number_services', 'id, service_id, country_id, supplier_price, source'),
+    fetchAllCatalogRows('booster_services', 'id, source, service_id, supplier_rate_usd, category, name')
   ]);
 
   if (logsRes.error) return { status: 500, body: { success: false, message: 'Logs stats failed: ' + logsRes.error.message } };
