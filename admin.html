@@ -2702,20 +2702,7 @@ async function loadAllData() {
    _overviewStatsLoaded = true;
    loadOverviewStats('7days').catch(function(e){ _overviewStatsLoaded = false; console.error('overview stats', e); });
  }
- // Let the overview paint before fetching its supporting summary data.
- // Mark requests before scheduling to avoid duplicate loads from tab clicks.
- if (!_profilesLoaded) {
-   _profilesLoaded = true;
-   setTimeout(function(){
-     loadProfiles().catch(function(e){ _profilesLoaded = false; console.error('profiles', e); });
-   }, 700);
- }
- if (!_ordersLoaded) {
-   _ordersLoaded = true;
-   setTimeout(function(){
-     tryLoadOrders().catch(function(e){ _ordersLoaded = false; console.error('orders', e); });
-   }, 900);
- }
+ // Customer and order tables load only when their own tabs are opened.
  // Keep supplier sync status recovery non-blocking.
  try { if (typeof resumeGrizzlySyncIfRunning === 'function') resumeGrizzlySyncIfRunning(); } catch (e) {}
  } finally {
@@ -8073,14 +8060,6 @@ function switchTab(name) {
      _overviewStatsLoaded = true;
      loadOverviewStats(document.getElementById('revenuePeriod')?.value || '7days')
        .catch(function(e){ _overviewStatsLoaded = false; console.error('overview stats', e); });
-   }
-   if (!_profilesLoaded) {
-     _profilesLoaded = true;
-     loadProfiles().catch(function(e){ _profilesLoaded = false; console.error('profiles', e); });
-   }
-   if (!_ordersLoaded) {
-     _ordersLoaded = true;
-     tryLoadOrders().catch(function(e){ _ordersLoaded = false; console.error('orders', e); });
    }
  }
  // Lazy-load expensive datasets only when their tab is opened.
