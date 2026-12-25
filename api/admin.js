@@ -2525,7 +2525,7 @@ async function getOverviewStats(body) {
 
   const logsQueryForPage = () => {
     let q = supabase.from('orders')
-      .select('amount, quantity, product_key, product_code, product_name, product_id, product_type, order_id, status')
+      .select('amount, quantity, product_code, product_name, product_id, product_type, order_id, status')
       .eq('status', 'completed')
       .gte('created_at', cutoff)
       .order('created_at', { ascending: true });
@@ -2569,7 +2569,7 @@ async function getOverviewStats(body) {
   if (logsRes.error && /column|schema cache/i.test(logsRes.error.message || '')) {
     logsRes = await fetchAllRows(() => {
       let q = supabase.from('orders')
-        .select('amount, quantity, product_name, product_type, order_id, status')
+        .select('amount, quantity, product_code, product_name, product_id, product_type, order_id, status')
           .eq('status', 'completed')
         .gte('created_at', cutoff)
         .order('created_at', { ascending: true });
