@@ -1294,8 +1294,9 @@ async function handleRecommendations(req, res) {
     const pageSize = 1000;
     const idBatchSize = 150;
   
-    // Paginate the complete completed-order history instead of stopping at the
-    // first 10,000 rows. Chunk IDs to keep PostgREST query URLs bounded.
+    // Recommendation ranking uses a rolling 60-day window. Scanning lifetime
+    // order history on every cold serverless instance made this endpoint slow.
+    // Keep pagination within the bounded window so high-volume categories remain accurate.
     for (const [source, idSet] of candidatesBySource.entries()) {
       const ids = [...idSet];
       for (let batchStart = 0; batchStart < ids.length; batchStart += idBatchSize) {
@@ -1307,6 +1308,7 @@ async function handleRecommendations(req, res) {
             .eq('source', source)
             .in('service_id', idBatch)
             .ilike('status', 'completed')
+            .gte('created_at', new Date(now - 60 * 24 * 60 * 60 * 1000).toISOString())
             .order('created_at', { ascending: false })
             .range(offset, offset + pageSize - 1);
   
@@ -1392,7 +1394,7 @@ async function handleRecommendations(req, res) {
       const oldestKey = boosterRecommendationRankCache.keys().next().value;
       if (oldestKey) boosterRecommendationRankCache.delete(oldestKey);
     }
-    boosterRecommendationRankCache.set(rankCacheKey, { data: ranked, expiresAt: Date.now() + 60 * 1000 });
+    boosterRecommendationRankCache.set(rankCacheKey, { data: ranked, expiresAt: Date.now() + 5 * 60 * 1000 });
   }
 
   // The shared catalogue cache can briefly contain services hidden after it
@@ -1426,13 +1428,41 @@ async function handleRecommendations(req, res) {
     }
   }
 
-  const currentlyAvailable = ranked.filter(item =>
-    liveAvailability.has(String(item.source || '').trim().toLowerCase() + '|' + String(item.service_id))
-  );
-
-  // Apply the four-item limit only AFTER live availability filtering. Otherwise
-  // hidden services can occupy ranking slots and crowd out valid recommendations.
-  return res.status(200).json({ success: true, data: currentlyAvailable.slice(0, 4) });
+  // Check candidates in ranked batches and stop once four live services are
+  // confirmed. This avoids a large availability query for every ranked item.
+  const currentlyAvailable = [];
+  for (let start = 0; start < ranked.length && currentlyAvailable.length < 4; start += 40) {
+    const batch = ranked.slice(start, start + 40);
+    const bySource = new Map();
+    for (const item of batch) {
+      const source = String(item.source || '').trim().toLowerCase();
+      if (!CUSTOMER_SOURCES.includes(source)) continue;
+      if (!bySource.has(source)) bySource.set(source, []);
+      bySource.get(source).push(String(item.service_id));
+    }
+    const available = new Set();
+    for (const [source, ids] of bySource.entries()) {
+      const { data: rows, error } = await supabase
+        .from('booster_services')
+        .select('source,service_id')
+        .eq('source', source)
+        .in('service_id', ids)
+        .or('is_available.eq.true,is_available.is.null');
+      if (error) {
+        console.error('[booster recommendations] live availability check failed', error.message);
+        return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
+      }
+      for (const row of (rows || [])) {
+        available.add(String(row.source || '').trim().toLowerCase() + '|' + String(row.service_id));
+      }
+    }
+    for (const item of batch) {
+      const key = String(item.source || '').trim().toLowerCase() + '|' + String(item.service_id);
+      if (available.has(key)) currentlyAvailable.push(item);
+      if (currentlyAvailable.length === 4) break;
+    }
+  }
+  return res.status(200).json({ success: true, data: currentlyAvailable });
 }
 
 async function handleServiceQuote(req, res) {
