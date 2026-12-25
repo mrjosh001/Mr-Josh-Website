@@ -1412,7 +1412,9 @@ async function listOrdersHandle() {
   // Service role: every log sale including manual_ / restock products
   let { data, error } = await supabase
     .from('orders')
-    .select('*')
+    // Return only fields used by the LOGS Orders list and order-detail modal.
+    // Avoid transferring unrelated order metadata on every tab open.
+    .select('id, order_id, user_id, product_code, product_name, product_type, description, quantity, amount, status, created_at, login_credentials, login_credentials_raw')
     .order('created_at', { ascending: false })
     .limit(1000);
   if (error) {
