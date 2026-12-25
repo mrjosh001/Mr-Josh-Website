@@ -1930,7 +1930,7 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  <div class="metric-card"><div class="metric-label">Revenue</div><div class="metric-value" id="esimMetRev">—</div><div class="metric-sub">Paid on this page</div></div>
  </div>
  <div class="search-row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
- <input type="search" id="esimOrderSearch" placeholder="Search order ref, email, IMEI or plan…" style="flex:1;min-width:200px;" onkeydown="if(event.key==='Enter'){triggerEsimOrderSearch()}">
+ <input type="search" id="esimOrderSearch" placeholder="Search phone number, order ref, email, IMEI or plan…" style="flex:1;min-width:200px;" onkeydown="if(event.key==='Enter'){triggerEsimOrderSearch()}">
  <select id="esimOrderFilter" onchange="renderEsimOrders()" style="width:auto;">
  <option value="all">All orders</option>
  <option value="waiting" selected>Awaiting QR delivery</option>
