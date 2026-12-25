@@ -2589,7 +2589,7 @@ async function getOverviewStats(body) {
     ]) {
       if (k && svcCostUsd.has(k)) {
         const v = Number(svcCostUsd.get(k));
-        if (v > 0 && v < 50) return v;
+        if (v > 0) return v;
       }
     }
     return 0;
@@ -2688,7 +2688,7 @@ async function getOverviewStats(body) {
   if (boostRes.error) {
     console.warn('[overview] booster_orders:', boostRes.error.message);
     // Retry with minimal columns
-    let retryQ = supabase.from('booster_orders').select('price_ngn, quantity, source, service_id, service_name, category, status, created_at').gte('created_at', cutoff);
+    let retryQ = supabase.from('booster_orders').select('price_ngn, quantity, source, service_id, service_name, status, created_at').gte('created_at', cutoff);
     if (endAt) retryQ = retryQ.lte('created_at', endAt);
     const retry = await retryQ;
     if (!retry.error) boostRows = retry.data || [];
