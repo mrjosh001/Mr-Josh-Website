@@ -2531,7 +2531,7 @@ async function getOverviewStats(body) {
 
   const logsQueryForPage = () => {
     let q = supabase.from('orders')
-      .select('amount, quantity, product_key, product_code, product_name, product_id, status')
+      .select('amount, quantity, product_key, product_code, product_name, product_id, product_type, order_id, status')
       .eq('status', 'completed')
       .gte('created_at', cutoff)
       .order('created_at', { ascending: true });
@@ -2575,7 +2575,7 @@ async function getOverviewStats(body) {
   if (logsRes.error && /column|schema cache/i.test(logsRes.error.message || '')) {
     logsRes = await fetchAllRows(() => {
       let q = supabase.from('orders')
-        .select('amount, quantity, product_name, status')
+        .select('amount, quantity, product_name, product_type, order_id, status')
           .eq('status', 'completed')
         .gte('created_at', cutoff)
         .order('created_at', { ascending: true });
@@ -2618,17 +2618,19 @@ async function getOverviewStats(body) {
   const productKeys = logRowsForLookup.map(r => r.product_key || r.product_code);
   const productIds = logRowsForLookup.map(r => r.product_id);
   const productNames = logRowsForLookup.map(r => r.product_name);
+  const proxyOrderRefs = logRowsForLookup.filter(r => String(r.product_type || '').toLowerCase() === 'proxy').map(r => r.order_id);
   const smsServiceIds = smsRowsForLookup.filter(r => !(Number(r.supplier_price) > 0)).map(r => r.service_id);
   const boostServiceIds = boostRowsForLookup
     .filter(r => !(Number(r.raw && r.raw._mj_supplier_cost_usd) > 0))
     .map(r => r.service_id);
 
-  const [productsByKey, productsById, productsByName, smsSvcRows, boostSvcRows] = await Promise.all([
+  const [productsByKey, productsById, productsByName, smsSvcRows, boostSvcRows, proxyOrderRows] = await Promise.all([
     fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'product_key', productKeys),
     fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'id', productIds),
     fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'name', productNames),
     fetchMatchingCatalogRowsBySource('number_services', 'id, service_id, country_id, supplier_price, source', smsServiceIds, [...new Set(smsRowsForLookup.map(r => String(r.source || '').trim()).filter(Boolean))]),
-    fetchMatchingCatalogRowsBySource('booster_services', 'id, source, service_id, supplier_rate_usd, category, name', boostServiceIds, [...new Set(boostRowsForLookup.map(r => String(r.source || '').trim()).filter(Boolean))])
+    fetchMatchingCatalogRowsBySource('booster_services', 'id, source, service_id, supplier_rate_usd, category, name', boostServiceIds, [...new Set(boostRowsForLookup.map(r => String(r.source || '').trim()).filter(Boolean))]),
+    fetchMatchingCatalogRows('bulkmail_proxy_orders', 'order_ref, supplier_price_usd', 'order_ref', proxyOrderRefs)
   ]);
   const productsRes = { data: [...productsByKey, ...productsById, ...productsByName], error: null };
   const smsSvcRes = { data: smsSvcRows, error: null };
@@ -2733,6 +2735,7 @@ async function getOverviewStats(body) {
   const productByKey = new Map();
   const productById = new Map();
   const productByName = new Map();
+  const proxyCostByOrderRef = new Map((proxyOrderRows || []).map(r => [String(r.order_ref || ''), Number(r.supplier_price_usd || 0)]));
   for (const p of productList) {
     if (p.product_key) productByKey.set(String(p.product_key), p);
     if (p.id != null) productById.set(String(p.id), p);
@@ -2747,6 +2750,12 @@ async function getOverviewStats(body) {
     const paid = Number(r.amount || 0);
     const qty = Math.max(1, Number(r.quantity) || 1);
     const key = r.product_key || r.product_code;
+    if (String(r.product_type || '').toLowerCase() === 'proxy') {
+      const supplierUsd = proxyCostByOrderRef.get(String(r.order_id || '')) || 0;
+      const costNgn = supplierUsd > 0 ? supplierUsd * usdToNgn : 0;
+      if (!(costNgn > 0) || !Number.isFinite(costNgn)) { logsMissingCost += 1; return s; }
+      return s + (paid - costNgn);
+    }
     let product = null;
     if (key) product = productByKey.get(String(key));
     if (!product && r.product_id != null) product = productById.get(String(r.product_id));
