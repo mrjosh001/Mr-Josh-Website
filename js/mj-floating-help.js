@@ -84,7 +84,7 @@
     '<div class="mj-page-help-popup" id="mj-page-help-popup" role="dialog" aria-label="MJ Hub support options">' +
       '<div class="mj-page-help-head"><h3>MJ Hub Support</h3><p>In-app desk · WhatsApp · Telegram</p><div class="mj-page-help-status"><span class="mj-page-help-dot"></span><span>Online · usually replies within a few hours</span></div></div>' +
       '<nav class="mj-page-help-links" aria-label="Support channels">' +
-        '<a href="/dashboard.html?openSupport=1" aria-label="Open in-app chat"><span class="mj-page-help-icon"><i class="fa-solid fa-comments" aria-hidden="true"></i></span><span class="mj-page-help-copy"><strong>In-app chat</strong><small>Message our team here</small></span></a>' +
+        '<a href="#in-app-support" data-mj-open-support="1" aria-label="Open in-app chat"><span class="mj-page-help-icon"><i class="fa-solid fa-comments" aria-hidden="true"></i></span><span class="mj-page-help-copy"><strong>In-app chat</strong><small>Message our team here</small></span></a>' +
         '<a href="https://wa.me/2347026502927?text=Hello%20Admin%2C%20I%27ve%20a%20complain%20%2F%20enquiry%20on%20MJ%20Hub" target="_blank" rel="noopener noreferrer"><span class="mj-page-help-icon whatsapp"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span><span class="mj-page-help-copy"><strong>WhatsApp</strong><small>Chat with support</small></span></a>' +
         '<a href="https://t.me/mj_hub_tg" target="_blank" rel="noopener noreferrer"><span class="mj-page-help-icon telegram"><i class="fa-brands fa-telegram" aria-hidden="true"></i></span><span class="mj-page-help-copy"><strong>Telegram</strong><small>Community &amp; support</small></span></a>' +
         '<a href="/dashboard.html?openHelp=1" aria-label="Open help centre"><span class="mj-page-help-icon"><i class="fa-solid fa-circle-question" aria-hidden="true"></i></span><span class="mj-page-help-copy"><strong>Help centre</strong><small>FAQs, policies &amp; guides</small></span></a>' +
@@ -92,6 +92,53 @@
     '</div>' +
     '<button class="mj-page-help-toggle" type="button" aria-label="Open support" aria-expanded="false" aria-controls="mj-page-help-popup"><i class="fa-solid fa-headset" aria-hidden="true"></i><span class="mj-page-help-label">Help</span></button>';
   (document.body || document.documentElement).appendChild(widget);
+
+  var supportScriptPromise = null;
+  function openInPageSupport() {
+    close();
+    if (typeof window.openMjSupportPanel === 'function' && document.getElementById('mjSupportPanel')) {
+      window.openMjSupportPanel();
+      return;
+    }
+    if (!supportScriptPromise) {
+      supportScriptPromise = new Promise(function (resolve, reject) {
+        var existing = document.querySelector('script[data-mj-support-chat]');
+        if (existing) {
+          if (window.__mjSharedSupportReady && document.getElementById('mjSupportPanel')) { resolve(); return; }
+          existing.addEventListener('load', resolve, { once: true });
+          existing.addEventListener('error', reject, { once: true });
+          return;
+        }
+        var script = document.createElement('script');
+        script.src = '/js/mj-support-chat.js';
+        script.async = true;
+        script.dataset.mjSupportChat = '1';
+        script.onload = resolve;
+        script.onerror = reject;
+        (document.head || document.documentElement).appendChild(script);
+      });
+    }
+    supportScriptPromise.then(function () {
+      var attempts = 0;
+      (function openWhenReady() {
+        if (typeof window.openMjSupportPanel === 'function' && document.getElementById('mjSupportPanel')) {
+          window.openMjSupportPanel();
+        } else if (++attempts < 30) {
+          window.setTimeout(openWhenReady, 100);
+        } else {
+          console.error('[MJ support] Shared support panel did not initialize.');
+        }
+      })();
+    }).catch(function (error) {
+      console.error('[MJ support] Could not load in-page support.', error);
+    });
+  }
+
+  widget.querySelector('[data-mj-open-support]').addEventListener('click', function (event) {
+    event.preventDefault();
+    event.stopPropagation();
+    openInPageSupport();
+  });
 
   var toggle = widget.querySelector('.mj-page-help-toggle');
   function close() {
