@@ -2555,11 +2555,22 @@ async function getOverviewStats(body) {
     if (endAt) q = q.lte('created_at', endAt);
     return q;
   };
+  // MJ Mails has its own order table. Include it once here; do not add its
+  // matching transactions rows as that would double-count the same purchase.
+  const mailQueryForPage = () => {
+    let q = supabase.from('mj_mail_orders')
+      .select('retail_price_ngn, supplier_cost, supplier_currency, status, refunded, created_at')
+      .gte('created_at', cutoff)
+      .order('created_at', { ascending: true });
+    if (endAt) q = q.lte('created_at', endAt);
+    return q;
+  };
 
-  let [logsRes, smsRes, boostRes] = await Promise.all([
+  let [logsRes, smsRes, boostRes, mailRes] = await Promise.all([
     fetchAllRows(logsQueryForPage),
     fetchAllRows(smsQueryForPage),
-    fetchAllRows(boostQueryForPage)
+    fetchAllRows(boostQueryForPage),
+    fetchAllRows(mailQueryForPage)
   ]);
   if (logsRes.error && /column|schema cache/i.test(logsRes.error.message || '')) {
     logsRes = await fetchAllRows(() => {
@@ -2819,6 +2830,28 @@ async function getOverviewStats(body) {
     return s + (paid - costNgn);
   }, 0);
 
+  // MJ Mails: retail_price_ngn is the customer's NGN-equivalent charge even
+  // when the wallet debit was in USD. supplier_currency 840 is USD (ISO 4217).
+  const mailRows = (mailRes.data || []).filter(r => {
+    const st = String(r.status || '').toLowerCase();
+    return r.refunded !== true && ['completed', 'success', 'delivered'].includes(st);
+  });
+  const mailOrderCount = mailRows.length;
+  const mailAmountSpent = mailRows.reduce((sum, r) => sum + Math.max(0, Number(r.retail_price_ngn || 0)), 0);
+  let mailSupplierCostNgn = 0;
+  let mailMissingCost = 0;
+  const mailProfit = mailRows.reduce((sum, r) => {
+    const paid = Math.max(0, Number(r.retail_price_ngn || 0));
+    const supplierCost = Number(r.supplier_cost || 0);
+    if (!(paid > 0)) return sum;
+    if (!(supplierCost > 0) || !Number.isFinite(supplierCost)) { mailMissingCost += 1; return sum; }
+    const currency = String(r.supplier_currency == null ? '' : r.supplier_currency).toUpperCase();
+    const costNgn = (currency === '840' || currency === 'USD') ? supplierCost * usdToNgn : supplierCost;
+    if (!(costNgn > 0) || !Number.isFinite(costNgn)) { mailMissingCost += 1; return sum; }
+    mailSupplierCostNgn += costNgn;
+    return sum + (paid - costNgn);
+  }, 0);
+
   return {
     status: 200,
     body: {
@@ -2839,7 +2872,12 @@ async function getOverviewStats(body) {
       boost_amount_spent: Math.round(boostAmountSpent),
       boost_supplier_cost_ngn: Math.round(boostSupplierCostNgn),
       boost_orders_missing_supplier_cost: boostMissingCost,
-      boost_profit: Math.round(boostProfit)
+      boost_profit: Math.round(boostProfit),
+      mail_order_count: mailOrderCount,
+      mail_amount_spent: Math.round(mailAmountSpent),
+      mail_supplier_cost_ngn: Math.round(mailSupplierCostNgn),
+      mail_orders_missing_supplier_cost: mailMissingCost,
+      mail_profit: Math.round(mailProfit)
     }
   };
 }
