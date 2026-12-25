@@ -1045,7 +1045,7 @@ export default async function handler(req, res) {
       // Search customer profile names as well as fields stored on the order.
       let matchingUserIds = [];
       let matchingPhoneOrderIds = [];
-      const phoneDigits = q.replace(/\\D/g, '');
+      const phoneDigits = q.replace(/\D/g, '');
       if (q) {
         const { data: matchingProfiles, error: profileSearchError } = await supabase
           .from('profiles')
@@ -1079,7 +1079,7 @@ export default async function handler(req, res) {
             if (!batch || batch.length < batchSize) break;
           }
           matchingPhoneOrderIds = phoneRows.filter((row) => {
-            const storedDigits = String(row.phone_number || '').replace(/\\D/g, '');
+            const storedDigits = String(row.phone_number || '').replace(/\D/g, '');
             return storedDigits.length >= 7 &&
               (storedDigits.endsWith(phoneDigits) || phoneDigits.endsWith(storedDigits));
           }).map((row) => row.id).filter(Boolean);
