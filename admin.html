@@ -5370,6 +5370,8 @@ async function loadOverviewStats(period) {
  set('mMailOrderCount', (data.mail_order_count || 0).toLocaleString());
  set('mMailAmountSpent', '₦' + Number(data.mail_amount_spent || 0).toLocaleString());
  set('mMailProfit', '₦' + Number(data.mail_profit || 0).toLocaleString());
+ const mailProfitSub = document.querySelector('#mMailProfit')?.parentElement?.querySelector('.metric-sub');
+ if (mailProfitSub) mailProfitSub.textContent = Number(data.mail_orders_missing_supplier_cost || 0) ? 'Known-cost profit · ' + data.mail_orders_missing_supplier_cost + ' missing costs' : 'After supplier cost';
  const mailPeriodEl = document.getElementById('mMailOrderPeriodLabel');
  if (mailPeriodEl) mailPeriodEl.textContent = labelText;
 
