@@ -2854,8 +2854,8 @@ async function loadAllData() {
    loadOverviewStats('7days').catch(function(e){ _overviewStatsLoaded = false; console.error('overview stats', e); });
  }
  // Customer and order tables load only when their own tabs are opened.
- // Keep supplier sync status recovery non-blocking.
- try { if (typeof resumeGrizzlySyncIfRunning === 'function') resumeGrizzlySyncIfRunning(); } catch (e) {}
+ // Grizzly catalog sync must never resume automatically during admin login.
+ // Use the explicit Sync Grizzly button when a manual catalog refresh is needed.
  } finally {
  _adminDataLoading = false;
  }
