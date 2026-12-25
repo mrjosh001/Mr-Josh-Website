@@ -1397,37 +1397,6 @@ async function handleRecommendations(req, res) {
     boosterRecommendationRankCache.set(rankCacheKey, { data: ranked, expiresAt: Date.now() + 5 * 60 * 1000 });
   }
 
-  // The shared catalogue cache can briefly contain services hidden after it
-  // was populated. Re-check every ranked candidate against the live database
-  // immediately before returning it, so disabled services never reach customers.
-  const liveAvailability = new Set();
-  const rankedBySource = new Map();
-  for (const item of ranked) {
-    const source = String(item.source || '').trim().toLowerCase();
-    if (!CUSTOMER_SOURCES.includes(source)) continue;
-    if (!rankedBySource.has(source)) rankedBySource.set(source, new Set());
-    rankedBySource.get(source).add(String(item.service_id));
-  }
-
-  for (const [source, ids] of rankedBySource.entries()) {
-    const idList = [...ids];
-    for (let start = 0; start < idList.length; start += 200) {
-      const { data: availableRows, error: availabilityError } = await supabase
-        .from('booster_services')
-        .select('source,service_id')
-        .eq('source', source)
-        .in('service_id', idList.slice(start, start + 200))
-        .or('is_available.eq.true,is_available.is.null');
-      if (availabilityError) {
-        console.error('[booster recommendations] live availability check failed', availabilityError.message);
-        return res.status(500).json({ success: false, message: 'Recommendations are temporarily unavailable.' });
-      }
-      for (const row of (availableRows || [])) {
-        liveAvailability.add(String(row.source || '').trim().toLowerCase() + '|' + String(row.service_id));
-      }
-    }
-  }
-
   // Check candidates in ranked batches and stop once four live services are
   // confirmed. This avoids a large availability query for every ranked item.
   const currentlyAvailable = [];
