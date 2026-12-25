@@ -3753,7 +3753,7 @@ async function loadProducts() {
  try {
  // Supabase applies a row cap to each response. Fetch the full catalogue
  // in stable, bounded pages so products after the first 1,000 are not lost.
- const pageSize = 500;
+ const pageSize = 1000;
  const columns = [
    'id, product_key, name, category, price, supplier_price, stock_quantity, is_available, admin_hidden, is_shared, shared_inventory_ids, source, fulfillment_mode, description, display_description, updated_at',
    'id, product_key, name, category, price, stock_quantity, is_available, admin_hidden, is_shared, shared_inventory_ids, source, description, updated_at',
@@ -8211,7 +8211,7 @@ function switchTab(name) {
    _productsLoaded = true;
    loadProducts().catch(function(e){ _productsLoaded = false; console.error('products', e); });
  }
- if (name === 'products') loadBulkmailProxyAdminCatalog().catch(showBulkmailProxyAdminError);
+ // Residential Proxy supplier status is loaded in its own tab, not during Products & Stock navigation.
  if (name === 'users' && !_profilesLoaded) {
    _profilesLoaded = true;
    loadProfiles().catch(function(e){ _profilesLoaded = false; console.error('profiles', e); });
