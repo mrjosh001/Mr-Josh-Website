@@ -5426,33 +5426,14 @@ function esimSupplierCost(o) {
 
 /** Paid eSIM orders (not failed/cancelled/expired/refunded) inside the selected period. */
 async function fetchEsimOverviewTotals(period) {
- const lr = lagosRangeMs(period);
- const fromMs = lr.fromMs;
- const toMs = lr.toMs;
- let count = 0;
- let amount = 0;
- let profit = 0;
- let missingCost = 0;
- for (let page = 1; page <= 30; page++) {
- const { data } = await esimAdminCall({ action: 'admin_orders', page, page_size: 100 });
+ const range = lagosRangeMs(period);
+ const { data } = await esimAdminCall({
+   action: 'admin_overview',
+   from: new Date(range.fromMs).toISOString(),
+   to: new Date(range.toMs).toISOString()
+ });
  if (!data || !data.success) return null;
- const rows = data.data || [];
- let reachedOlder = false;
- for (const o of rows) {
- const t = o.created_at ? new Date(o.created_at).getTime() : 0;
- if (fromMs != null && t < fromMs) { reachedOlder = true; continue; }
- if (toMs != null && t > toMs) continue;
- if (esimIsClosed(o)) continue;
- count += 1;
- const paid = Number(o.amount_ngn || 0);
- amount += paid;
- const supplierCost = esimSupplierCost(o);
- if (!(supplierCost > 0)) missingCost += 1;
- else profit += paid - supplierCost;
- }
- if (reachedOlder || rows.length < 100) break;
- }
- return { count, amount, profit, missingCost };
+ return { count:Number(data.count||0), amount:Number(data.amount||0), profit:Number(data.profit||0), missingCost:Number(data.missingCost||0) };
 }
 
 async function loadBoosterOverviewFallback(period) {
