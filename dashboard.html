@@ -3244,12 +3244,10 @@ html[data-theme="light"] .logo-word, :root[data-theme="light"] .logo-word{color:
             <li><a href="#" class="sidebar-link active" data-target="home"><i class="fa-solid fa-house"></i> <span>Dashboard</span></a></li>
             <li><a href="mj-logs.html"><i class="fa-solid fa-box-archive"></i> <span>MJ Logs</span></a></li>
             <li class="esim-nav-group">
-                <div style="display:flex;align-items:center;gap:4px;">
-                    <a href="esim.html" class="sidebar-link" style="flex:1;min-width:0;"><i class="fa-solid fa-sim-card"></i> <span>eSIM</span></a>
-                    <button type="button" class="sidebar-link" onclick="toggleEsimMenu(event)" aria-expanded="false" aria-controls="esimSubmenu" aria-label="Show eSIM links" style="width:38px;min-width:38px;justify-content:center;padding:12px 8px;background:transparent;border:0;color:var(--muted);cursor:pointer;">
-                        <i class="fa-solid fa-chevron-down" id="esimMenuChevron" style="font-size:11px;transition:transform .2s;"></i>
-                    </button>
-                </div>
+                <a href="#" class="sidebar-link" onclick="toggleEsimMenu(event)" aria-expanded="false" aria-controls="esimSubmenu" style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="display:flex;align-items:center;gap:12px;"><i class="fa-solid fa-sim-card"></i> <span>eSIM</span></span>
+                    <i class="fa-solid fa-chevron-down" id="esimMenuChevron" style="font-size:11px;transition:transform .2s;"></i>
+                </a>
                 <ul id="esimSubmenu" style="list-style:none;max-height:0;overflow:hidden;transition:max-height .25s ease;padding:0;">
                     <li><a href="esim.html" style="padding-left:34px;display:flex;align-items:center;gap:10px;"><i class="fa-solid fa-sim-card"></i> <span>eSIM Plan</span></a></li>
                     <li><a href="esim-orders.html" style="padding-left:34px;display:flex;align-items:center;gap:10px;"><i class="fa-solid fa-receipt"></i> <span>eSIM Orders</span></a></li>
@@ -9031,7 +9029,7 @@ function toggleEsimMenu(e) {
   const toggle = e && e.currentTarget;
   if (!menu) return;
   const open = menu.style.maxHeight && menu.style.maxHeight !== '0px';
-  menu.style.maxHeight = open ? '0' : '88px';
+  menu.style.maxHeight = open ? '0' : '110px';
   if (chev) chev.style.transform = open ? '' : 'rotate(180deg)';
   if (toggle) toggle.setAttribute('aria-expanded', open ? 'false' : 'true');
 }
