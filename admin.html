@@ -1329,7 +1329,7 @@ tbody tr:last-child td { border-bottom: 0 !important; }
  </div>
  </div>
  <div class="panel">
- <div class="panel-header"><div class="panel-title">SMS Numbers</div></div>
+ <div class="panel-header"><div class="panel-title">SMS Numbers + eSIM</div></div>
  <div class="metrics" style="margin-bottom:0;">
  <div class="metric-card"><div class="metric-label">Orders</div><div class="metric-value" id="mSmsOrderCount">0</div><div class="metric-sub" id="mSmsOrderPeriodLabel">Last 7 Days</div></div>
  <div class="metric-card"><div class="metric-label">Amount Spent</div><div class="metric-value" id="mSmsAmountSpent">₦0</div><div class="metric-sub">Customer spend</div></div>
@@ -5336,9 +5336,15 @@ async function loadOverviewStats(period) {
  return;
  }
 
- set('mLogsSoldCount', (data.logs_sold_count || 0).toLocaleString());
+ set('mLogsSoldCount', (data.logs_order_count ?? data.logs_sold_count ?? 0).toLocaleString());
  set('mLogsAmountSpent', '₦' + Number(data.logs_amount_spent || 0).toLocaleString());
  set('mLogsProfit', '₦' + Number(data.logs_profit || 0).toLocaleString());
+ const logsProfitSub = document.querySelector('#mLogsProfit')?.parentElement?.querySelector('.metric-sub');
+ if (logsProfitSub) logsProfitSub.textContent = (data.logs_orders_missing_supplier_cost || 0) ? 'Known-cost profit · ' + data.logs_orders_missing_supplier_cost + ' missing costs' : 'After supplier cost';
+ const smsProfitSub = document.querySelector('#mSmsProfit')?.parentElement?.querySelector('.metric-sub');
+ if (smsProfitSub) smsProfitSub.textContent = (data.sms_orders_missing_supplier_cost || 0) ? 'Known-cost profit · ' + data.sms_orders_missing_supplier_cost + ' missing costs' : 'After supplier cost';
+ const boostProfitSub = document.querySelector('#mBoostProfit')?.parentElement?.querySelector('.metric-sub');
+ if (boostProfitSub) boostProfitSub.textContent = (data.boost_orders_missing_supplier_cost || 0) ? 'Known-cost profit · ' + data.boost_orders_missing_supplier_cost + ' missing costs' : 'After supplier cost';
  const logsPeriodEl = document.getElementById('mLogsOrderPeriodLabel');
  if (logsPeriodEl) logsPeriodEl.textContent = labelText;
  set('mSmsOrderCount', (data.sms_order_count || 0).toLocaleString());
@@ -5364,9 +5370,12 @@ async function loadOverviewStats(period) {
  set('mRevenueNgn', '₦' + combinedSales.toLocaleString(undefined, { maximumFractionDigits: 0 }));
  set('mRevenueUsd', '$' + (combinedSales / liveRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD');
  const profitEl = document.getElementById('mProfitNgn');
+ const missingSupplierCosts = Number(data.logs_orders_missing_supplier_cost || 0) + Number(data.sms_orders_missing_supplier_cost || 0) + Number(data.boost_orders_missing_supplier_cost || 0);
+ const profitSub = profitEl?.parentElement?.querySelector('.metric-sub');
+ if (profitSub) profitSub.textContent = missingSupplierCosts ? 'Known-cost profit · ' + missingSupplierCosts + ' orders missing cost' : 'After supplier cost';
  if (profitEl) profitEl.textContent = '₦' + combinedProfit.toLocaleString(undefined, { maximumFractionDigits: 0 });
 
- // eSIM orders count under SMS Numbers (and therefore Sales / Revenue).
+ // eSIM is included in the combined SMS + eSIM panel and headline totals.
  // eSIM lives in its own Supabase project, so it is read via /api/esim.
  try {
  const es = await fetchEsimOverviewTotals(period);
@@ -5375,6 +5384,8 @@ async function loadOverviewStats(period) {
  set('mSmsAmountSpent', '₦' + (Number(data.sms_amount_spent || 0) + es.amount).toLocaleString());
  set('mSmsProfit', '₦' + (Number(data.sms_profit || 0) + es.profit).toLocaleString());
  if (profitEl) profitEl.textContent = '₦' + (combinedProfit + es.profit).toLocaleString(undefined, { maximumFractionDigits: 0 });
+ const smsProfitSubWithEsim = document.querySelector('#mSmsProfit')?.parentElement?.querySelector('.metric-sub');
+ if (smsProfitSubWithEsim && !Number(data.sms_orders_missing_supplier_cost || 0)) smsProfitSubWithEsim.textContent = 'After SMS + eSIM supplier cost';
  const totalWithEsim = combinedSales + es.amount;
  set('mSalesNgn', '₦' + totalWithEsim.toLocaleString(undefined, { maximumFractionDigits: 0 }));
  set('mRevenueNgn', '₦' + totalWithEsim.toLocaleString(undefined, { maximumFractionDigits: 0 }));
