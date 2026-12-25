@@ -48,9 +48,10 @@
   var style = document.createElement('style');
   style.id = 'mj-page-help-style';
   style.textContent = [
-    '#mj-page-help-widget{position:fixed;right:16px;bottom:96px;z-index:99999;font-family:inherit;isolation:isolate}',
+    '#mj-page-help-widget{position:fixed;right:16px;bottom:96px;z-index:99999;font-family:inherit;isolation:isolate;touch-action:none;user-select:none;-webkit-user-select:none}',
     '#mj-page-help-widget *{box-sizing:border-box}',
-    '#mj-page-help-widget .mj-page-help-toggle{width:56px;height:56px;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:7px;position:relative;background:linear-gradient(135deg,var(--primary,#3b82f6),var(--primary-strong,#2563eb));color:#fff;box-shadow:0 10px 28px rgba(37,99,235,.38);cursor:pointer;font:700 14px system-ui,sans-serif;transition:transform .18s ease,box-shadow .18s ease}',
+    '#mj-page-help-widget .mj-page-help-toggle{width:56px;height:56px;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:7px;position:relative;background:linear-gradient(135deg,var(--primary,#3b82f6),var(--primary-strong,#2563eb));color:#fff;box-shadow:0 10px 28px rgba(37,99,235,.38);cursor:grab;touch-action:none;font:700 14px system-ui,sans-serif;transition:box-shadow .18s ease}',
+    '#mj-page-help-widget .mj-page-help-toggle:active{cursor:grabbing}',
     '#mj-page-help-widget .mj-page-help-toggle:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(37,99,235,.46)}',
     '#mj-page-help-widget .mj-page-help-toggle:focus-visible,#mj-page-help-widget a:focus-visible{outline:3px solid #93c5fd;outline-offset:3px}',
     '#mj-page-help-widget .mj-page-help-toggle i{font-size:20px}',
@@ -98,8 +99,70 @@
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-label', 'Open support');
   }
+  // Match the dashboard support control: drag with mouse or touch, clamp to viewport.
+  var dragging = false;
+  var moved = false;
+  var startX = 0, startY = 0, originX = 0, originY = 0;
+  var activePointer = null;
+
+  toggle.addEventListener('pointerdown', function (event) {
+    if (event.button !== undefined && event.button !== 0) return;
+    dragging = true;
+    moved = false;
+    activePointer = event.pointerId;
+    var rect = widget.getBoundingClientRect();
+    startX = event.clientX;
+    startY = event.clientY;
+    originX = rect.left;
+    originY = rect.top;
+    widget.style.left = originX + 'px';
+    widget.style.top = originY + 'px';
+    widget.style.right = 'auto';
+    widget.style.bottom = 'auto';
+    widget.style.transition = 'none';
+    try { toggle.setPointerCapture(event.pointerId); } catch (_) {}
+    event.preventDefault();
+  });
+
+  toggle.addEventListener('pointermove', function (event) {
+    if (!dragging || event.pointerId !== activePointer) return;
+    var dx = event.clientX - startX;
+    var dy = event.clientY - startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      moved = true;
+      widget.classList.remove('is-open');
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', 'Open support');
+    }
+    if (!moved) return;
+    var maxX = Math.max(4, window.innerWidth - widget.offsetWidth - 4);
+    var maxY = Math.max(4, window.innerHeight - widget.offsetHeight - 4);
+    widget.style.left = Math.max(4, Math.min(originX + dx, maxX)) + 'px';
+    widget.style.top = Math.max(4, Math.min(originY + dy, maxY)) + 'px';
+  });
+
+  function finishDrag(event) {
+    if (!dragging || (event && event.pointerId !== activePointer)) return;
+    dragging = false;
+    activePointer = null;
+    widget.style.transition = '';
+    if (moved) {
+      toggle.dataset.dragged = '1';
+      window.setTimeout(function () { delete toggle.dataset.dragged; }, 120);
+    }
+  }
+  toggle.addEventListener('pointerup', finishDrag);
+  toggle.addEventListener('pointercancel', finishDrag);
+  window.addEventListener('resize', function () {
+    if (dragging || !widget.style.left || !widget.style.top) return;
+    var rect = widget.getBoundingClientRect();
+    widget.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - widget.offsetWidth - 4)) + 'px';
+    widget.style.top = Math.max(4, Math.min(rect.top, window.innerHeight - widget.offsetHeight - 4)) + 'px';
+  });
+
   toggle.addEventListener('click', function (event) {
     event.stopPropagation();
+    if (toggle.dataset.dragged === '1') return;
     var open = widget.classList.toggle('is-open');
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggle.setAttribute('aria-label', open ? 'Close support' : 'Open support');
