@@ -2541,6 +2541,7 @@ async function getOverviewStats(body) {
     let q = supabase.from('number_orders')
       .select('price, currency, supplier_price, source, status, refunded, archived_at, service_id, country_id, service_name, created_at')
       .gte('created_at', cutoff)
+      .is('archived_at', null)
       .order('created_at', { ascending: true });
     if (endAt) q = q.lte('created_at', endAt);
     return q;
@@ -2665,6 +2666,7 @@ async function getOverviewStats(body) {
   // OTP orders end as completed; rentals stay active for the plan duration —
   // both must count once paid (exclude only cancelled / refunded / expired).
   const smsRows = (smsRes.data || []).filter((r) => {
+    if (r.archived_at) return false;
     const st = String(r.status || '').toLowerCase();
     if (r.refunded === true) return false;
     if (['cancelled', 'canceled', 'refunded', 'failed'].includes(st)) return false;
