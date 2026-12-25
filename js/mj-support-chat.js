@@ -24,7 +24,7 @@ function boot(){
   document.body.insertAdjacentHTML('beforeend',markup);
 
   var URL='https://atczodlljmlayvldxfmv.supabase.co';
-  var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhZGViYXNlIiwicmVmIjoiYXRjem9kbGxqbWxheXZsZHhmbXYiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc4NTA3NTIzOCwiZXhwIjoyMTAwNjUxMjM4fQ.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
+  var KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI";
   window.mjSupportClient=window.supabase.createClient(URL,KEY,{
     auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storage:(function(){
       try{
