@@ -1844,6 +1844,9 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
  </div>
  <div class="search-row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
  <input type="search" id="boosterOrderSearch" placeholder="Search order ID, service, customer ID or link…" style="flex:1;min-width:200px;" onkeydown="if(event.key==='Enter'){boosterOrderPage=1;loadBoosterOrders()}">
+ <select id="boosterOrderStatusFilter" aria-label="Filter booster orders by status" onchange="boosterOrderPage=1;loadBoosterOrders()" style="width:auto;min-width:160px;min-height:42px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;">
+ <option value="all">All statuses</option><option value="completed">Completed</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="failed">Failed</option>
+ </select>
  <button class="btn btn-primary btn-sm" style="width:auto;" onclick="boosterOrderPage=1;loadBoosterOrders()"><i class="fas fa-search"></i> Search</button>
  </div>
  <div class="desktop-only desktop-table table-wrap">
@@ -8693,8 +8696,10 @@ async function loadBoosterOrders() {
  try {
  const headers = await authHeaders();
  const q = (document.getElementById('boosterOrderSearch')?.value || '').trim();
+ const statusFilter = document.getElementById('boosterOrderStatusFilter')?.value || 'all';
  const params = new URLSearchParams({ action: 'admin_orders', page: String(boosterOrderPage), page_size: '10', exclude_source: 'smmkings' });
  if (q) params.set('q', q);
+ if (statusFilter !== 'all') params.set('status_filter', statusFilter);
  const res = await fetch('/api/owlet?' + params.toString(), { headers });
  const data = await res.json();
  if (!data.success) {
