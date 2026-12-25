@@ -49,7 +49,7 @@
   style.textContent = [
     '#mj-page-help-widget{position:fixed;right:16px;bottom:96px;z-index:99999;font-family:inherit;isolation:isolate}',
     '#mj-page-help-widget *{box-sizing:border-box}',
-    '#mj-page-help-widget .mj-page-help-toggle{width:56px;height:56px;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:7px;position:relative;background:linear-gradient(135deg,var(--primary,#3b82f6),var(--primary-strong,#2563eb));color:#fff;box-shadow:0 10px 28px rgba(37,99,235,.38);cursor:pointer;font:700 14px inherit;transition:transform .18s ease,box-shadow .18s ease}',
+    '#mj-page-help-widget .mj-page-help-toggle{width:56px;height:56px;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:7px;position:relative;background:linear-gradient(135deg,var(--primary,#3b82f6),var(--primary-strong,#2563eb));color:#fff;box-shadow:0 10px 28px rgba(37,99,235,.38);cursor:pointer;font:700 14px system-ui,sans-serif;transition:transform .18s ease,box-shadow .18s ease}',
     '#mj-page-help-widget .mj-page-help-toggle:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(37,99,235,.46)}',
     '#mj-page-help-widget .mj-page-help-toggle:focus-visible,#mj-page-help-widget a:focus-visible{outline:3px solid #93c5fd;outline-offset:3px}',
     '#mj-page-help-widget .mj-page-help-toggle i{font-size:20px}',
