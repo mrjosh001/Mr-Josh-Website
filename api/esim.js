@@ -1044,6 +1044,8 @@ export default async function handler(req, res) {
 
       // Search customer profile names as well as fields stored on the order.
       let matchingUserIds = [];
+      let matchingPhoneOrderIds = [];
+      const phoneDigits = q.replace(/\\D/g, '');
       if (q) {
         const { data: matchingProfiles, error: profileSearchError } = await supabase
           .from('profiles')
@@ -1055,6 +1057,33 @@ export default async function handler(req, res) {
           return res.status(500).json({ success: false, message: 'Could not search eSIM customers. Please try again.' });
         }
         matchingUserIds = (matchingProfiles || []).map((profile) => profile.id).filter(Boolean);
+
+        // Phone numbers may be stored with country codes, spaces, brackets or
+        // hyphens. A normal ilike search misses those formatting differences.
+        // For phone-like queries, compare digits only and add matching order IDs
+        // to the normal paginated order search.
+        if (phoneDigits.length >= 7) {
+          const phoneRows = [];
+          const batchSize = 1000;
+          for (let offset = 0; ; offset += batchSize) {
+            const { data: batch, error: phoneSearchError } = await supabase
+              .from('esim_orders')
+              .select('id,phone_number')
+              .not('phone_number', 'is', null)
+              .range(offset, offset + batchSize - 1);
+            if (phoneSearchError) {
+              console.error('[esim admin] phone search failed:', phoneSearchError.message);
+              return res.status(500).json({ success: false, message: 'Could not search eSIM phone numbers. Please try again.' });
+            }
+            phoneRows.push(...(batch || []));
+            if (!batch || batch.length < batchSize) break;
+          }
+          matchingPhoneOrderIds = phoneRows.filter((row) => {
+            const storedDigits = String(row.phone_number || '').replace(/\\D/g, '');
+            return storedDigits.length >= 7 &&
+              (storedDigits.endsWith(phoneDigits) || phoneDigits.endsWith(storedDigits));
+          }).map((row) => row.id).filter(Boolean);
+        }
       }
 
       let query = supabase.from('esim_orders')
@@ -1074,6 +1103,7 @@ export default async function handler(req, res) {
           'status.ilike.%' + q + '%'
         ];
         if (matchingUserIds.length) searchTerms.push('user_id.in.(' + matchingUserIds.join(',') + ')');
+        if (matchingPhoneOrderIds.length) searchTerms.push('id.in.(' + matchingPhoneOrderIds.join(',') + ')');
         query = query.or(searchTerms.join(','));
       }
       const { data, error, count } = await query;
