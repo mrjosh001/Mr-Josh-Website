@@ -1,8 +1,9 @@
 (function () {
   'use strict';
 
-  var path = (window.location.pathname || '').replace(/\\/+$/, '') || '/';
-  var isDashboard = /\\/dashboard(?:\\.html)?$/i.test(path);
+  var path = window.location.pathname || '/';
+  var page = path.split('/').filter(Boolean).pop() || '';
+  var isDashboard = page === 'dashboard' || page === 'dashboard.html';
 
   // The dashboard already has its full support widget. Only handle deep-links here.
   if (isDashboard) {
