@@ -1018,6 +1018,153 @@ function withLagos(opts) { return Object.assign({ timeZone: 'Africa/Lagos' }, op
 @keyframes mjBeam{to{stroke-dashoffset:-228}}
 @keyframes mjBloom{0%,100%{opacity:.55;transform:translate(-50%,-50%) scale(1)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){#mj-boot .mj-beam{animation:none;stroke-dasharray:none}#mj-boot .mj-inf::before{animation:none}}
+
+/* MJ HUB admin refresh: presentation-only layer */
+.shell { background: transparent; }
+.sidebar {
+  width: 252px;
+  background: var(--card) !important;
+  border-right: 1px solid var(--border) !important;
+  box-shadow: 12px 0 36px rgba(0,0,0,.10);
+}
+.sidebar-brand {
+  height: 76px;
+  padding: 0 22px;
+  border-bottom-color: var(--border-soft);
+}
+.brand-logo-img { max-width: 150px; }
+.brand-text { letter-spacing: -.025em; }
+.nav-list { padding: 18px 12px 20px; scrollbar-width: thin; }
+.nav-item {
+  min-height: 42px;
+  margin: 2px 0 !important;
+  padding: 10px 13px;
+  border-radius: 10px !important;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.nav-item i { font-size: 13px; }
+.nav-item:hover { transform: translateX(2px); }
+.nav-item.active {
+  background: var(--primary-soft) !important;
+  color: var(--primary) !important;
+  border-color: rgba(59,130,246,.20) !important;
+  box-shadow: inset 3px 0 0 var(--primary) !important;
+}
+.nav-sub { margin: 4px 0 8px 12px; padding-left: 10px; }
+.nav-sub .nav-item { min-height: 38px; font-size: 11.5px; }
+.sidebar-footer { border-top-color: var(--border-soft); padding: 16px; }
+.main { min-width: 0; }
+.topbar {
+  height: 72px;
+  padding: 0 28px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent) !important;
+  border-bottom: 1px solid var(--border) !important;
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.topbar h2 { font-size: 17px; letter-spacing: -.035em; }
+.tb-right { gap: 12px; }
+.tb-status { padding: 6px 10px; }
+.tb-bell { width: 40px; height: 40px; border-radius: 11px; }
+.tb-avatar { width: 36px; height: 36px; }
+.content { padding: 26px 28px 44px !important; }
+.tab-content { max-width: 1600px; margin: 0 auto; }
+.panel, .card {
+  border-radius: 16px !important;
+  border-color: var(--border) !important;
+  box-shadow: 0 8px 26px rgba(0,0,0,.10), inset 0 1px 0 rgba(255,255,255,.025) !important;
+}
+.panel { padding: 20px !important; margin-bottom: 20px; }
+.panel-header { margin-bottom: 18px; }
+.panel-title { font-size: 14px !important; letter-spacing: -.015em !important; }
+.metrics { gap: 14px !important; margin-bottom: 18px; }
+.metric-card {
+  min-width: 0;
+  min-height: 116px;
+  padding: 19px 18px !important;
+  border-radius: 14px !important;
+  background: var(--card) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 5px 18px rgba(0,0,0,.08) !important;
+}
+.metric-card::before { height: 2px !important; opacity: .65 !important; }
+.metric-card:hover { transform: translateY(-2px); }
+.metric-label { font-size: 10px !important; letter-spacing: .075em !important; }
+.metric-value { font-size: clamp(20px, 2vw, 27px) !important; overflow-wrap: anywhere; }
+.metric-sub { line-height: 1.45; }
+.panel .metrics .metric-card:first-child {
+  background: linear-gradient(145deg, #1d4ed8, #2563eb) !important;
+  border-color: rgba(96,165,250,.35) !important;
+}
+.search-row { gap: 10px; }
+.search-row input, .search-row select,
+.field input, .field select, .field textarea {
+  min-height: 42px;
+  border-radius: 10px !important;
+}
+.btn { border-radius: 10px; }
+.btn-primary { box-shadow: 0 5px 14px rgba(37,99,235,.22) !important; }
+.btn-ghost, .btn-secondary { border-radius: 10px; }
+.table-wrap, .desktop-table {
+  border-color: var(--border) !important;
+  border-radius: 12px;
+}
+table { font-size: 12.5px; }
+thead th { padding: 13px 15px !important; }
+tbody td { padding: 13px 15px !important; }
+tbody tr:last-child td { border-bottom: 0 !important; }
+.badge { letter-spacing: .035em; }
+.modal { border-radius: 16px; }
+:root[data-theme="light"] .sidebar {
+  background: #fff !important;
+  box-shadow: 8px 0 28px rgba(15,23,42,.035);
+}
+:root[data-theme="light"] .panel,
+:root[data-theme="light"] .card,
+:root[data-theme="light"] .metric-card {
+  box-shadow: 0 5px 18px rgba(15,23,42,.045) !important;
+}
+:root[data-theme="light"] .panel .metrics .metric-card:first-child {
+  background: linear-gradient(145deg, #1d4ed8, #2563eb) !important;
+}
+:root[data-theme="light"] .panel .metrics .metric-card:first-child .metric-label,
+:root[data-theme="light"] .panel .metrics .metric-card:first-child .metric-sub,
+:root[data-theme="light"] .panel .metrics .metric-card:first-child .metric-value {
+  color: #fff !important;
+}
+:root[data-theme="light"] .topbar {
+  background: rgba(255,255,255,.9) !important;
+}
+:root[data-theme="light"] .nav-item.active { color: #1d4ed8 !important; }
+:root[data-theme="light"] .nav-item:hover { background: #f1f5f9 !important; }
+@media (min-width: 901px) {
+  .sidebar { width: 252px; }
+  .main { margin-left: 252px; width: calc(100% - 252px); }
+}
+@media (max-width: 900px) {
+  .topbar { padding: 0 16px; }
+  .content { padding: 18px 16px 32px !important; }
+  .sidebar { width: min(286px, 86vw); }
+}
+@media (max-width: 600px) {
+  .topbar { height: 62px; }
+  .topbar h2 { font-size: 16px; }
+  .tb-right { gap: 7px; }
+  .tb-bell { width: 36px; height: 36px; }
+  .tb-avatar { width: 32px; height: 32px; }
+  #adminSupportPushBtn, #adminSupportPushTestBtn { display: none !important; }
+  .content { padding: 14px 12px 28px !important; }
+  .panel { padding: 15px !important; border-radius: 14px !important; }
+  .metrics { gap: 9px !important; }
+  .metric-card { min-height: 100px; padding: 14px 12px !important; }
+  .metric-value { font-size: 19px !important; }
+  .metric-sub { font-size: 10.5px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .nav-item, .metric-card, .btn, .tab-content { transition: none !important; animation: none !important; }
+}
+
 </style>
 <div id="mj-boot" role="status" aria-live="polite" aria-busy="true">
  <div class="mj-inf" aria-hidden="true">
