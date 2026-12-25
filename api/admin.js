@@ -2512,52 +2512,103 @@ async function getOverviewStats(body) {
     .in('status', ['completed', 'paid', 'success', 'delivered', 'complete', 'fulfilled'])
     .gte('created_at', cutoff);
   if (endAt) logsQuery = logsQuery.lte('created_at', endAt);
-  let logsRes = await logsQuery;
-  if (logsRes.error && /column|schema cache/i.test(logsRes.error.message || '')) {
-    let q = supabase.from('orders')
-      .select('amount, quantity, product_name, status')
-      .in('status', ['completed', 'paid', 'success', 'delivered', 'complete', 'fulfilled'])
-      .gte('created_at', cutoff);
-    if (endAt) q = q.lte('created_at', endAt);
-    logsRes = await q;
-  }
-
-  let smsQuery = supabase.from('number_orders')
-    .select('price, supplier_price, source, status, refunded, service_id, country_id, service_name')
-    .gte('created_at', cutoff);
-  if (endAt) smsQuery = smsQuery.lte('created_at', endAt);
-  let boostQuery = supabase.from('booster_orders')
-    .select('price_ngn, charge_usd, quantity, source, service_id, service_name, raw, status, created_at')
-    .gte('created_at', cutoff);
-  if (endAt) boostQuery = boostQuery.lte('created_at', endAt);
-
-  // Supabase returns at most its configured page size by default. Paginate catalogues
-  // so cost matching is not silently limited to the first 1,000 services/products.
-  async function fetchAllCatalogRows(table, columns) {
+  // Fetch only the selected-period orders, in bounded pages. Supabase's default
+  // response cap silently truncates at 1,000 rows; a single unpaged request also
+  // makes long periods appear fast but financially incomplete.
+  async function fetchAllRows(makeQuery) {
     const rows = [];
     const pageSize = 1000;
     for (let from = 0; from < 100000; from += pageSize) {
-      const page = await supabase.from(table).select(columns)
-        .order('id', { ascending: true }).range(from, from + pageSize - 1);
+      const page = await makeQuery().range(from, from + pageSize - 1);
       if (page.error) return { data: rows, error: page.error };
       const batch = page.data || [];
       rows.push(...batch);
       if (batch.length < pageSize) return { data: rows, error: null };
     }
-    return { data: rows, error: new Error(table + ' catalogue exceeded the 100,000-row safety limit') };
+    return { data: rows, error: new Error('Overview order query exceeded the 100,000-row safety limit') };
   }
 
-  const [smsRes, boostRes, productsRes, smsSvcRes, boostSvcRes] = await Promise.all([
-    smsQuery,
-    boostQuery,
-    fetchAllCatalogRows('products', 'id, product_key, name, supplier_price'),
-    // Catalog fallback when number_orders.supplier_price was never saved (old SMS rows)
-    fetchAllCatalogRows('number_services', 'id, service_id, country_id, supplier_price, source'),
-    fetchAllCatalogRows('booster_services', 'id, source, service_id, supplier_rate_usd, category, name')
+  const logsQueryForPage = () => {
+    let q = supabase.from('orders')
+      .select('amount, quantity, product_key, product_code, product_name, product_id, status')
+      .in('status', ['completed', 'paid', 'success', 'delivered', 'complete', 'fulfilled'])
+      .gte('created_at', cutoff)
+      .order('created_at', { ascending: true });
+    if (endAt) q = q.lte('created_at', endAt);
+    return q;
+  };
+  const smsQueryForPage = () => {
+    let q = supabase.from('number_orders')
+      .select('price, supplier_price, source, status, refunded, service_id, country_id, service_name, created_at')
+      .gte('created_at', cutoff)
+      .order('created_at', { ascending: true });
+    if (endAt) q = q.lte('created_at', endAt);
+    return q;
+  };
+  const boostQueryForPage = () => {
+    let q = supabase.from('booster_orders')
+      .select('price_ngn, charge_usd, quantity, source, service_id, service_name, raw, status, created_at')
+      .gte('created_at', cutoff)
+      .order('created_at', { ascending: true });
+    if (endAt) q = q.lte('created_at', endAt);
+    return q;
+  };
+
+  let [logsRes, smsRes, boostRes] = await Promise.all([
+    fetchAllRows(logsQueryForPage),
+    fetchAllRows(smsQueryForPage),
+    fetchAllRows(boostQueryForPage)
   ]);
+  if (logsRes.error && /column|schema cache/i.test(logsRes.error.message || '')) {
+    logsRes = await fetchAllRows(() => {
+      let q = supabase.from('orders')
+        .select('amount, quantity, product_name, status')
+        .in('status', ['completed', 'paid', 'success', 'delivered', 'complete', 'fulfilled'])
+        .gte('created_at', cutoff)
+        .order('created_at', { ascending: true });
+      if (endAt) q = q.lte('created_at', endAt);
+      return q;
+    });
+  }
 
   if (logsRes.error) return { status: 500, body: { success: false, message: 'Logs stats failed: ' + logsRes.error.message } };
   if (smsRes.error) return { status: 500, body: { success: false, message: 'SMS stats failed: ' + smsRes.error.message } };
+
+  // Resolve only catalogue rows referenced by these orders. Loading every product
+  // and every supplier service on each dashboard refresh was the main avoidable
+  // latency: catalogue size grew with the business, not with the selected period.
+  async function fetchMatchingCatalogRows(table, columns, field, values) {
+    const unique = Array.from(new Set((values || []).map(v => String(v || '').trim()).filter(Boolean)));
+    if (!unique.length) return [];
+    const chunks = [];
+    for (let i = 0; i < unique.length; i += 100) chunks.push(unique.slice(i, i + 100));
+    const results = await Promise.all(chunks.map(ids =>
+      supabase.from(table).select(columns).in(field, ids)
+    ));
+    return results.flatMap(result => result.error ? [] : (result.data || []));
+  }
+
+  const logRowsForLookup = logsRes.data || [];
+  const smsRowsForLookup = smsRes.data || [];
+  const boostRowsForLookup = boostRes.error ? [] : (boostRes.data || []);
+  const productKeys = logRowsForLookup.map(r => r.product_key || r.product_code);
+  const productIds = logRowsForLookup.map(r => r.product_id);
+  const productNames = logRowsForLookup.map(r => r.product_name);
+  const smsServiceIds = smsRowsForLookup.filter(r => !(Number(r.supplier_price) > 0)).map(r => r.service_id);
+  const boostServiceIds = boostRowsForLookup
+    .filter(r => !(Number(r.raw && r.raw._mj_supplier_cost_usd) > 0))
+    .map(r => r.service_id);
+
+  const [productsByKey, productsById, productsByName, smsSvcRows, boostSvcRows] = await Promise.all([
+    fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'product_key', productKeys),
+    fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'id', productIds),
+    fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'name', productNames),
+    fetchMatchingCatalogRows('number_services', 'id, service_id, country_id, supplier_price, source', 'service_id', smsServiceIds),
+    fetchMatchingCatalogRows('booster_services', 'id, source, service_id, supplier_rate_usd, category, name', 'service_id', boostServiceIds)
+  ]);
+  const productsRes = { data: [...productsByKey, ...productsById, ...productsByName], error: null };
+  const smsSvcRes = { data: smsSvcRows, error: null };
+  const boostSvcRes = { data: boostSvcRows, error: null };
 
   // Catalog supplier USD for Server 1 + Server 2
   const svcCostUsd = new Map();
