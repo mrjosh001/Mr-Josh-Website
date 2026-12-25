@@ -4609,7 +4609,7 @@ const SMS_ORDER_STATUS_LABELS = {
 
 async function wipeUnusedSmsNumbers() {
   const ok = window.confirm(
-    'Remove unused SMS numbers older than 15 days?\n\nApplies to Server 1, 2, 3, USA rental and Global rental.\nOnly cancelled / expired / refunded orders with no received code.\nCompleted codes and recent orders stay.\n\nDeletes those rows from admin, user history, and related transactions.'
+    'Remove unused SMS numbers older than 5 days?\n\nApplies to Server 1, 2, 3, USA rental and Global rental.\nOnly cancelled, expired, failed or refunded orders with no received SMS code.\nCompleted codes and orders from the last 5 days stay.\n\nRemoves matching rows from admin and user order history, plus linked SMS transactions. Protected refund/transfer records are retained.'
   );
   if (!ok) return;
   const btn = document.getElementById('wipeDeadSmsBtn');
