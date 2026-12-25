@@ -1555,11 +1555,11 @@ async function wipeUnusedSmsNumbersHandle() {
   // Their actual inbox/code data lives in notes.inbox (SMSBus) or
   // virtualsms_rent_messages (VirtualSMS), so inspect those sources separately.
   const cutoff = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
-  const deadStatuses = ['expired', 'cancelled', 'canceled', 'refunded'];
+  const deadStatuses = ['expired', 'cancelled', 'canceled', 'refunded', 'failed'];
 
   const { data: rows, error: selErr } = await supabase
     .from('number_orders')
-    .select('id, source, status, code, notes, created_at, user_id, order_id, idempotency_key')
+    .select('id, source, status, code, notes, created_at, user_id, order_id, idempotency_key, wallet_debit_id, service_name')
     .lt('created_at', cutoff)
     .in('status', deadStatuses)
     .limit(5000);
@@ -1596,20 +1596,35 @@ async function wipeUnusedSmsNumbersHandle() {
 
   const toWipe = candidates.filter((r) => {
     const source = String(r.source || '').toLowerCase();
-    if (source === 'smsbus_rent') {
-      let notes = r.notes;
-      if (typeof notes === 'string') {
-        try { notes = JSON.parse(notes); } catch (_) { notes = null; }
-      }
-      const inbox = notes && Array.isArray(notes.inbox) ? notes.inbox : [];
-      // Any actual verification code in the rental inbox protects the order.
-      return !inbox.some((item) => String(item && item.code || '').trim());
+    const serviceName = String(r.service_name || '');
+    if (/sms\s*received/i.test(serviceName)) return false;
+
+    let notes = r.notes;
+    if (typeof notes === 'string') {
+      try { notes = JSON.parse(notes); } catch (_) { notes = null; }
     }
+    const inbox = notes && Array.isArray(notes.inbox) ? notes.inbox : [];
+    const inboxHasSms = inbox.some((item) => {
+      if (!item || typeof item !== 'object') return false;
+      return !!String(item.code || item.otp || item.sms_code || item.body || item.text || item.message || item.content || '').trim();
+    });
+    if (inboxHasSms) return false;
+
+    // Rental providers (including GotSMS) store an ISO expiry timestamp in
+    // number_orders.code. That timestamp is not a received verification code.
+    const storedCode = String(r.code || '').trim();
+    const looksLikeExpiry = /^\d{4}-\d{2}-\d{2}t/i.test(storedCode);
+    const hasActualCode = !!storedCode && !looksLikeExpiry;
+
     if (source === 'virtualsms_rent') {
-      return !virtualRentalWithCode.has(String(r.id));
+      return !virtualRentalWithCode.has(String(r.id)) && !hasActualCode;
     }
-    // For ordinary SMS activations, number_orders.code is the received code.
-    return !String(r.code || '').trim();
+    if (source === 'smsbus_rent' || source === 'gotsms') {
+      return !hasActualCode;
+    }
+
+    // Standard OTP activations store the received code directly in code.
+    return !hasActualCode;
   });
 
   if (!toWipe.length) {
@@ -1687,6 +1702,9 @@ async function wipeUnusedSmsNumbersHandle() {
     }
     if (order.idempotency_key) {
       lookups.push(base().ilike('notes', '%' + String(order.idempotency_key) + '%'));
+    }
+    if (order.wallet_debit_id != null) {
+      lookups.push(base().eq('external_reference', String(order.wallet_debit_id)));
     }
 
     for (const lookup of lookups) {
