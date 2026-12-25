@@ -1039,7 +1039,7 @@ export default async function handler(req, res) {
       const rows = []; const batchSize = 1000;
       for (let offset = 0; ; offset += batchSize) {
         const { data: batch, error } = await supabase.from('esim_orders')
-          .select('id,status,amount_ngn,plan_id,plan_name,carrier,renewed_from_order_id')
+          .select('id,status,amount_ngn,wallet_ngn_debited,wallet_usd_debited,plan_id,plan_name,carrier,renewed_from_order_id')
           .gte('created_at', new Date(fromMs).toISOString()).lte('created_at', new Date(toMs).toISOString())
           .order('created_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + batchSize - 1);
         if (error) { console.error('[esim overview]', error.message); return res.status(500).json({ success: false, message: 'Could not calculate eSIM overview.' }); }
@@ -1054,7 +1054,22 @@ export default async function handler(req, res) {
       const carrierKey = (v) => { const k=String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,''); if (['tmo','tmobile'].includes(k)) return 'tmobile'; if (['att','atandt'].includes(k)) return 'att'; if (['lyca','lycamobile'].includes(k)) return 'lyca'; if (['boottmo','boot'].includes(k)) return 'boot_tmo'; if (['lycauk','lycamobileuk'].includes(k)) return 'lyca_uk'; return k; };
       const planKey = (r) => { let k=String(r.plan_id||'').toLowerCase(); if (!['1m','3m','6m','12m'].includes(k)) { const n=String(r.plan_name||'').toLowerCase(); if (/1\s*month/.test(n)) k='1m'; else if (/3\s*month/.test(n)) k='3m'; else if (/6\s*month/.test(n)) k='6m'; else if (/(1\s*year|12\s*month)/.test(n)) k='12m'; } return k; };
       let count=0, amount=0, profit=0, missingCost=0;
-      for (const row of rows) { if (/^(failed|cancelled|canceled|expired|refunded)$/i.test(String(row.status||''))) continue; const paid=Number(row.amount_ngn||0); if (!(paid>0)) continue; count++; amount+=paid; const carrier=carrierKey(row.carrier)||'tmobile', plan=planKey(row); const cost=planCosts.get(carrier+':'+plan)||Number(fallback[carrier]?.[plan]||0); if (!(cost>0)) missingCost++; else profit+=paid-cost; }
+      for (const row of rows) {
+        if (/^(failed|cancelled|canceled|expired|refunded)$/i.test(String(row.status||''))) continue;
+        // amount_ngn is the locked retail sale value, regardless of wallet used.
+        // For legacy rows where it is absent/zero, reconstruct the NGN sale value
+        // from the actual NGN and USD wallet debits at the checkout FX rate.
+        const storedAmount = Number(row.amount_ngn || 0);
+        const walletPaidNgn = Number(row.wallet_ngn_debited || 0) +
+          Number(row.wallet_usd_debited || 0) * Number(WALLET_USD_RATE || 1450);
+        const paid = storedAmount > 0 ? storedAmount : walletPaidNgn;
+        if (!(paid > 0) || !Number.isFinite(paid)) continue;
+        count++;
+        amount += paid;
+        const carrier=carrierKey(row.carrier)||'tmobile', plan=planKey(row);
+        const cost=planCosts.get(carrier+':'+plan)||Number(fallback[carrier]?.[plan]||0);
+        if (!(cost>0)) missingCost++; else profit+=paid-cost;
+      }
       return res.status(200).json({ success:true,count,amount,profit,missingCost });
     }
     // ---- Admin: list eSIM orders (read-only) — used by the admin dashboard "eSIM Orders" page ----
