@@ -2539,7 +2539,7 @@ async function getOverviewStats(body) {
   };
   const smsQueryForPage = () => {
     let q = supabase.from('number_orders')
-      .select('price, supplier_price, source, status, refunded, service_id, country_id, service_name, created_at')
+      .select('price, currency, supplier_price, source, status, refunded, archived_at, service_id, country_id, service_name, created_at')
       .gte('created_at', cutoff)
       .order('created_at', { ascending: true });
     if (endAt) q = q.lte('created_at', endAt);
@@ -2685,16 +2685,17 @@ async function getOverviewStats(body) {
     // OTP (grizzlysms / smsbus): only successful code deliveries
     return st === 'completed' || st === 'complete' || st === 'success';
   });
-  const smsAmountSpent = smsRows.reduce((s, r) => s + Number(r.price || 0), 0);
+  const smsPaidNgn = (r) => String(r.currency || 'NGN').toUpperCase() === 'USD' ? Number(r.price || 0) * usdToNgn : Number(r.price || 0);
+  const smsAmountSpent = smsRows.reduce((s, r) => s + smsPaidNgn(r), 0);
   let smsSupplierCostNgn = 0;
   let smsMissingCost = 0;
   const smsProfit = smsRows.reduce((s, r) => {
-    const paidNgn = Number(r.price || 0);
+    const paidNgn = smsPaidNgn(r);
     if (!(paidNgn > 0)) return s;
 
     const supplierUsd = resolveSupplierUsd(r);
     let costNgn = supplierUsd > 0 ? supplierUsd * usdToNgn : 0;
-    if (!(costNgn > 0)) smsMissingCost += 1;
+    if (!(costNgn > 0)) { smsMissingCost += 1; return s; }
     if (costNgn < 0) costNgn = 0;
     smsSupplierCostNgn += costNgn;
 
@@ -2713,7 +2714,9 @@ async function getOverviewStats(body) {
     if (p.name) productByName.set(String(p.name).toLowerCase(), p);
   }
   // Units sold (sum quantity). One order with qty 3 counts as 3.
+  const logsOrderCount = logRows.length;
   const logsSoldCount = logRows.reduce((s, r) => s + Math.max(1, Number(r.quantity) || 1), 0);
+  let logsMissingCost = 0;
   const logsAmountSpent = logRows.reduce((s, r) => s + Number(r.amount || 0), 0);
   const logsProfit = logRows.reduce((s, r) => {
     const paid = Number(r.amount || 0);
@@ -2725,8 +2728,8 @@ async function getOverviewStats(body) {
     if (!product && r.product_name) product = productByName.get(String(r.product_name).toLowerCase());
     // products.supplier_price is NGN (Fadded / LogsDomain / Sujan catalog)
     const unitCost = product ? Number(product.supplier_price || 0) : 0;
-    // amount on order rows is usually the line total (or unit price for qty=1)
-    // Prefer unit cost × qty; if amount looks like a multi-qty total, cost scales with qty
+    if (!(unitCost > 0) || !Number.isFinite(unitCost)) { logsMissingCost += 1; return s; }
+    // amount on order rows is the line total; supplier cost scales by quantity.
     const cost = unitCost * qty;
     return s + (paid - cost);
   }, 0);
@@ -2796,9 +2799,9 @@ async function getOverviewStats(body) {
       }
     }
 
-    if (!(costNgn > 0) || !Number.isFinite(costNgn)) boostMissingCost += 1;
-    else boostSupplierCostNgn += costNgn;
-    return s + (paid - (Number.isFinite(costNgn) && costNgn > 0 ? costNgn : 0));
+    if (!(costNgn > 0) || !Number.isFinite(costNgn)) { boostMissingCost += 1; return s; }
+    boostSupplierCostNgn += costNgn;
+    return s + (paid - costNgn);
   }, 0);
 
   return {
@@ -2806,7 +2809,9 @@ async function getOverviewStats(body) {
     body: {
       success: true,
       period,
+      logs_order_count: logsOrderCount,
       logs_sold_count: logsSoldCount,
+      logs_orders_missing_supplier_cost: logsMissingCost,
       logs_amount_spent: Math.round(logsAmountSpent),
       logs_profit: Math.round(logsProfit),
       sms_order_count: smsRows.length,
