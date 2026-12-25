@@ -1430,6 +1430,7 @@ async function listSmsOrdersHandle() {
   let { data, error } = await supabase
     .from('number_orders')
     .select('*')
+    .is('archived_at', 'is', null)
     .order('created_at', { ascending: false })
     .limit(1000);
   if (error) {
@@ -1661,6 +1662,31 @@ async function wipeUnusedSmsNumbersHandle() {
   for (const row of linkedResults[1].data || []) if (row.rental_order_id) protectedOrderIds.add(String(row.rental_order_id));
   for (const row of linkedResults[2].data || []) if (row.parent_order_id) protectedOrderIds.add(String(row.parent_order_id));
 
+  // Linked refund/transfer/reactivation rows must remain for financial integrity,
+  // but they should not remain visible as active customer/admin SMS history.
+  const linkedRowsToArchive = toWipe.filter((r) => protectedOrderIds.has(String(r.id)));
+  let archived_linked_records = 0;
+  if (linkedRowsToArchive.length) {
+    const { data: archivedRows, error: archiveErr } = await supabase
+      .from('number_orders')
+      .update({ archived_at: new Date().toISOString() })
+      .in('id', linkedRowsToArchive.map((r) => r.id))
+      .is('archived_at', null)
+      .select('id');
+    if (archiveErr) {
+      return {
+        status: 500,
+        body: {
+          success: false,
+          message: 'Could not archive refund-linked SMS orders. No SMS transactions or orders were deleted: ' + archiveErr.message,
+          wiped: 0,
+          transactions_removed: 0
+        }
+      };
+    }
+    archived_linked_records = (archivedRows || []).length;
+  }
+
   const safeToWipe = toWipe.filter((r) => !protectedOrderIds.has(String(r.id)));
   const skipped_linked_records = toWipe.length - safeToWipe.length;
 
@@ -1673,7 +1699,8 @@ async function wipeUnusedSmsNumbersHandle() {
         transactions_removed: 0,
         transactions_unmatched: 0,
         skipped_linked_records,
-        message: skipped_linked_records + ' old order(s) retained because refund, transfer, or reactivation records reference them.'
+        archived_linked_records,
+        message: archived_linked_records + ' refund-linked order(s) archived from history; financial audit records retained.'
       }
     };
   }
@@ -1785,7 +1812,8 @@ async function wipeUnusedSmsNumbersHandle() {
       transactions_removed,
       transactions_unmatched,
       skipped_linked_records,
-      message: wiped + ' unused number(s) removed; ' + transactions_removed + ' linked transaction record(s) removed.'
+      archived_linked_records,
+      message: wiped + ' unused number(s) removed; ' + transactions_removed + ' linked transaction record(s) removed; ' + archived_linked_records + ' refund-linked order(s) archived.'
     }
   };
 }
