@@ -1,12 +1,13 @@
 (function(){try{var s=document.createElement('script');s.src='/js/mj-theme.js';s.async=false;(document.head||document.documentElement).appendChild(s);}catch(e){}})();
 /* MJHUB_S3_HOOK: Server 3 wiring + admin patch (each file is guarded and no-ops if anything is missing) */
 (function(){try{
-  var p=location.pathname,q=new URLSearchParams(location.search),oid=q.get('order_id')||'';
+  var p=location.pathname,page=p.split('/').filter(Boolean).pop()||'',q=new URLSearchParams(location.search),oid=q.get('order_id')||'';
   var isUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(oid);
   // New Server 3 orders must open the Server 3 number page, never Server 1's.
   if(/\/mj-sms-number(\.html)?$/i.test(p)&&isUuid){location.replace('mj-sms-s3-number.html'+location.search);return;}
   function load(src){var s=document.createElement('script');s.src=src;s.defer=true;(document.head||document.documentElement).appendChild(s);}
   load('/js/mj-notifications.js');
+  if (/^(dashboard|deposit|esim-orders|esim-plan-pricing|esim|mj-boosters-history|mj-boosters|mj-logs|mj-mails-orders|mj-mails|mj-orders|mj-sms-choose-server|mj-sms-history|mj-sms-number|mj-sms-rent-number|mj-sms-rent|mj-sms-s3-number|mj-sms-s3|mj-sms-usa-number|mj-sms-usa-rent|mj-sms-vsrent|mj-sms|mj-sms2-number|mj-sms2|mj-sms3-number|mj-sms3|mj-telegram-history|mj-telegram|referral)(\.html)?$/i.test(page)) load('/js/mj-floating-help.js');
   load('/js/mj-pull-refresh.js');
   if(/\/(admin|sub-admin)(\.html)?\/?$/i.test(p)) load('/js/admin-sms-patch.js');
   if(/\/admin(\.html)?\/?$/i.test(p)) load('/js/admin-vsrent-ui.js');
