@@ -2150,12 +2150,26 @@ async function handleAdminOrders(req, res) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
   const q = (req.query?.q || '').toString().trim();
+  const statusFilter = String(req.query?.status_filter || 'all').trim().toLowerCase();
 
   let query = supabase
     .from('booster_orders')
     .select('*', { count: 'exact' })
     .order('created_at', { ascending: false })
     .range(from, to);
+
+  // Apply status buckets before count and pagination so filtered pages and totals are accurate.
+  const statusPatterns = {
+    completed: ['completed', 'success', 'done'],
+    pending: ['pending', 'awaiting', 'waiting'],
+    processing: ['processing', 'progress', 'in progress'],
+    failed: ['failed', 'failure', 'error', 'cancel', 'refund']
+  };
+  if (statusFilter !== 'all') {
+    const patterns = statusPatterns[statusFilter];
+    if (!patterns) return res.status(400).json({ success: false, message: 'Invalid booster order status filter' });
+    query = query.or(patterns.map(value => 'status.ilike.%' + value + '%').join(','));
+  }
 
   // Optional panel filter, e.g. ?source=smmkings for the admin Telegram orders page.
   const srcFilter = (req.query?.source || '').toString().trim();
