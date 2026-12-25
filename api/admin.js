@@ -2503,12 +2503,12 @@ async function getOverviewStats(body) {
   const range = overviewRangeLagos(period, body);
   let cutoff = range.cutoff;
   let endAt = range.endAt;
-  // Prefer USD_TO_NGN_RATE, fall back to USD_TO_NGN (same rate used when pricing numbers)
-  const usdToNgn =
-    1450;
+  // Use the configured wallet/pricing FX rate; retain the historical default only as fallback.
+  const configuredFx = Number(process.env.USD_TO_NGN_RATE || process.env.USD_TO_NGN || 1450);
+  const usdToNgn = Number.isFinite(configuredFx) && configuredFx > 0 ? configuredFx : 1450;
 
   let logsQuery = supabase.from('orders')
-    .select('amount, quantity, product_code, product_name, product_id, status')
+    .select('amount, quantity, product_key, product_code, product_name, product_id, status')
     .in('status', ['completed', 'paid', 'success', 'delivered', 'complete', 'fulfilled'])
     .gte('created_at', cutoff);
   if (endAt) logsQuery = logsQuery.lte('created_at', endAt);
@@ -2527,18 +2527,33 @@ async function getOverviewStats(body) {
     .gte('created_at', cutoff);
   if (endAt) smsQuery = smsQuery.lte('created_at', endAt);
   let boostQuery = supabase.from('booster_orders')
-    .select('price_ngn, charge_usd, quantity, status, created_at')
+    .select('price_ngn, charge_usd, quantity, source, service_id, service_name, raw, status, created_at')
     .gte('created_at', cutoff);
   if (endAt) boostQuery = boostQuery.lte('created_at', endAt);
 
-  const [smsRes, boostRes, productsRes, smsSvcRes] = await Promise.all([
+  // Supabase returns at most its configured page size by default. Paginate catalogues
+  // so cost matching is not silently limited to the first 1,000 services/products.
+  async function fetchAllCatalogRows(table, columns) {
+    const rows = [];
+    const pageSize = 1000;
+    for (let from = 0; from < 100000; from += pageSize) {
+      const page = await supabase.from(table).select(columns)
+        .order('id', { ascending: true }).range(from, from + pageSize - 1);
+      if (page.error) return { data: rows, error: page.error };
+      const batch = page.data || [];
+      rows.push(...batch);
+      if (batch.length < pageSize) return { data: rows, error: null };
+    }
+    return { data: rows, error: new Error(table + ' catalogue exceeded the 100,000-row safety limit') };
+  }
+
+  const [smsRes, boostRes, productsRes, smsSvcRes, boostSvcRes] = await Promise.all([
     smsQuery,
     boostQuery,
-    supabase.from('products')
-      .select('id, product_key, name, supplier_price'),
-    // Catalog fallback when number_orders.supplier_price was never saved (old Server 2 rows)
-    supabase.from('number_services')
-      .select('service_id, country_id, supplier_price, source')
+    fetchAllCatalogRows('products', 'id, product_key, name, supplier_price'),
+    // Catalog fallback when number_orders.supplier_price was never saved (old SMS rows)
+    fetchAllCatalogRows('number_services', 'id, service_id, country_id, supplier_price, source'),
+    fetchAllCatalogRows('booster_services', 'id, source, service_id, supplier_rate_usd, category, name')
   ]);
 
   if (logsRes.error) return { status: 500, body: { success: false, message: 'Logs stats failed: ' + logsRes.error.message } };
@@ -2547,7 +2562,7 @@ async function getOverviewStats(body) {
   // Catalog supplier USD for Server 1 + Server 2
   const svcCostUsd = new Map();
   function putSvcCost(key, usd) {
-    if (!(usd > 0) || usd >= 50 || !key) return;
+    if (!(usd > 0) || !Number.isFinite(usd) || !key) return;
     if (!svcCostUsd.has(key)) svcCostUsd.set(key, usd);
   }
   for (const s of (smsSvcRes.error ? [] : (smsSvcRes.data || []))) {
@@ -2555,6 +2570,7 @@ async function getOverviewStats(body) {
     const cid = s.country_id != null ? String(s.country_id).trim() : '';
     let src = String(s.source || '').toLowerCase().trim();
     if (src.includes('grizzly')) src = 'grizzlysms';
+    if (src.includes('virtualsms') || src.includes('virtual_sms')) src = 'virtualsms';
     if (src.includes('gotsms') || src.includes('got_sms')) src = 'gotsms';
     if (src.includes('smsbus_rent') || src.includes('sms_bus_rent')) src = 'smsbus_rent';
     else if (src.includes('smsbus') || src.includes('sms_bus') || src.includes('sms-bus')) src = 'smsbus';
@@ -2563,18 +2579,18 @@ async function getOverviewStats(body) {
     putSvcCost(src + ':' + cid + ':' + sid, usd);
     putSvcCost(src + ':' + sid, usd);
     putSvcCost(cid + ':' + sid, usd);
-    putSvcCost(sid, usd);
   }
 
   function resolveSupplierUsd(r) {
-    let usd = Number(r.supplier_price || 0);
-    if (usd >= 50) usd = 0; // NGN stored by mistake
-    if (usd > 0) return usd;
+    const usd = Number(r.supplier_price || 0);
+    // number_orders.supplier_price is stored in supplier USD by the SMS order flows.
+    if (Number.isFinite(usd) && usd > 0) return usd;
 
     const sid = r.service_id != null ? String(r.service_id).trim() : '';
     const cid = r.country_id != null ? String(r.country_id).trim() : '';
     let src = String(r.source || '').toLowerCase().trim();
     if (src.includes('grizzly')) src = 'grizzlysms';
+    if (src.includes('virtualsms') || src.includes('virtual_sms')) src = 'virtualsms';
     if (src.includes('gotsms') || src.includes('got_sms')) src = 'gotsms';
     if (src.includes('smsbus_rent') || src.includes('sms_bus_rent')) src = 'smsbus_rent';
     else if (src.includes('smsbus') || src.includes('sms_bus') || src.includes('sms-bus')) src = 'smsbus';
@@ -2582,12 +2598,11 @@ async function getOverviewStats(body) {
     for (const k of [
       src && cid && sid ? src + ':' + cid + ':' + sid : null,
       src && sid ? src + ':' + sid : null,
-      cid && sid ? cid + ':' + sid : null,
-      sid || null
+      cid && sid ? cid + ':' + sid : null
     ]) {
       if (k && svcCostUsd.has(k)) {
         const v = Number(svcCostUsd.get(k));
-        if (v > 0 && v < 50) return v;
+        if (v > 0) return v;
       }
     }
     return 0;
@@ -2665,12 +2680,28 @@ async function getOverviewStats(body) {
     return s + (paid - cost);
   }, 0);
 
+  // Booster supplier rates are stored in booster_services as USD per 1,000 units
+  // (Telegram Premium is the exception: its rate is per subscription).
+  const boostSupplierRates = new Map();
+  const boostCatalogRows = boostSvcRes?.error ? [] : (boostSvcRes?.data || []);
+  for (const service of boostCatalogRows) {
+    const src = String(service.source || '').toLowerCase().trim();
+    const sid = String(service.service_id || '').trim();
+    const rate = Number(service.supplier_rate_usd || 0);
+    if (src && sid && Number.isFinite(rate) && rate > 0) {
+      boostSupplierRates.set(src + ':' + sid, {
+        rate,
+        premium: /telegram\s+premium/i.test(String(service.category || '') + ' ' + String(service.name || ''))
+      });
+    }
+  }
+
   // Boosters: never fail the whole overview if this table is missing/empty
   let boostRows = [];
   if (boostRes.error) {
     console.warn('[overview] booster_orders:', boostRes.error.message);
     // Retry with minimal columns
-    let retryQ = supabase.from('booster_orders').select('price_ngn, status, created_at').gte('created_at', cutoff);
+    let retryQ = supabase.from('booster_orders').select('price_ngn, quantity, source, service_id, service_name, status, created_at').gte('created_at', cutoff);
     if (endAt) retryQ = retryQ.lte('created_at', endAt);
     const retry = await retryQ;
     if (!retry.error) boostRows = retry.data || [];
@@ -2686,23 +2717,37 @@ async function getOverviewStats(body) {
   // Profit = customer paid (price_ngn) minus supplier charge.
   // Owlet status "charge" is stored in charge_usd but is often already NGN
   // (Naira panel). Only convert when the value clearly looks like USD.
+  let boostSupplierCostNgn = 0;
+  let boostMissingCost = 0;
   const boostProfit = boostRows.reduce((s, r) => {
     const paid = Number(r.price_ngn || 0);
-    const charge = Number(r.charge_usd);
-    let cost = 0;
-    if (Number.isFinite(charge) && charge > 0) {
-      const asUsd = charge * usdToNgn;
-      // Small values that stay within revenue when converted → USD
-      if (charge < 100 && asUsd <= paid * 1.5) {
-        cost = asUsd;
-      } else {
-        // Already NGN (or would explode if treated as USD)
-        cost = charge;
+    const quantity = Math.max(1, Number(r.quantity) || 1);
+    const source = String(r.source || '').toLowerCase().trim();
+    const serviceId = String(r.service_id || '').trim();
+    const catalog = source && serviceId ? boostSupplierRates.get(source + ':' + serviceId) : null;
+    const snapshotUsd = Number(r.raw && r.raw._mj_supplier_cost_usd);
+    let costNgn = 0;
+
+    // New orders carry an immutable order-time supplier-cost snapshot in raw.
+    if (Number.isFinite(snapshotUsd) && snapshotUsd > 0) {
+      costNgn = snapshotUsd * usdToNgn;
+    } else if (catalog && catalog.rate > 0) {
+      // Supplier catalogue rates are per 1,000 units, except Telegram Premium.
+      const premium = catalog.premium || /telegram\s+premium/i.test(String(r.category || '') + ' ' + String(r.service_name || ''));
+      const supplierUsd = premium ? catalog.rate : catalog.rate * quantity / 1000;
+      costNgn = supplierUsd * usdToNgn;
+    } else {
+      // Legacy fallback only: old charge_usd values may be either USD or NGN.
+      const charge = Number(r.charge_usd);
+      if (Number.isFinite(charge) && charge > 0) {
+        const asUsd = charge * usdToNgn;
+        costNgn = charge < 100 && asUsd <= paid * 1.5 ? asUsd : charge;
       }
     }
-    // No invented markup. If supplier charge is unknown yet, cost stays 0
-    // until Owlet status fills charge_usd.
-    return s + (paid - cost);
+
+    if (!(costNgn > 0) || !Number.isFinite(costNgn)) boostMissingCost += 1;
+    else boostSupplierCostNgn += costNgn;
+    return s + (paid - (Number.isFinite(costNgn) && costNgn > 0 ? costNgn : 0));
   }, 0);
 
   return {
@@ -2721,6 +2766,8 @@ async function getOverviewStats(body) {
       sms_orders_missing_supplier_cost: smsMissingCost,
       boost_order_count: boostOrderCount,
       boost_amount_spent: Math.round(boostAmountSpent),
+      boost_supplier_cost_ngn: Math.round(boostSupplierCostNgn),
+      boost_orders_missing_supplier_cost: boostMissingCost,
       boost_profit: Math.round(boostProfit)
     }
   };
