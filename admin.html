@@ -1321,9 +1321,9 @@ tbody tr:last-child td { border-bottom: 0 !important; }
  </div>
  </div>
  <div class="panel">
- <div class="panel-header"><div class="panel-title">MJ Logs</div></div>
+ <div class="panel-header"><div class="panel-title">Store Orders</div></div>
  <div class="metrics" style="margin-bottom:0;">
- <div class="metric-card"><div class="metric-label">Total Orders</div><div class="metric-value" id="mLogsSoldCount">0</div><div class="metric-sub" id="mLogsOrderPeriodLabel">Last 7 Days</div></div>
+ <div class="metric-card"><div class="metric-label">Orders</div><div class="metric-value" id="mLogsSoldCount">0</div><div class="metric-sub" id="mLogsOrderPeriodLabel">Last 7 Days</div></div>
  <div class="metric-card"><div class="metric-label">Amount Spent</div><div class="metric-value" id="mLogsAmountSpent">₦0</div><div class="metric-sub">Customer spend</div></div>
  <div class="metric-card"><div class="metric-label">Profit Made</div><div class="metric-value" id="mLogsProfit" style="color:#34d399;">₦0</div><div class="metric-sub">After supplier cost</div></div>
  </div>
@@ -4428,6 +4428,7 @@ async function saveNumberService() {
 
  try {
  const headers = { 'Content-Type': 'application/json' };
+ const esimTotalsPromise = fetchEsimOverviewTotals(period).catch(function(e){ console.warn('eSIM overview totals failed:', e); return null; });
  const { data: { session } } = await sb.auth.getSession();
  if (session?.access_token) headers['Authorization'] = 'Bearer ' + session.access_token;
 
@@ -5378,14 +5379,15 @@ async function loadOverviewStats(period) {
  // eSIM is included in the combined SMS + eSIM panel and headline totals.
  // eSIM lives in its own Supabase project, so it is read via /api/esim.
  try {
- const es = await fetchEsimOverviewTotals(period);
+ const es = await esimTotalsPromise;
  if (es) {
  set('mSmsOrderCount', ((data.sms_order_count || 0) + es.count).toLocaleString());
  set('mSmsAmountSpent', '₦' + (Number(data.sms_amount_spent || 0) + es.amount).toLocaleString());
  set('mSmsProfit', '₦' + (Number(data.sms_profit || 0) + es.profit).toLocaleString());
  if (profitEl) profitEl.textContent = '₦' + (combinedProfit + es.profit).toLocaleString(undefined, { maximumFractionDigits: 0 });
+ if (profitSub && (missingSupplierCosts + Number(es.missingCost || 0))) profitSub.textContent = 'Known-cost profit · ' + (missingSupplierCosts + Number(es.missingCost || 0)) + ' orders missing cost';
  const smsProfitSubWithEsim = document.querySelector('#mSmsProfit')?.parentElement?.querySelector('.metric-sub');
- if (smsProfitSubWithEsim && !Number(data.sms_orders_missing_supplier_cost || 0)) smsProfitSubWithEsim.textContent = 'After SMS + eSIM supplier cost';
+ if (smsProfitSubWithEsim) smsProfitSubWithEsim.textContent = (Number(data.sms_orders_missing_supplier_cost || 0) + Number(es.missingCost || 0)) ? 'Known-cost profit · ' + (Number(data.sms_orders_missing_supplier_cost || 0) + Number(es.missingCost || 0)) + ' missing costs' : 'After SMS + eSIM supplier cost';
  const totalWithEsim = combinedSales + es.amount;
  set('mSalesNgn', '₦' + totalWithEsim.toLocaleString(undefined, { maximumFractionDigits: 0 }));
  set('mRevenueNgn', '₦' + totalWithEsim.toLocaleString(undefined, { maximumFractionDigits: 0 }));
@@ -5429,6 +5431,7 @@ async function fetchEsimOverviewTotals(period) {
  let count = 0;
  let amount = 0;
  let profit = 0;
+ let missingCost = 0;
  for (let page = 1; page <= 30; page++) {
  const { data } = await esimAdminCall({ action: 'admin_orders', page, page_size: 100 });
  if (!data || !data.success) return null;
@@ -5442,11 +5445,13 @@ async function fetchEsimOverviewTotals(period) {
  count += 1;
  const paid = Number(o.amount_ngn || 0);
  amount += paid;
- profit += paid - esimSupplierCost(o);
+ const supplierCost = esimSupplierCost(o);
+ if (!(supplierCost > 0)) missingCost += 1;
+ else profit += paid - supplierCost;
  }
  if (reachedOlder || rows.length < 100) break;
  }
- return { count, amount, profit };
+ return { count, amount, profit, missingCost };
 }
 
 async function loadBoosterOverviewFallback(period) {
