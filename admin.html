@@ -5409,14 +5409,7 @@ async function loadOverviewStats(period) {
  const totalWithEsim = combinedSales + es.amount;
  set('mSalesNgn', '₦' + totalWithEsim.toLocaleString(undefined, { maximumFractionDigits: 0 }));
  set('mRevenueNgn', '₦' + totalWithEsim.toLocaleString(undefined, { maximumFractionDigits: 0 }));
- set('mRevenueUsd', '$' + (totalWithEsim / liveRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD');
- } else {
- const salesScopeEl = document.getElementById('mSalesScope');
- if (salesScopeEl) salesScopeEl.textContent = 'INCOMPLETE: eSIM data unavailable; total excludes eSIM';
- }
- } catch (e) {
- console.warn('eSIM overview totals failed:', e);
- }
+ set('mRevenueUsd', '
 
  // Fallback when api/admin.js has not been redeployed yet (no boost_* fields)
  if (data.boost_order_count == null) {
