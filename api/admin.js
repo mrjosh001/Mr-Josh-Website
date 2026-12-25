@@ -2509,6 +2509,7 @@ async function getOverviewStats(body) {
 
   let logsQuery = supabase.from('orders')
     .select('amount, quantity, product_key, product_code, product_name, product_id, status')
+    .eq('product_type', 'log')
     .in('status', ['completed', 'paid', 'success', 'delivered', 'complete', 'fulfilled'])
     .gte('created_at', cutoff);
   if (endAt) logsQuery = logsQuery.lte('created_at', endAt);
@@ -2531,6 +2532,7 @@ async function getOverviewStats(body) {
   const logsQueryForPage = () => {
     let q = supabase.from('orders')
       .select('amount, quantity, product_key, product_code, product_name, product_id, status')
+      .eq('product_type', 'log')
       .in('status', ['completed', 'paid', 'success', 'delivered', 'complete', 'fulfilled'])
       .gte('created_at', cutoff)
       .order('created_at', { ascending: true });
@@ -2548,7 +2550,7 @@ async function getOverviewStats(body) {
   };
   const boostQueryForPage = () => {
     let q = supabase.from('booster_orders')
-      .select('price_ngn, charge_usd, quantity, source, service_id, service_name, raw, status, created_at')
+      .select('price_ngn, refund_ngn, charge_usd, quantity, source, service_id, service_name, raw, status, created_at')
       .gte('created_at', cutoff)
       .order('created_at', { ascending: true });
     if (endAt) q = q.lte('created_at', endAt);
@@ -2564,6 +2566,7 @@ async function getOverviewStats(body) {
     logsRes = await fetchAllRows(() => {
       let q = supabase.from('orders')
         .select('amount, quantity, product_name, status')
+        .eq('product_type', 'log')
         .in('status', ['completed', 'paid', 'success', 'delivered', 'complete', 'fulfilled'])
         .gte('created_at', cutoff)
         .order('created_at', { ascending: true });
@@ -2589,6 +2592,16 @@ async function getOverviewStats(body) {
     return results.flatMap(result => result.error ? [] : (result.data || []));
   }
 
+  async function fetchMatchingCatalogRowsBySource(table, columns, values, sources) {
+    const ids = Array.from(new Set((values || []).map(v => String(v || '').trim()).filter(Boolean)));
+    const srcs = Array.from(new Set((sources || []).map(v => String(v || '').trim()).filter(Boolean)));
+    if (!ids.length || !srcs.length) return [];
+    const jobs = [];
+    for (let i = 0; i < ids.length; i += 100) jobs.push(supabase.from(table).select(columns).in('source', srcs).in('service_id', ids.slice(i, i + 100)));
+    const results = await Promise.all(jobs);
+    return results.flatMap(result => result.error ? [] : (result.data || []));
+  }
+
   const logRowsForLookup = logsRes.data || [];
   const smsRowsForLookup = smsRes.data || [];
   const boostRowsForLookup = boostRes.error ? [] : (boostRes.data || []);
@@ -2604,8 +2617,8 @@ async function getOverviewStats(body) {
     fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'product_key', productKeys),
     fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'id', productIds),
     fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'name', productNames),
-    fetchMatchingCatalogRows('number_services', 'id, service_id, country_id, supplier_price, source', 'service_id', smsServiceIds),
-    fetchMatchingCatalogRows('booster_services', 'id, source, service_id, supplier_rate_usd, category, name', 'service_id', boostServiceIds)
+    fetchMatchingCatalogRowsBySource('number_services', 'id, service_id, country_id, supplier_price, source', smsServiceIds, [...new Set(smsRowsForLookup.map(r => String(r.source || '').trim()).filter(Boolean))]),
+    fetchMatchingCatalogRowsBySource('booster_services', 'id, source, service_id, supplier_rate_usd, category, name', boostServiceIds, [...new Set(boostRowsForLookup.map(r => String(r.source || '').trim()).filter(Boolean))])
   ]);
   const productsRes = { data: [...productsByKey, ...productsById, ...productsByName], error: null };
   const smsSvcRes = { data: smsSvcRows, error: null };
@@ -2769,14 +2782,16 @@ async function getOverviewStats(body) {
     return !['failed', 'cancelled', 'canceled', 'refunded'].includes(st);
   });
   const boostOrderCount = boostRows.length;
-  const boostAmountSpent = boostRows.reduce((s, r) => s + Number(r.price_ngn || 0), 0);
+  const boostNetPaid = (r) => Math.max(0, Number(r.price_ngn || 0) - Number(r.refund_ngn || 0));
+  const boostAmountSpent = boostRows.reduce((s, r) => s + boostNetPaid(r), 0);
   // Profit = customer paid (price_ngn) minus supplier charge.
   // Owlet status "charge" is stored in charge_usd but is often already NGN
   // (Naira panel). Only convert when the value clearly looks like USD.
   let boostSupplierCostNgn = 0;
   let boostMissingCost = 0;
   const boostProfit = boostRows.reduce((s, r) => {
-    const paid = Number(r.price_ngn || 0);
+    const paid = boostNetPaid(r);
+    if (!(paid > 0)) return s;
     const quantity = Math.max(1, Number(r.quantity) || 1);
     const source = String(r.source || '').toLowerCase().trim();
     const serviceId = String(r.service_id || '').trim();
