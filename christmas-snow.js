@@ -52,3 +52,47 @@
     else if (!document.hidden && !raf) { last = 0; raf = requestAnimationFrame(draw); }
   });
 })();
+
+
+/* Subtle MJ HUB Christmas string lights. Decorative only; clicks pass through. */
+(function () {
+  if (window.__mjhubChristmasLights) return;
+  window.__mjhubChristmasLights = true;
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("viewBox", "0 0 1440 54");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.id = "mjhub-christmas-lights";
+  svg.style.cssText = "position:fixed;top:0;left:0;width:100%;height:54px;z-index:99989;pointer-events:none;overflow:visible;filter:drop-shadow(0 2px 5px rgba(255,190,75,.22));";
+  const wire = document.createElementNS(ns, "path");
+  wire.setAttribute("d", "M-10 7 Q180 37 360 13 T720 14 T1080 13 T1450 7");
+  wire.setAttribute("fill", "none");
+  wire.setAttribute("stroke", "#9b835c");
+  wire.setAttribute("stroke-width", "1.5");
+  wire.setAttribute("stroke-opacity", ".8");
+  svg.appendChild(wire);
+  const palette = ["#ffe8a3", "#fff5d6", "#f6c66b", "#e9a5a0", "#a9d6b2"];
+  const count = window.innerWidth < 600 ? 15 : 25;
+  for (let i = 0; i < count; i++) {
+    const x = 12 + (1416 / (count - 1)) * i;
+    const y = 7 + 8 * Math.sin((x / 1440) * Math.PI * 4) + 8 * (x / 1440);
+    const stem = document.createElementNS(ns, "path");
+    stem.setAttribute("d", "M" + x.toFixed(1) + " " + y.toFixed(1) + " l0 5");
+    stem.setAttribute("stroke", "#8b795e");
+    stem.setAttribute("stroke-width", "1.2");
+    svg.appendChild(stem);
+    const bulb = document.createElementNS(ns, "circle");
+    bulb.setAttribute("cx", x.toFixed(1));
+    bulb.setAttribute("cy", (y + 10).toFixed(1));
+    bulb.setAttribute("r", i % 4 === 0 ? "4.2" : "3.5");
+    bulb.setAttribute("fill", palette[i % palette.length]);
+    bulb.setAttribute("class", "mjhub-light-bulb");
+    bulb.style.animationDelay = ((i % 7) * -0.43) + "s";
+    svg.appendChild(bulb);
+  }
+  const style = document.createElement("style");
+  style.textContent = "@keyframes mjhubLightGlow{0%,100%{opacity:.68;filter:brightness(.9)}50%{opacity:1;filter:brightness(1.35)}}#mjhub-christmas-lights .mjhub-light-bulb{animation:mjhubLightGlow 2.8s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@media(prefers-reduced-motion:reduce){#mjhub-christmas-lights .mjhub-light-bulb{animation:none;opacity:.9}}";
+  (document.head || document.documentElement).appendChild(style);
+  (document.body || document.documentElement).appendChild(svg);
+})();
