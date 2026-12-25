@@ -401,6 +401,7 @@ async function handleMyOrders(req, res, userId) {
           .from('number_orders')
           .select('*')
           .eq('user_id', userId)
+          .is('archived_at', null)
           // Include existing rentals whose status changed after the history cache watermark.
           .or('created_at.gt.' + sinceIso + ',updated_at.gt.' + sinceIso)
           .order('created_at', { ascending: false })
@@ -410,6 +411,7 @@ async function handleMyOrders(req, res, userId) {
           .from('number_orders')
           .select('*')
           .eq('user_id', userId)
+          .is('archived_at', null)
           .in('status', openStatuses)
           .order('created_at', { ascending: false })
           .limit(40)
