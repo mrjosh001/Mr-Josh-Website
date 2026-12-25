@@ -785,6 +785,16 @@ function serviceCardHtml(s, recommended=false){
 }
 
 let recommendationRequestId=0;
+const recommendationCacheTtl=3*60*1000;
+function paintRecommendations(services, grid, wrap){
+  grid.innerHTML='';
+  (services||[]).forEach(service=>{
+    const key=String(service.source||'jap')+'|'+String(service.service_id);
+    serviceMap.set(key,service);
+    grid.insertAdjacentHTML('beforeend',serviceCardHtml(service,true));
+  });
+  wrap.classList.toggle('show',Array.isArray(services)&&services.length>0);
+}
 async function loadRecommendations(platform, category){
   const wrap=document.getElementById('recommendations');
   const grid=document.getElementById('recommendationsGrid');
@@ -795,24 +805,45 @@ async function loadRecommendations(platform, category){
     grid.innerHTML='';
     return;
   }
-  wrap.classList.remove('show');
-  grid.innerHTML='';
+
+  const cacheKey='mjhub:booster-recommendations:'+platform+':'+category.toLowerCase();
+  let cached=null;
   try{
-    const headers=await authHeaders();
-    const params=new URLSearchParams({action:'recommendations',platform,category});
-    const response=await fetch('/api/owlet?'+params.toString(),{headers});
-    const result=await response.json();
-    if(requestId!==recommendationRequestId)return;
-    if(!response.ok||!result.success||!Array.isArray(result.data)||!result.data.length)return;
-    result.data.forEach(service=>{
-      const key=String(service.source||'jap')+'|'+String(service.service_id);
-      serviceMap.set(key,service);
-      grid.insertAdjacentHTML('beforeend',serviceCardHtml(service,true));
-    });
+    const saved=JSON.parse(localStorage.getItem(cacheKey)||'null');
+    if(saved&&Array.isArray(saved.data)&&Date.now()-Number(saved.savedAt)<recommendationCacheTtl){
+      cached=saved.data;
+      paintRecommendations(cached,grid,wrap);
+    }
+  }catch(_){}
+
+  if(!cached){
     wrap.classList.add('show');
-  }catch(error){
-    console.warn('booster recommendations unavailable',error?.message||error);
+    grid.innerHTML='<div class="skel-card"></div><div class="skel-card"></div>';
   }
+
+  const refresh=async()=>{
+    try{
+      const headers=await authHeaders();
+      const params=new URLSearchParams({action:'recommendations',platform,category});
+      const response=await fetch('/api/owlet?'+params.toString(),{headers});
+      const result=await response.json();
+      if(requestId!==recommendationRequestId)return;
+      if(!response.ok||!result.success||!Array.isArray(result.data))throw new Error(result.message||'Recommendation request failed');
+      paintRecommendations(result.data,grid,wrap);
+      try{localStorage.setItem(cacheKey,JSON.stringify({savedAt:Date.now(),data:result.data}));}catch(_){}
+    }catch(error){
+      console.warn('booster recommendations unavailable',error?.message||error);
+      if(!cached&&requestId===recommendationRequestId){
+        wrap.classList.remove('show');
+        grid.innerHTML='';
+      }
+    }
+  };
+
+  // A recent result is painted synchronously so customers see recommendations
+  // before the catalogue. Refresh it in the background to keep availability current.
+  if(cached){ refresh(); return; }
+  await refresh();
 }
 
 
@@ -865,8 +896,6 @@ async function loadServices(reset=true){
   const q=document.getElementById('search').value.trim();
   const category=activeCategory;
   const platform=activePlatform;
-  if(reset) loadRecommendations(platform,category);
-
   if(reset){
     catalogRequestId++;
     page=1;
@@ -880,11 +909,18 @@ async function loadServices(reset=true){
       showCategoryCards(filteredCategories());
       return;
     }
-    document.getElementById('content').innerHTML='<div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div>';
+    const content=document.getElementById('content');
+    content.innerHTML='<div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div>';
+    content.style.display='none';
     document.getElementById('pager').innerHTML='';
   }
 
   if(catalogLoading||(!reset&&!catalogHasMore))return;
+
+  // Do not expose the full service list until the recommendation block has
+  // been painted. A fresh cached recommendation appears immediately; a cold
+  // request shows recommendation placeholders first.
+  const recommendationTask=reset?loadRecommendations(platform,category):null;
 
   const requestId=catalogRequestId;
   const nextPage=reset?1:page+1;
@@ -898,6 +934,10 @@ async function loadServices(reset=true){
   if(platform!=='all')params.set('platform',platform);
 
   try{
+    if(recommendationTask)await recommendationTask;
+    if(requestId!==catalogRequestId)return;
+    const content=document.getElementById('content');
+    content.style.display='';
     const headers=await authHeaders();
     const res=await fetch('/api/owlet?'+params.toString(),{headers});
     const data=await res.json();
