@@ -2531,7 +2531,7 @@ async function getOverviewStats(body) {
     .gte('created_at', cutoff);
   if (endAt) boostQuery = boostQuery.lte('created_at', endAt);
 
-  const [smsRes, boostRes, productsRes, smsSvcRes] = await Promise.all([
+  const [smsRes, boostRes, productsRes, smsSvcRes, boostSvcRes] = await Promise.all([
     smsQuery,
     boostQuery,
     supabase.from('products')
@@ -2680,7 +2680,7 @@ async function getOverviewStats(body) {
     if (src && sid && Number.isFinite(rate) && rate > 0) {
       boostSupplierRates.set(src + ':' + sid, {
         rate,
-        premium: /telegram\\s+premium/i.test(String(service.category || '') + ' ' + String(service.name || ''))
+        premium: /telegram\s+premium/i.test(String(service.category || '') + ' ' + String(service.name || ''))
       });
     }
   }
@@ -2722,7 +2722,7 @@ async function getOverviewStats(body) {
       costNgn = snapshotUsd * usdToNgn;
     } else if (catalog && catalog.rate > 0) {
       // Supplier catalogue rates are per 1,000 units, except Telegram Premium.
-      const premium = catalog.premium || /telegram\\s+premium/i.test(String(r.category || '') + ' ' + String(r.service_name || ''));
+      const premium = catalog.premium || /telegram\s+premium/i.test(String(r.category || '') + ' ' + String(r.service_name || ''));
       const supplierUsd = premium ? catalog.rate : catalog.rate * quantity / 1000;
       costNgn = supplierUsd * usdToNgn;
     } else {
