@@ -2586,6 +2586,7 @@ async function getOverviewStats(body) {
 
   if (logsRes.error) return { status: 500, body: { success: false, message: 'Logs stats failed: ' + logsRes.error.message } };
   if (smsRes.error) return { status: 500, body: { success: false, message: 'SMS stats failed: ' + smsRes.error.message } };
+  if (mailRes.error) return { status: 500, body: { success: false, message: 'MJ Mails stats failed: ' + mailRes.error.message } };
 
   // Resolve only catalogue rows referenced by these orders. Loading every product
   // and every supplier service on each dashboard refresh was the main avoidable
