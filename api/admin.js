@@ -2507,12 +2507,6 @@ async function getOverviewStats(body) {
   const configuredFx = Number(process.env.USD_TO_NGN_RATE || process.env.USD_TO_NGN || 1450);
   const usdToNgn = Number.isFinite(configuredFx) && configuredFx > 0 ? configuredFx : 1450;
 
-  let logsQuery = supabase.from('orders')
-    .select('amount, quantity, product_key, product_code, product_name, product_id, status')
-    .eq('product_type', 'log')
-    .eq('status', 'completed')
-    .gte('created_at', cutoff);
-  if (endAt) logsQuery = logsQuery.lte('created_at', endAt);
   // Fetch only the selected-period orders, in bounded pages. Supabase's default
   // response cap silently truncates at 1,000 rows; a single unpaged request also
   // makes long periods appear fast but financially incomplete.
@@ -2531,7 +2525,7 @@ async function getOverviewStats(body) {
 
   const logsQueryForPage = () => {
     let q = supabase.from('orders')
-      .select('amount, quantity, product_key, product_code, product_name, product_id, status')
+      .select('amount, quantity, product_code, product_name, product_id, product_type, order_id, status')
       .eq('status', 'completed')
       .gte('created_at', cutoff)
       .order('created_at', { ascending: true });
@@ -2555,16 +2549,27 @@ async function getOverviewStats(body) {
     if (endAt) q = q.lte('created_at', endAt);
     return q;
   };
+  // MJ Mails has its own order table. Include it once here; do not add its
+  // matching transactions rows as that would double-count the same purchase.
+  const mailQueryForPage = () => {
+    let q = supabase.from('mj_mail_orders')
+      .select('retail_price_ngn, supplier_cost, supplier_currency, status, refunded, created_at')
+      .gte('created_at', cutoff)
+      .order('created_at', { ascending: true });
+    if (endAt) q = q.lte('created_at', endAt);
+    return q;
+  };
 
-  let [logsRes, smsRes, boostRes] = await Promise.all([
+  let [logsRes, smsRes, boostRes, mailRes] = await Promise.all([
     fetchAllRows(logsQueryForPage),
     fetchAllRows(smsQueryForPage),
-    fetchAllRows(boostQueryForPage)
+    fetchAllRows(boostQueryForPage),
+    fetchAllRows(mailQueryForPage)
   ]);
   if (logsRes.error && /column|schema cache/i.test(logsRes.error.message || '')) {
     logsRes = await fetchAllRows(() => {
       let q = supabase.from('orders')
-        .select('amount, quantity, product_name, status')
+        .select('amount, quantity, product_code, product_name, product_id, product_type, order_id, status')
           .eq('status', 'completed')
         .gte('created_at', cutoff)
         .order('created_at', { ascending: true });
@@ -2575,6 +2580,7 @@ async function getOverviewStats(body) {
 
   if (logsRes.error) return { status: 500, body: { success: false, message: 'Logs stats failed: ' + logsRes.error.message } };
   if (smsRes.error) return { status: 500, body: { success: false, message: 'SMS stats failed: ' + smsRes.error.message } };
+  if (mailRes.error) return { status: 500, body: { success: false, message: 'MJ Mails stats failed: ' + mailRes.error.message } };
 
   // Resolve only catalogue rows referenced by these orders. Loading every product
   // and every supplier service on each dashboard refresh was the main avoidable
@@ -2606,17 +2612,19 @@ async function getOverviewStats(body) {
   const productKeys = logRowsForLookup.map(r => r.product_key || r.product_code);
   const productIds = logRowsForLookup.map(r => r.product_id);
   const productNames = logRowsForLookup.map(r => r.product_name);
+  const proxyOrderRefs = logRowsForLookup.filter(r => String(r.product_type || '').toLowerCase() === 'proxy').map(r => r.order_id);
   const smsServiceIds = smsRowsForLookup.filter(r => !(Number(r.supplier_price) > 0)).map(r => r.service_id);
   const boostServiceIds = boostRowsForLookup
     .filter(r => !(Number(r.raw && r.raw._mj_supplier_cost_usd) > 0))
     .map(r => r.service_id);
 
-  const [productsByKey, productsById, productsByName, smsSvcRows, boostSvcRows] = await Promise.all([
+  const [productsByKey, productsById, productsByName, smsSvcRows, boostSvcRows, proxyOrderRows] = await Promise.all([
     fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'product_key', productKeys),
     fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'id', productIds),
     fetchMatchingCatalogRows('products', 'id, product_key, name, supplier_price', 'name', productNames),
     fetchMatchingCatalogRowsBySource('number_services', 'id, service_id, country_id, supplier_price, source', smsServiceIds, [...new Set(smsRowsForLookup.map(r => String(r.source || '').trim()).filter(Boolean))]),
-    fetchMatchingCatalogRowsBySource('booster_services', 'id, source, service_id, supplier_rate_usd, category, name', boostServiceIds, [...new Set(boostRowsForLookup.map(r => String(r.source || '').trim()).filter(Boolean))])
+    fetchMatchingCatalogRowsBySource('booster_services', 'id, source, service_id, supplier_rate_usd, category, name', boostServiceIds, [...new Set(boostRowsForLookup.map(r => String(r.source || '').trim()).filter(Boolean))]),
+    fetchMatchingCatalogRows('bulkmail_proxy_orders', 'order_ref, supplier_price_usd', 'order_ref', proxyOrderRefs)
   ]);
   const productsRes = { data: [...productsByKey, ...productsById, ...productsByName], error: null };
   const smsSvcRes = { data: smsSvcRows, error: null };
@@ -2672,7 +2680,7 @@ async function getOverviewStats(body) {
   }
 
   // ----- SMS: Server 1 + Server 2 + USA rental (gotsms) + global rental (smsbus_rent) -----
-  // supplier cost ₦ = supplier USD × rate (1500)
+  // supplier cost ₦ = supplier USD × configured USD/NGN rate
   // profit ₦        = customer paid ₦ − supplier cost ₦
   // OTP orders end as completed; rentals stay active for the plan duration —
   // both must count once paid (exclude only cancelled / refunded / expired).
@@ -2721,6 +2729,7 @@ async function getOverviewStats(body) {
   const productByKey = new Map();
   const productById = new Map();
   const productByName = new Map();
+  const proxyCostByOrderRef = new Map((proxyOrderRows || []).map(r => [String(r.order_ref || ''), Number(r.supplier_price_usd || 0)]));
   for (const p of productList) {
     if (p.product_key) productByKey.set(String(p.product_key), p);
     if (p.id != null) productById.set(String(p.id), p);
@@ -2735,6 +2744,12 @@ async function getOverviewStats(body) {
     const paid = Number(r.amount || 0);
     const qty = Math.max(1, Number(r.quantity) || 1);
     const key = r.product_key || r.product_code;
+    if (String(r.product_type || '').toLowerCase() === 'proxy') {
+      const supplierUsd = proxyCostByOrderRef.get(String(r.order_id || '')) || 0;
+      const costNgn = supplierUsd > 0 ? supplierUsd * usdToNgn : 0;
+      if (!(costNgn > 0) || !Number.isFinite(costNgn)) { logsMissingCost += 1; return s; }
+      return s + (paid - costNgn);
+    }
     let product = null;
     if (key) product = productByKey.get(String(key));
     if (!product && r.product_id != null) product = productById.get(String(r.product_id));
@@ -2819,6 +2834,28 @@ async function getOverviewStats(body) {
     return s + (paid - costNgn);
   }, 0);
 
+  // MJ Mails: retail_price_ngn is the customer's NGN-equivalent charge even
+  // when the wallet debit was in USD. supplier_currency 840 is USD (ISO 4217).
+  const mailRows = (mailRes.data || []).filter(r => {
+    const st = String(r.status || '').toLowerCase();
+    return r.refunded !== true && ['completed', 'success', 'delivered'].includes(st);
+  });
+  const mailOrderCount = mailRows.length;
+  const mailAmountSpent = mailRows.reduce((sum, r) => sum + Math.max(0, Number(r.retail_price_ngn || 0)), 0);
+  let mailSupplierCostNgn = 0;
+  let mailMissingCost = 0;
+  const mailProfit = mailRows.reduce((sum, r) => {
+    const paid = Math.max(0, Number(r.retail_price_ngn || 0));
+    const supplierCost = Number(r.supplier_cost || 0);
+    if (!(paid > 0)) return sum;
+    if (!(supplierCost > 0) || !Number.isFinite(supplierCost)) { mailMissingCost += 1; return sum; }
+    const currency = String(r.supplier_currency == null ? '' : r.supplier_currency).toUpperCase();
+    const costNgn = (currency === '840' || currency === 'USD') ? supplierCost * usdToNgn : supplierCost;
+    if (!(costNgn > 0) || !Number.isFinite(costNgn)) { mailMissingCost += 1; return sum; }
+    mailSupplierCostNgn += costNgn;
+    return sum + (paid - costNgn);
+  }, 0);
+
   return {
     status: 200,
     body: {
@@ -2839,7 +2876,12 @@ async function getOverviewStats(body) {
       boost_amount_spent: Math.round(boostAmountSpent),
       boost_supplier_cost_ngn: Math.round(boostSupplierCostNgn),
       boost_orders_missing_supplier_cost: boostMissingCost,
-      boost_profit: Math.round(boostProfit)
+      boost_profit: Math.round(boostProfit),
+      mail_order_count: mailOrderCount,
+      mail_amount_spent: Math.round(mailAmountSpent),
+      mail_supplier_cost_ngn: Math.round(mailSupplierCostNgn),
+      mail_orders_missing_supplier_cost: mailMissingCost,
+      mail_profit: Math.round(mailProfit)
     }
   };
 }

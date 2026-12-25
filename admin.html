@@ -1315,7 +1315,7 @@ tbody tr:last-child td { border-bottom: 0 !important; }
  </div>
  <div class="metrics" style="margin-bottom:0;">
  <div class="metric-card"><div class="metric-label" id="revenuePeriodLabel">Last 7 Days</div><div class="metric-value" id="mRevenueNgn">₦0</div><div class="metric-sub" id="mRevenueUsd">$0.00 USD</div></div>
- <div class="metric-card"><div class="metric-label">Sales</div><div class="metric-value" id="mSalesNgn">₦0</div><div class="metric-sub">Completed orders: Store orders + SMS + Boosters + eSIM</div></div>
+ <div class="metric-card"><div class="metric-label">Sales</div><div class="metric-value" id="mSalesNgn">₦0</div><div class="metric-sub" id="mSalesScope">Completed orders: Store orders + SMS + Boosters + MJ Mails + eSIM</div></div>
  <div class="metric-card"><div class="metric-label">Profit</div><div class="metric-value" id="mProfitNgn" style="color:#34d399;">₦0</div><div class="metric-sub">After supplier cost</div></div>
  <div class="metric-card"><div class="metric-label">Wallet Balances</div><div class="metric-value" id="mTotalBalance">Loading…</div><div class="metric-sub">All user wallets</div></div>
  </div>
@@ -1334,6 +1334,14 @@ tbody tr:last-child td { border-bottom: 0 !important; }
  <div class="metric-card"><div class="metric-label">Orders</div><div class="metric-value" id="mSmsOrderCount">0</div><div class="metric-sub" id="mSmsOrderPeriodLabel">Last 7 Days</div></div>
  <div class="metric-card"><div class="metric-label">Amount Spent</div><div class="metric-value" id="mSmsAmountSpent">₦0</div><div class="metric-sub">Customer spend</div></div>
  <div class="metric-card"><div class="metric-label">Profit Made</div><div class="metric-value" id="mSmsProfit" style="color:#34d399;">₦0</div><div class="metric-sub">After supplier cost</div></div>
+ </div>
+ </div>
+ <div class="panel">
+ <div class="panel-header"><div class="panel-title">MJ Mails</div></div>
+ <div class="metrics" style="margin-bottom:0;">
+ <div class="metric-card"><div class="metric-label">Orders</div><div class="metric-value" id="mMailOrderCount">0</div><div class="metric-sub" id="mMailOrderPeriodLabel">Last 7 Days</div></div>
+ <div class="metric-card"><div class="metric-label">Amount Spent</div><div class="metric-value" id="mMailAmountSpent">₦0</div><div class="metric-sub">Customer spend</div></div>
+ <div class="metric-card"><div class="metric-label">Profit Made</div><div class="metric-value" id="mMailProfit" style="color:#34d399;">₦0</div><div class="metric-sub">After supplier cost</div></div>
  </div>
  </div>
  <div class="panel">
@@ -5359,6 +5367,13 @@ async function loadOverviewStats(period) {
  set('mBoostProfit', '₦' + Number(data.boost_profit || 0).toLocaleString());
  const boostPeriodEl = document.getElementById('mBoostOrderPeriodLabel');
  if (boostPeriodEl) boostPeriodEl.textContent = labelText;
+ set('mMailOrderCount', (data.mail_order_count || 0).toLocaleString());
+ set('mMailAmountSpent', '₦' + Number(data.mail_amount_spent || 0).toLocaleString());
+ set('mMailProfit', '₦' + Number(data.mail_profit || 0).toLocaleString());
+ const mailProfitSub = document.querySelector('#mMailProfit')?.parentElement?.querySelector('.metric-sub');
+ if (mailProfitSub) mailProfitSub.textContent = Number(data.mail_orders_missing_supplier_cost || 0) ? 'Known-cost profit · ' + data.mail_orders_missing_supplier_cost + ' missing costs' : 'After supplier cost';
+ const mailPeriodEl = document.getElementById('mMailOrderPeriodLabel');
+ if (mailPeriodEl) mailPeriodEl.textContent = labelText;
 
  // The headline "Sales" card above was previously computed client-side
  // from window._cachedOrders: which only ever holds LOG orders, so
@@ -5366,13 +5381,13 @@ async function loadOverviewStats(period) {
  // though this same response has accurate combined numbers for all
  // three. Overwrite it here with the true combined total once this
  // (more complete, server-computed) data arrives.
- const combinedSales = Number(data.logs_amount_spent || 0) + Number(data.sms_amount_spent || 0) + Number(data.boost_amount_spent || 0);
- const combinedProfit = Number(data.logs_profit || 0) + Number(data.sms_profit || 0) + Number(data.boost_profit || 0);
+ const combinedSales = Number(data.logs_amount_spent || 0) + Number(data.sms_amount_spent || 0) + Number(data.boost_amount_spent || 0) + Number(data.mail_amount_spent || 0);
+ const combinedProfit = Number(data.logs_profit || 0) + Number(data.sms_profit || 0) + Number(data.boost_profit || 0) + Number(data.mail_profit || 0);
  set('mSalesNgn', '₦' + combinedSales.toLocaleString(undefined, { maximumFractionDigits: 0 }));
  set('mRevenueNgn', '₦' + combinedSales.toLocaleString(undefined, { maximumFractionDigits: 0 }));
  set('mRevenueUsd', '$' + (combinedSales / liveRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD');
  const profitEl = document.getElementById('mProfitNgn');
- const missingSupplierCosts = Number(data.logs_orders_missing_supplier_cost || 0) + Number(data.sms_orders_missing_supplier_cost || 0) + Number(data.boost_orders_missing_supplier_cost || 0);
+ const missingSupplierCosts = Number(data.logs_orders_missing_supplier_cost || 0) + Number(data.sms_orders_missing_supplier_cost || 0) + Number(data.boost_orders_missing_supplier_cost || 0) + Number(data.mail_orders_missing_supplier_cost || 0);
  const profitSub = profitEl?.parentElement?.querySelector('.metric-sub');
  if (profitSub) profitSub.textContent = missingSupplierCosts ? 'Known-cost profit · ' + missingSupplierCosts + ' orders missing cost' : 'After supplier cost';
  if (profitEl) profitEl.textContent = '₦' + combinedProfit.toLocaleString(undefined, { maximumFractionDigits: 0 });
@@ -5382,6 +5397,8 @@ async function loadOverviewStats(period) {
  try {
  const es = await esimTotalsPromise;
  if (es) {
+ const salesScopeEl = document.getElementById('mSalesScope');
+ if (salesScopeEl) salesScopeEl.textContent = 'Completed orders: Store orders + SMS + Boosters + MJ Mails + eSIM';
  set('mSmsOrderCount', ((data.sms_order_count || 0) + es.count).toLocaleString());
  set('mSmsAmountSpent', '₦' + (Number(data.sms_amount_spent || 0) + es.amount).toLocaleString());
  set('mSmsProfit', '₦' + (Number(data.sms_profit || 0) + es.profit).toLocaleString());
@@ -5393,6 +5410,9 @@ async function loadOverviewStats(period) {
  set('mSalesNgn', '₦' + totalWithEsim.toLocaleString(undefined, { maximumFractionDigits: 0 }));
  set('mRevenueNgn', '₦' + totalWithEsim.toLocaleString(undefined, { maximumFractionDigits: 0 }));
  set('mRevenueUsd', '$' + (totalWithEsim / liveRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD');
+ } else {
+ const salesScopeEl = document.getElementById('mSalesScope');
+ if (salesScopeEl) salesScopeEl.textContent = 'INCOMPLETE: eSIM data unavailable; total excludes eSIM';
  }
  } catch (e) {
  console.warn('eSIM overview totals failed:', e);
