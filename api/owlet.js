@@ -1617,6 +1617,13 @@ async function handleOrder(req, res) {
 
   const supplierOrderId = String(json.order);
   const nowIso = new Date().toISOString();
+  // Snapshot the supplier catalogue cost at purchase time. Rates are USD per
+  // 1,000 units, except Telegram Premium which is priced per subscription.
+  const supplierRateUsd = Number(service.supplier_rate_usd || 0);
+  const supplierCostQuantity = isCustomCommentsOrder ? quantity : quantity * dripRuns;
+  const supplierCostUsd = supplierRateUsd > 0
+    ? (tgKind === 'premium' ? supplierRateUsd : supplierRateUsd * supplierCostQuantity / 1000)
+    : null;
   const orderRow = {
     user_id: user.id,
     customer_id: profile.customer_id || null,
@@ -1634,7 +1641,13 @@ async function handleOrder(req, res) {
     status: 'Pending',
     start_count: null,
     remains: null,
-    raw: json,
+    raw: {
+      ...(json && typeof json === 'object' ? json : {}),
+      _mj_supplier_cost_usd: supplierCostUsd,
+      _mj_supplier_rate_usd: supplierRateUsd > 0 ? supplierRateUsd : null,
+      _mj_supplier_cost_currency: 'USD',
+      _mj_supplier_cost_basis: tgKind === 'premium' ? 'per_subscription' : 'per_1000'
+    },
     created_at: nowIso,
     updated_at: nowIso
   };
