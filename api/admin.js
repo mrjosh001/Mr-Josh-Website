@@ -1578,7 +1578,7 @@ async function wipeUnusedSmsNumbersHandle() {
   if (virtualRentalIds.length) {
     const { data: messages, error: messageErr } = await supabase
       .from('virtualsms_rent_messages')
-      .select('rental_id, code')
+      .select('rental_id, code, content')
       .in('rental_id', virtualRentalIds);
     if (messageErr) {
       return {
@@ -1590,7 +1590,7 @@ async function wipeUnusedSmsNumbersHandle() {
       };
     }
     for (const message of messages || []) {
-      if (String(message.code || '').trim()) virtualRentalWithCode.add(String(message.rental_id));
+      if (String(message.code || message.content || '').trim()) virtualRentalWithCode.add(String(message.rental_id));
     }
   }
 
