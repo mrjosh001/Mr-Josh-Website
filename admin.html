@@ -5316,6 +5316,7 @@ async function loadOverviewStats(period) {
  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
  const labelText = period === 'custom' ? getCustomRangeLabel() : (revenueLabels[period] || period);
  try {
+ const esimTotalsPromise = fetchEsimOverviewTotals(period).catch(function(e){ console.warn('eSIM overview totals failed:', e); return null; });
  const headers = { 'Content-Type': 'application/json' };
  const { data: { session } } = await sb.auth.getSession();
  if (session?.access_token) headers['Authorization'] = 'Bearer ' + session.access_token;
