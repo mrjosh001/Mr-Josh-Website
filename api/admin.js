@@ -2507,12 +2507,6 @@ async function getOverviewStats(body) {
   const configuredFx = Number(process.env.USD_TO_NGN_RATE || process.env.USD_TO_NGN || 1450);
   const usdToNgn = Number.isFinite(configuredFx) && configuredFx > 0 ? configuredFx : 1450;
 
-  let logsQuery = supabase.from('orders')
-    .select('amount, quantity, product_key, product_code, product_name, product_id, status')
-    .eq('product_type', 'log')
-    .eq('status', 'completed')
-    .gte('created_at', cutoff);
-  if (endAt) logsQuery = logsQuery.lte('created_at', endAt);
   // Fetch only the selected-period orders, in bounded pages. Supabase's default
   // response cap silently truncates at 1,000 rows; a single unpaged request also
   // makes long periods appear fast but financially incomplete.
@@ -2686,7 +2680,7 @@ async function getOverviewStats(body) {
   }
 
   // ----- SMS: Server 1 + Server 2 + USA rental (gotsms) + global rental (smsbus_rent) -----
-  // supplier cost ₦ = supplier USD × rate (1500)
+  // supplier cost ₦ = supplier USD × configured USD/NGN rate
   // profit ₦        = customer paid ₦ − supplier cost ₦
   // OTP orders end as completed; rentals stay active for the plan duration —
   // both must count once paid (exclude only cancelled / refunded / expired).
