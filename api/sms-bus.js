@@ -4016,6 +4016,30 @@ export default async function handler(req, res) {
     }
 
     // ——— Rentals ———
+    if (method === 'GET' && action === 'rent_request_status') {
+      const auth = await requireAuth(req);
+      if (!auth.ok) return json(res, auth.status, { success: false, message: auth.message });
+      const requestId = String(url.searchParams.get('request_id') || '').trim();
+      if (!requestId || requestId.length > 160) {
+        return json(res, 400, { success: false, message: 'A valid request_id is required.' });
+      }
+      const { data: prior, error: priorError } = await supabase.from('number_orders')
+        .select('order_id, phone_number, status, refunded')
+        .eq('source', 'smsbus_rent').eq('user_id', auth.userId)
+        .eq('idempotency_key', 'smsbus_rent-' + requestId).maybeSingle();
+      if (priorError) return json(res, 503, { success: false, safe_to_retry: false, message: 'Unable to verify the previous rental yet.' });
+      if (!prior) return json(res, 200, { success: true, found: false, safe_to_retry: true });
+      const status = String(prior.status || '').toLowerCase();
+      const orderId = String(prior.order_id || '');
+      const confirmedRental = !!prior.phone_number && !!orderId && !orderId.startsWith('PENDING-') && !prior.refunded;
+      const resolved = !!prior.refunded || ['refunded', 'cancelled', 'canceled'].includes(status) || confirmedRental;
+      return json(res, 200, {
+        success: true, found: true, safe_to_retry: resolved,
+        state: prior.refunded || status === 'refunded' ? 'refunded' : confirmedRental ? 'confirmed' : 'pending',
+        message: resolved ? 'The previous rental request has a confirmed outcome.' : 'The previous rental is still awaiting supplier verification.'
+      });
+    }
+
     if (method === 'GET' && action === 'rent_areas') {
       const auth = await requireAuth(req);
       if (!auth.ok) return json(res, auth.status, { success: false, message: auth.message });
