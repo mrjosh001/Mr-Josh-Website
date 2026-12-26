@@ -255,6 +255,12 @@ async function resolveSmsBusRentQuote(areaCode, months) {
   if (!hit) {
     return { ok: false, code: 'AREA_UNAVAILABLE', message: 'This rental area is not currently available. Refresh and try again.' };
   }
+  // Supplier stock is authoritative for whether a country can be offered.
+  // Do not accept a rental request when the live area list reports zero stock.
+  const availableStock = Number(hit.total);
+  if (!Number.isFinite(availableStock) || availableStock <= 0) {
+    return { ok: false, code: 'AREA_OUT_OF_STOCK', message: 'This rental country is currently out of stock. No charge was made.' };
+  }
   const unitCents = Number(hit.unit_price);
   const unitUsd = unitCents / 100;
   const minMonth = Math.max(1, Math.floor(Number(hit.min_month) || 1));
@@ -4027,6 +4033,8 @@ export default async function handler(req, res) {
         const minMonth = Number(a.min_month || 1);
         const title = a.area_title || a.area_name || a.area_code;
         const code = String(a.area_code || '').toUpperCase();
+        const stock = Number(a.total);
+        const available = Number.isFinite(stock) && stock > 0;
         const adminPrice = adminMap[code];
         const defaultPrice = rentDefaultMonthlyNgn(code, title);
         // Admin override > fixed country default > supplier markup fallback
@@ -4039,11 +4047,16 @@ export default async function handler(req, res) {
           title,
           unit_usd: unitUsd,
           min_month: minMonth,
-          stock: Number(a.total || 0),
+          stock: available ? stock : 0,
+          available,
           price_1mo: price1mo,
           price_mode: adminPrice > 0 ? 'admin' : (defaultPrice > 0 ? 'default' : 'markup')
         };
       });
+      // Prevent browsers and intermediary CDNs from serving stale availability.
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+      res.setHeader('CDN-Cache-Control', 'no-store');
+      res.setHeader('Vercel-CDN-Cache-Control', 'no-store');
       return json(res, 200, { success: true, data: normalized });
     }
 
@@ -4182,7 +4195,10 @@ export default async function handler(req, res) {
         const supplierMessage = String(bus.data?.message || bus.data?.error || '');
         const supplierHttpStatus = Number(bus.http || 0);
         const explicitHttpReject = supplierHttpStatus >= 400 && supplierHttpStatus < 500 && ![408, 425, 429].includes(supplierHttpStatus);
-        const explicitReject = explicitHttpReject || /no number|out of stock|not available|area not found|invalid area|invalid duration|unsupported duration/i.test(supplierMessage);
+        const supplierCode = Number(bus.data?.code);
+        const explicitReject = explicitHttpReject ||
+          [50004].includes(supplierCode) ||
+          /not enough numbers available|no number|out of stock|not available|area not found|invalid area|invalid duration|unsupported duration/i.test(supplierMessage);
         if (!explicitReject) {
           await supabase.from('number_orders').update({
             status: 'reconciliation_required',
