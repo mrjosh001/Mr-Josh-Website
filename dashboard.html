@@ -5963,15 +5963,17 @@ async function fetchUserTransactions(userId) {
             const matched = findUniqueLedgerMatch(order, matchWindow);
             if (matched) {
                 matchedLedgerIds.add(String(matched.id));
-                // Keep the one-row rental lifecycle: update the purchase row as the
-                // underlying number order moves from pending to completed/refunded.
-                if (order.type === 'sms') {
-                    const orderStatus = String(order.status || '').toLowerCase();
-                    if (order._refunded || ['refunded', 'cancelled', 'canceled'].includes(orderStatus)) {
-                        matched.status = 'refunded';
-                    } else if (orderStatus === 'completed' && String(matched.status || '').toLowerCase() !== 'refunded') {
-                        matched.status = 'completed';
-                    }
+                // The source order is authoritative for terminal outcomes. A failed or
+                // refunded order must never remain counted because its wallet transaction
+                // still carries an older successful status.
+                const orderStatus = String(order.status || '').trim().toLowerCase();
+                const matchedStatus = String(matched.status || '').trim().toLowerCase();
+                if (order._refunded || ['refunded', 'cancelled', 'canceled'].includes(orderStatus)) {
+                    matched.status = 'refunded';
+                } else if (['failed', 'rejected', 'expired'].includes(orderStatus)) {
+                    matched.status = orderStatus;
+                } else if (order.type === 'sms' && orderStatus === 'completed' && matchedStatus !== 'refunded') {
+                    matched.status = 'completed';
                 }
                 continue;
             }
