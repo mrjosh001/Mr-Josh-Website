@@ -255,8 +255,25 @@ document.getElementById('rentBtn').onclick = async function() {
   let stored = null;
   try { stored = JSON.parse(sessionStorage.getItem('mj_smsbus_rent_request') || 'null'); } catch(e) {}
   if (stored && stored.id && stored.signature !== signature) {
-    document.getElementById('err').textContent = 'A previous rental is still being reconciled. Do not start another rental yet.';
-    return;
+    this.disabled = true; this.textContent = 'Checking previous rental…';
+    try {
+      const check = await fetch('/api/sms-bus?action=rent_request_status&request_id=' + encodeURIComponent(stored.id), {
+        method: 'GET', headers: h, cache: 'no-store'
+      });
+      const state = await check.json();
+      if (!check.ok || !state.success || state.safe_to_retry !== true) {
+        this.disabled = false; this.textContent = 'Rent now';
+        document.getElementById('err').textContent = state.message || 'A previous rental is still being reconciled. Do not start another rental yet.';
+        return;
+      }
+      sessionStorage.removeItem('mj_smsbus_rent_request');
+      stored = null;
+    } catch (e) {
+      this.disabled = false; this.textContent = 'Rent now';
+      document.getElementById('err').textContent = 'Unable to verify the previous rental. Do not submit another rental until its status is confirmed.';
+      return;
+    }
+    this.disabled = false; this.textContent = 'Rent now';
   }
   const requestId = stored && stored.id ? stored.id :
     ((window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('sbr-' + Date.now() + '-' + Math.random().toString(36).slice(2,8)));
