@@ -290,7 +290,8 @@ async function sendOrderEmails(order) {
       await sendEmail({
         to: ADMIN_EMAIL,
         subject: 'New eSIM order ' + order.order_ref,
-        html: adminHtml
+        html: adminHtml,
+        fromName: 'MJ HUB Mobile'
       });
       await supabase.from('esim_orders')
         .update({ admin_email_sent_at: new Date().toISOString() })
