@@ -795,8 +795,8 @@ const CARE_MESSAGES = [
     body: 'Instagram, TikTok and other growth packages sit under MJ Boosters.\n\nFund your wallet, choose a package, and track the order until delivery completes.'
   },
   {
-    subject: 'eSIM plans on MJHUB Wireless',
-    body: 'Need data without swapping your physical SIM? MJHUB Wireless eSIM plans are available from your dashboard.\n\nFund your wallet and pick a plan that fits.'
+    subject: 'eSIM plans on MJ HUB Mobile',
+    body: 'Need data without swapping your physical SIM? MJ HUB Mobile eSIM plans are available from your dashboard.\n\nFund your wallet and pick a plan that fits.'
   },
   {
     subject: 'Good morning from MJ Hub',
