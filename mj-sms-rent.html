@@ -203,23 +203,39 @@ function syncAreaFlag(){
 async function loadAreas() {
   const h = await headers();
   if (!h) return;
-  const res = await fetch('/api/sms-bus?action=rent_areas', { headers: h });
+  const res = await fetch('/api/sms-bus?action=rent_areas', {
+    headers: h, cache: 'no-store'
+  });
   const j = await res.json();
   const sel = document.getElementById('area');
-  if (!j.success || !j.data || !j.data.length) {
-    document.getElementById('err').textContent = j.message || 'No rental countries available';
-    sel.innerHTML = '<option value="">Unavailable</option>';
+  const rentBtn = document.getElementById('rentBtn');
+  if (!j.success || !Array.isArray(j.data)) {
+    document.getElementById('err').textContent = j.message || 'Unable to verify live rental availability. Try again shortly.';
+    sel.innerHTML = '<option value="">Availability unavailable</option>';
+    rentBtn.disabled = true;
     return;
   }
-  areas = j.data;
+  // Only offer countries with positive, live supplier stock and a valid price.
+  areas = j.data.filter(function(a) {
+    return a && a.available === true && Number(a.stock) > 0 && Number(a.price_1mo) > 0;
+  });
   rememberRentalCountries();
+  if (!areas.length) {
+    sel.innerHTML = '<option value="">No countries currently in stock</option>';
+    document.getElementById('err').textContent = 'No rental countries are currently in stock. Please check again later.';
+    document.getElementById('cost').textContent = 'Unavailable';
+    document.getElementById('stock').textContent = '';
+    rentBtn.disabled = true;
+    return;
+  }
+  rentBtn.disabled = false;
   sel.innerHTML = areas.map(function(a){
     var iso = countryIso(a.title);
     var flag = iso ? ('https://flagcdn.com/w20/'+iso+'.png') : '';
-    var label = a.title;
+    var label = a.title + ' · ' + Number(a.stock).toLocaleString() + ' available';
     return '<option value="'+a.area_code+'" data-flag="'+flag+'">'+label+'</option>';
   }).join('');
-  // Custom display: show flag next to selected country in a helper line
+  // Custom display: show flag next to selected country in a helper line.
   enhanceAreaSelect();
   months = Number(areas[0].min_month || 1);
   updateCost();
@@ -229,7 +245,10 @@ document.getElementById('rentBtn').onclick = async function() {
   document.getElementById('err').textContent = '';
   document.getElementById('ok').textContent = '';
   const a = selected();
-  if (!a) return;
+  if (!a || a.available !== true || Number(a.stock) <= 0) {
+    document.getElementById('err').textContent = 'This country is currently out of stock. Refresh availability before trying again.';
+    return;
+  }
   const h = await headers();
   if (!h) return;
   const signature = String(a.area_code) + '|' + String(months);
