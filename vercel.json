@@ -180,7 +180,7 @@
     },
     {
       "path": "/api/esim?action=renewal_reminders",
-      "schedule": "0 */6 * * *"
+      "schedule": "0 * * * *"
     }
   ],
   "functions": {
