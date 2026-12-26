@@ -181,7 +181,7 @@ function formatNgn(value) {
  *   [{ filename, content (base64), content_id? }]
  * An attachment with content_id is embedded in the body via <img src="cid:...">.
  */
-/** Display name in the inbox, e.g. "MJ HUB Wireless <orders@domain>". */
+/** Display name in the inbox, e.g. "MJ HUB Mobile <orders@domain>". */
 function fromAddress(displayName) {
   const base = String(process.env.RESEND_FROM_EMAIL || '').trim();
   if (!base) return base;
@@ -275,7 +275,7 @@ async function sendOrderEmails(order) {
         to: order.customer_email,
         subject: 'Invoice for Your Recent Purchase',
         html: invoiceHtml,
-        fromName: 'MJ HUB Wireless'
+        fromName: 'MJ HUB Mobile'
       });
       await supabase.from('esim_orders')
         .update({ customer_email_sent_at: new Date().toISOString() })
@@ -313,7 +313,7 @@ async function sendOrderEmails(order) {
 function brandHeader(subtitle) {
   return `
     <div style="background:#0b1220;padding:28px 24px 12px;text-align:center;border-bottom:1px solid #1e293b">
-      <div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:800;letter-spacing:0.04em;color:#60a5fa">MJ HUB Wireless</div>
+      <div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:800;letter-spacing:0.04em;color:#60a5fa">MJ HUB Mobile</div>
       ${subtitle ? `<div style="font-family:Arial,sans-serif;font-size:12px;color:#94a3b8;margin-top:6px">${subtitle}</div>` : ''}
     </div>`;
 }
@@ -348,7 +348,7 @@ function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei,
     orderDate: String(createdIso || new Date().toISOString()),
     priceCurrency: 'NGN',
     price: String(amtNum),
-    merchant: { '@type': 'Organization', name: 'MJ HUB Wireless', url: 'https://www.mjhub.store' },
+    merchant: { '@type': 'Organization', name: 'MJ HUB Mobile', url: 'https://www.mjhub.store' },
     customer: { '@type': 'Person', email: String(email || ''), name: String(fullName || '') },
     acceptedOffer: {
       '@type': 'Offer',
@@ -391,7 +391,7 @@ function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei,
     </div>
     <div style="background:#0f172a;padding:28px 24px 32px;font-size:16px;line-height:1.7">
       <p style="margin:0 0 16px">${greeting}</p>
-      <p style="margin:0 0 20px">Thank you for choosing MJ HUB Wireless. We appreciate your business. Below is a summary of your recent purchase:</p>
+      <p style="margin:0 0 20px">Thank you for choosing MJ HUB Mobile. We appreciate your business. Below is a summary of your recent purchase:</p>
       <ul style="margin:0 0 22px;padding-left:20px;color:#cbd5e1">
         <li style="margin-bottom:8px">Order ID: <strong style="color:#fff">#${ref}</strong></li>
         <li style="margin-bottom:8px">Payment Method: <strong style="color:#fff">MJ HUB Wallet</strong></li>
@@ -408,7 +408,7 @@ function buildInvoiceEmail({ fullName, orderRef, planName, carrier, email, imei,
       <p style="margin:0 0 16px">Your payment is confirmed. Your eSIM is being prepared. You will receive a welcome message and your QR code by email when the line is ready.</p>
       <p style="margin:0 0 16px">Order history: <a href="https://www.mjhub.store/esim-orders.html" style="color:#60a5fa">View eSIM orders</a></p>
       <p style="margin:0 0 20px">If you have any questions, reply to this email. We are here to help.</p>
-      <p style="margin:0">Best regards,<br>The MJ HUB Wireless Team</p>
+      <p style="margin:0">Best regards,<br>The MJ HUB Mobile Team</p>
     </div>
     ${brandFooter()}
   </div>
@@ -449,11 +449,11 @@ function buildWelcomeEmail({ fullName, orderRef, planName, carrier, dataLabel, p
   <div style="max-width:600px;margin:0 auto;font-family:Georgia,'Times New Roman',serif;color:#e2e8f0">
     ${brandHeader('')}
     <div style="background:#1e293b;padding:28px 24px;text-align:center">
-      <h1 style="margin:0;font-size:26px;font-weight:400;color:#93c5fd">Welcome to MJ HUB Wireless</h1>
+      <h1 style="margin:0;font-size:26px;font-weight:400;color:#93c5fd">Welcome to MJ HUB Mobile</h1>
     </div>
     <div style="background:#0f172a;padding:28px 24px 32px;font-size:16px;line-height:1.7">
       <p style="margin:0 0 16px">${greeting}</p>
-      <p style="margin:0 0 16px">Thank you for choosing MJ HUB Wireless. Your order is confirmed and your line is being set up.</p>
+      <p style="margin:0 0 16px">Thank you for choosing MJ HUB Mobile. Your order is confirmed and your line is being set up.</p>
       <p style="margin:0 0 16px">${deliveryMethod === 'carrier_notification' ? 'Your carrier will send an eSIM activation notification directly to your device. A separate email will contain the installation guide.' : 'In a separate email you will receive your eSIM QR code, your number when it is assigned, and clear install steps for iPhone and Android.'}</p>
       <p style="margin:0 0 8px"><strong style="color:#fff">Your order</strong></p>
       <ul style="margin:0 0 20px;padding-left:20px;color:#cbd5e1">
@@ -471,7 +471,7 @@ function buildWelcomeEmail({ fullName, orderRef, planName, carrier, dataLabel, p
         <li style="margin-bottom:0">Keep this email for your records</li>
       </ol>
       <p style="margin:0 0 20px">If you need help, reply to this email. Our support team will assist you.</p>
-      <p style="margin:0">Best regards,<br>The MJ HUB Wireless Team</p>
+      <p style="margin:0">Best regards,<br>The MJ HUB Mobile Team</p>
     </div>
     ${brandFooter()}
   </div>
@@ -564,7 +564,7 @@ function buildDeliveryEmail({ fullName, orderRef, planName, phone, carrier, imei
       ${description ? `<p style="margin:0 0 14px;font-size:13px;color:#cbd5e1">${description}</p>` : ''}
       <p style="margin:0 0 8px;font-size:14px;color:#94a3b8;font-family:Arial,sans-serif">Order #${ref}${plan ? ' · ' + plan : ''}${car ? ' · ' + car : ''}</p>
       <p style="margin:0 0 16px;font-size:14px;color:#94a3b8">A copy of the QR code is attached. Do not share it. Contact support if you face any issue.</p>
-      <p style="margin:0">Best regards,<br>The MJ HUB Wireless Team</p>
+      <p style="margin:0">Best regards,<br>The MJ HUB Mobile Team</p>
     </div>
     ${brandFooter()}
   </div>
@@ -600,7 +600,7 @@ ${brandHeader('')}<div style="background:#1e293b;padding:28px 24px;text-align:ce
 <p style="margin:0 0 16px;padding:14px 16px;background:#0b1220;border:1px solid #334155;border-radius:8px;font-size:14px;color:#cbd5e1"><strong style="color:#fff">Note:</strong> If Wi-Fi Calling will not turn on, switch the phone off, turn it back on, then try again.</p>
 ${detailsHtml ? '<p style="margin:0 0 12px;font-size:13px;color:#cbd5e1">' + detailsHtml + '</p>' : ''}${descriptionHtml}
 <p style="margin:0 0 8px;font-size:14px;color:#94a3b8">Order #${escapeHtml(orderRef || '')}${planName ? ' · ' + escapeHtml(planName) : ''}${carrier ? ' · ' + escapeHtml(carrier) : ''}</p>
-<p style="margin:0 0 16px;font-size:14px;color:#94a3b8">Your carrier notification is the installation method for this eSIM. No QR code is required. Do not delete the eSIM after installation. Contact support if you face any issue.</p><p style="margin:0">Best regards,<br>The MJ HUB Wireless Team</p></div>${brandFooter()}</div></body></html>`;
+<p style="margin:0 0 16px;font-size:14px;color:#94a3b8">Your carrier notification is the installation method for this eSIM. No QR code is required. Do not delete the eSIM after installation. Contact support if you face any issue.</p><p style="margin:0">Best regards,<br>The MJ HUB Mobile Team</p></div>${brandFooter()}</div></body></html>`;
 }
 
 async function handleNotificationDeliver(body, adminUser, res) {
@@ -624,8 +624,8 @@ async function handleNotificationDeliver(body, adminUser, res) {
   const welcomeHtml = buildWelcomeEmail({ fullName, orderRef: order.order_ref, planName: cleanPlanName(order), carrier: carrierLabel, dataLabel: order.data_label, planDescription: order.plan_description, planDays: order.plan_days, deliveryMethod: 'carrier_notification' });
   const html = buildNotificationDeliveryEmail({ fullName, orderRef: order.order_ref, planName: cleanPlanName(order), phone: phone || order.phone_number || '', carrier: carrierLabel, imei: order.imei, dataLabel: order.data_label, planDescription: order.plan_description, planDays: order.plan_days });
   try {
-    await sendEmail({ to: customerEmail, subject: 'Welcome to MJ HUB Wireless', html: welcomeHtml, replyTo: ADMIN_EMAIL, fromName: 'MJ HUB Wireless' });
-    await sendEmail({ to: customerEmail, subject: 'Set Up Your eSIM – Carrier Notification Ready', html, replyTo: ADMIN_EMAIL, fromName: 'MJ HUB Wireless' });
+    await sendEmail({ to: customerEmail, subject: 'Welcome to MJ HUB Mobile', html: welcomeHtml, replyTo: ADMIN_EMAIL, fromName: 'MJ HUB Mobile' });
+    await sendEmail({ to: customerEmail, subject: 'Set Up Your eSIM – Carrier Notification Ready', html, replyTo: ADMIN_EMAIL, fromName: 'MJ HUB Mobile' });
   } catch (error) {
     console.error('[esim notification deliver] email failed for ' + order.order_ref + ':', error?.message || error);
     await supabase.from('esim_orders').update({ email_error: String(error?.message || error).slice(0, 1000) }).eq('id', order.id);
@@ -746,17 +746,17 @@ async function handleDeliver(body, adminUser, res) {
   try {
     await sendEmail({
       to: customerEmail,
-      subject: 'Welcome to MJ HUB Wireless',
+      subject: 'Welcome to MJ HUB Mobile',
       html: welcomeHtml,
       replyTo: ADMIN_EMAIL,
-      fromName: 'MJ HUB Wireless'
+      fromName: 'MJ HUB Mobile'
     });
     await sendEmail({
       to: customerEmail,
       subject: 'Set Up Your eSIM – Your QR Code is Ready',
       html,
       replyTo: ADMIN_EMAIL,
-      fromName: 'MJ HUB Wireless',
+      fromName: 'MJ HUB Mobile',
       attachments: [
         { filename: 'esim-qr-inline.' + qr.ext, content: base64, content_type: qr.mime, content_id: 'esim-qr' },
         { filename: 'esim-qr-code.' + qr.ext, content: base64 }
