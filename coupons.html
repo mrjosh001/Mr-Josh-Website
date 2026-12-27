@@ -1,0 +1,53 @@
+<!doctype html><html lang="en" data-theme="dark"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Coupons | MJ HUB</title><meta name="theme-color" content="#080d18">
+<link rel="icon" href="/img/IMG_3027.png"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#101a2b;--panel2:#142139;--line:rgba(148,163,184,.16);--text:#f3f6fc;--muted:#9aa9bd;--blue:#5797ff;--green:#34d399}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+header{height:68px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 max(18px,calc((100vw - 1100px)/2));gap:14px;background:#0b1220}
+.back{width:40px;height:40px;border:1px solid var(--line);border-radius:12px;display:grid;place-items:center;color:var(--text);text-decoration:none}.brand{font-weight:900;letter-spacing:.12em}
+.wrap{max-width:1100px;margin:auto;padding:34px 22px 70px}.eyebrow{color:var(--blue);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.04em;margin:9px 0}.intro{color:var(--muted);font-size:14px;line-height:1.6;max-width:650px;margin:0}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:28px 0 16px}.count{font-size:13px;color:var(--muted)}.refresh{border:1px solid var(--line);background:var(--panel);color:var(--text);padding:10px 14px;border-radius:11px;font-weight:700;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px}.coupon{position:relative;overflow:hidden;background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:20px}
+.coupon:before,.coupon:after{content:"";position:absolute;top:78px;width:18px;height:18px;border-radius:50%;background:var(--bg);border:1px solid var(--line)}.coupon:before{left:-10px}.coupon:after{right:-10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.code{font-size:18px;font-weight:900;letter-spacing:.06em;overflow-wrap:anywhere}
+.status{font-size:10px;text-transform:uppercase;letter-spacing:.07em;font-weight:800;padding:6px 9px;border-radius:99px;background:rgba(52,211,153,.12);color:var(--green);white-space:nowrap}.status.upcoming{background:rgba(87,151,255,.14);color:#8db9ff}.status.used,.status.used_up,.status.not_eligible{background:rgba(148,163,184,.12);color:#aeb9c9}
+.discount{font-size:30px;font-weight:900;letter-spacing:-.04em;margin:17px 0 4px}.desc{font-size:13px;color:var(--muted);margin:0 0 17px}.details{border-top:1px dashed rgba(148,163,184,.25);padding-top:14px;display:grid;gap:9px}
+.detail{display:flex;justify-content:space-between;gap:12px;font-size:12px}.detail span{color:var(--muted)}.detail strong{text-align:right}.reason{font-size:12px;color:#aeb9c9;line-height:1.5;margin:12px 0 0}
+.copy{margin-top:16px;width:100%;border:0;border-radius:11px;padding:12px;background:var(--blue);color:white;font-weight:800;cursor:pointer}.copy:disabled{opacity:.4;cursor:not-allowed}
+.empty{padding:45px 20px;text-align:center;border:1px dashed var(--line);border-radius:18px;color:var(--muted);grid-column:1/-1}.empty i{font-size:28px;color:var(--blue);margin-bottom:12px}.loading{color:var(--muted);padding:35px 0;text-align:center}
+@media(max-width:560px){header{height:62px;padding:0 16px}.wrap{padding:26px 16px 55px}.toolbar{margin-top:22px}}
+</style></head><body>
+<header><a class="back" href="dashboard.html" aria-label="Back to dashboard"><i class="fa-solid fa-arrow-left"></i></a><div class="brand">MJ HUB</div></header>
+<main class="wrap"><div class="eyebrow">Member benefits</div><h1>Coupons & offers</h1><p class="intro">Browse discount codes, review their conditions, and copy a code to use at checkout. Each offer shows its eligible services, minimum order, expiry and usage limits.</p>
+<div class="toolbar"><div class="count" id="count">Checking available offers…</div><button class="refresh" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div><div class="grid" id="coupons"><div class="loading">Loading coupons…</div></div></main>
+<script>
+const URL='https://atczodlljmlayvldxfmv.supabase.co';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
+const sb=supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'₦'+Number(n||0).toLocaleString('en-NG');
+const date=v=>v?new Date(v).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}):'No expiry';
+function card(c){
+ const discount=c.percent_off!=null?Number(c.percent_off)+'% OFF':money(c.amount_off_ngn)+' OFF';
+ const applies=({all:'All services',logs:'MJ Logs',sms:'SMS',boosters:'Boosters',esim:'eSIM'})[String(c.applies_to||'all').toLowerCase()]||c.applies_to||'All services';
+ const status=({available:'Available',upcoming:'Coming soon',not_eligible:'Eligibility limited',used:'Already used',used_up:'Fully redeemed'})[c.status]||c.status;
+ const usage=c.max_uses==null?'No global limit':Math.max(0,Number(c.max_uses)-Number(c.uses_count||0))+' uses remaining';
+ const can=c.status==='available';
+ return '<article class="coupon"><div class="top"><div class="code">'+esc(c.code)+'</div><span class="status '+esc(c.status)+'">'+esc(status)+'</span></div><div class="discount">'+esc(discount)+'</div><p class="desc">Discount on '+esc(applies.toLowerCase())+'</p><div class="details"><div class="detail"><span>Applies to</span><strong>'+esc(applies)+'</strong></div><div class="detail"><span>Minimum order</span><strong>'+(Number(c.min_order_ngn)>0?money(c.min_order_ngn):'No minimum')+'</strong></div><div class="detail"><span>Eligible users</span><strong>'+(String(c.audience_type||'all').toLowerCase()==='new_users'?'Eligible new accounts':'All customers')+'</strong></div><div class="detail"><span>Valid from</span><strong>'+esc(date(c.starts_at))+'</strong></div><div class="detail"><span>Valid until</span><strong>'+esc(date(c.ends_at))+'</strong></div><div class="detail"><span>Usage</span><strong>'+esc(usage)+'</strong></div><div class="detail"><span>Per account</span><strong>'+(c.max_uses_per_user==null?'Once by default':esc(c.max_uses_per_user)+' time(s)')+'</strong></div></div>'+(c.reason?'<p class="reason">'+esc(c.reason)+'</p>':'')+'<button class="copy" '+(can?'':'disabled')+' data-code="'+esc(c.code)+'">'+(can?'Copy coupon code':'Not currently usable')+'</button></article>';
+}
+async function load(){
+ const grid=document.getElementById('coupons'),count=document.getElementById('count');grid.innerHTML='<div class="loading">Loading coupons…</div>';
+ try{
+  const {data:{session}}=await sb.auth.getSession();if(!session){location.replace('index.html?next='+encodeURIComponent('coupons.html'));return;}
+  const r=await fetch('/api/coupons',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'}),j=await r.json();
+  if(!r.ok||!j.success)throw new Error(j.message||'Could not load coupons');
+  const rows=j.coupons||[];count.textContent=rows.filter(x=>x.status==='available').length+' usable now · '+rows.length+' offer(s) shown';
+  grid.innerHTML=rows.length?rows.map(card).join(''):'<div class="empty"><i class="fa-solid fa-ticket"></i><h3>No coupons available right now</h3><p>New offers will appear here when MJ HUB publishes them.</p></div>';
+ }catch(e){count.textContent='Unable to load offers';grid.innerHTML='<div class="empty"><i class="fa-solid fa-circle-exclamation"></i><h3>Coupons could not be loaded</h3><p>'+esc(e.message||'Please try again.')+'</p></div>';}
+}
+document.getElementById('refresh').addEventListener('click',load);
+document.getElementById('coupons').addEventListener('click',async e=>{const b=e.target.closest('[data-code]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.code);b.textContent='Copied';setTimeout(()=>b.textContent='Copy coupon code',1400);}catch(_){b.textContent=b.dataset.code;}});
+load();
+</script></body></html>
