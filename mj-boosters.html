@@ -381,10 +381,21 @@ button,input{font:inherit}
         </div>
       </div>
     </div>
+    <div class="field" id="mCouponField">
+      <label for="mCouponInput">Coupon code</label>
+      <div class="field-row">
+        <input id="mCouponInput" type="text" placeholder="Enter coupon code" autocomplete="off" autocapitalize="characters">
+        <button type="button" class="paste-btn" id="mCouponApply" onclick="applyBoosterCoupon()">Apply</button>
+      </div>
+      <div class="hint-text" id="mCouponStatus" aria-live="polite">Apply an available coupon before confirming your boost.</div>
+    </div>
     <div class="modal-foot">
       <div class="total-box">
         <span>You pay</span>
         <strong id="mTotal">₦0</strong>
+      </div>
+      <div id="mDiscountRow" style="display:none;display:flex;justify-content:space-between;gap:8px;margin:-4px 0 10px;font-size:12px;color:var(--success);font-weight:800">
+        <span id="mDiscountLabel">Coupon discount</span><span id="mDiscount">−₦0</span>
       </div>
       <button class="btn btn-primary" id="mBuy" onclick="placeOrder()">
         <i class="fa-solid fa-bolt"></i> Confirm boost
@@ -1063,8 +1074,25 @@ function renderCustomFields(s){
   wrap.style.display=fields.length?'block':'none';
   wrap.querySelectorAll('[data-custom-key]').forEach(function(el){el.id='custom-'+el.getAttribute('data-custom-key');el.addEventListener('input',updateTotal);});
 }
+let activeBoosterCoupon = null;
+let activeBoosterCouponSubtotal = null;
+
+function resetBoosterCoupon(){
+  activeBoosterCoupon = null;
+  activeBoosterCouponSubtotal = null;
+  const input=document.getElementById('mCouponInput');
+  const status=document.getElementById('mCouponStatus');
+  const row=document.getElementById('mDiscountRow');
+  if(input)input.value='';
+  if(status){status.textContent='Apply an available coupon before confirming your boost.';status.style.color='';}
+  if(row)row.style.display='none';
+  const apply=document.getElementById('mCouponApply');
+  if(apply){apply.disabled=false;apply.textContent='Apply';}
+}
+
 function openOrder(s){
   selected = s;
+  resetBoosterCoupon();
   const min = effectiveMin(s);
   const max = Number(s.max_quantity) || 1000000;
   const fullName = String(s.name || 'Service');
@@ -1151,8 +1179,49 @@ function updateTotal(){
   }else{qty=Math.max(1,parseInt(document.getElementById('mQty').value,10)||0);const min=effectiveMin(selected);if(qty<min)qty=min;}
   const perUnit=Math.max(200,Math.ceil((Number(selected.price_ngn)||0)/1000));
   const runs=Math.max(1,parseInt(customFieldValue('runs'),10)||1);
-  const total=qty>0?(commentField?perUnit*qty:Math.max(200,Math.ceil((Number(selected.price_ngn||0)/1000)*qty*runs))):0;
+  const subtotal=qty>0?(commentField?perUnit*qty:Math.max(200,Math.ceil((Number(selected.price_ngn||0)/1000)*qty*runs))):0;
+  if(activeBoosterCoupon && Number(activeBoosterCouponSubtotal)!==Number(subtotal)) resetBoosterCoupon();
+  const discount=activeBoosterCoupon?Math.min(subtotal,Number(activeBoosterCoupon.discount)||0):0;
+  const total=Math.max(0,subtotal-discount);
   document.getElementById('mTotal').textContent=fmt(total);
+  const discountRow=document.getElementById('mDiscountRow');
+  if(discountRow)discountRow.style.display=discount>0?'flex':'none';
+  const discountEl=document.getElementById('mDiscount');
+  if(discountEl)discountEl.textContent='−'+fmt(discount);
+}
+async function applyBoosterCoupon(){
+  if(!selected)return;
+  const input=document.getElementById('mCouponInput');
+  const status=document.getElementById('mCouponStatus');
+  const button=document.getElementById('mCouponApply');
+  const code=String(input?.value||'').trim().toUpperCase();
+  if(!code){if(status)status.textContent='Enter a coupon code first.';return;}
+  const fields=customFieldsForService(selected),commentField=fields.find(function(f){return f.countLines;});
+  let qty;
+  if(commentField)qty=customFieldValue(commentField.key).split(/\r?\n/).map(function(line){return line.trim();}).filter(Boolean).length;
+  else qty=Math.max(1,parseInt(document.getElementById('mQty').value,10)||0);
+  const perUnit=Math.max(200,Math.ceil((Number(selected.price_ngn)||0)/1000));
+  const runs=Math.max(1,parseInt(customFieldValue('runs'),10)||1);
+  const subtotal=qty>0?(commentField?perUnit*qty:Math.max(200,Math.ceil((Number(selected.price_ngn||0)/1000)*qty*runs))):0;
+  if(!(subtotal>0)){if(status)status.textContent='Enter a valid quantity first.';return;}
+  if(button){button.disabled=true;button.textContent='Checking…';}
+  if(status){status.textContent='Checking coupon…';status.style.color='';}
+  try{
+    const headers=await authHeaders();
+    const response=await fetch('/api/owlet?action=quote_coupon',{method:'POST',headers,body:JSON.stringify({coupon_code:code,subtotal})});
+    const result=await response.json();
+    if(!response.ok||!result.success)throw new Error(result.message||'Coupon could not be applied.');
+    activeBoosterCoupon={code:result.code||code,discount:Number(result.discount)||0,finalTotal:Number(result.final_total)};
+    activeBoosterCouponSubtotal=subtotal;
+    if(status){status.textContent=code+' applied. You save '+fmt(activeBoosterCoupon.discount)+'.';status.style.color='var(--success)';}
+    updateTotal();
+  }catch(error){
+    activeBoosterCoupon=null;activeBoosterCouponSubtotal=null;
+    if(status){status.textContent=error.message||'Coupon could not be applied.';status.style.color='var(--danger)';}
+    updateTotal();
+  }finally{
+    if(button){button.disabled=false;button.textContent='Apply';}
+  }
 }
 function qtyStep(delta){
   if (!selected || document.getElementById('mQty').readOnly) return;
@@ -1217,6 +1286,7 @@ async function placeOrder(){
   if(!commentField&&(quantity<min||quantity>max)){toast('Quantity must be between '+min.toLocaleString()+' and '+max.toLocaleString());return;}
   if(!link&&!(usesUsernameInsteadOfLink(selected)&&values.username)){toast('Enter the link first');document.getElementById('mLink').focus();return;}
   const orderPayload={service_id:selected.service_id,source:selected.source||'jap',link:link,quantity:quantity,...values};
+  if(activeBoosterCoupon && Number(activeBoosterCouponSubtotal)>0)orderPayload.coupon_code=activeBoosterCoupon.code;
   const btn=document.getElementById('mBuy');btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Placing order…';
   try{
     const headers=await authHeaders(),res=await fetch('/api/owlet?action=order',{method:'POST',headers,body:JSON.stringify(orderPayload)}),data=await res.json();
