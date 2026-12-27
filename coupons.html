@@ -2,7 +2,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Coupons | MJ HUB</title><meta name="theme-color" content="#080d18">
 <link rel="icon" href="/img/IMG_3027.png"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"><script src="/js/mj-theme.js"></script><script src="/js/mj-page-loader.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-:root{color-scheme:dark;--bg:#080d18;--panel:#101a2b;--panel2:#142139;--line:rgba(148,163,184,.16);--text:#f3f6fc;--muted:#9aa9bd;--blue:#5797ff;--green:#34d399}
+:root{color-scheme:light dark;--bg:#080d18;--panel:#101a2b;--panel2:#142139;--line:rgba(148,163,184,.16);--text:#f3f6fc;--muted:#9aa9bd;--blue:#5797ff;--green:#34d399}
 :root[data-theme="light"]{color-scheme:light;--bg:#f4f7fb;--panel:#fff;--panel2:#fff;--line:rgba(15,23,42,.12);--text:#111827;--muted:#64748b;--blue:#2563eb;--green:#059669}
 :root[data-theme="light"] header{background:rgba(255,255,255,.94);box-shadow:0 1px 0 var(--line)}
 :root[data-theme="light"] .coupon{background:linear-gradient(145deg,#fff,#f8fafc);box-shadow:0 8px 26px rgba(15,23,42,.055)}
@@ -25,7 +25,9 @@ h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.04em;margin:9px 0}.intro{colo
 .discount{font-size:30px;font-weight:900;letter-spacing:-.04em;margin:17px 0 4px}.desc{font-size:13px;color:var(--muted);margin:0 0 17px}.details{border-top:1px dashed rgba(148,163,184,.25);padding-top:14px;display:grid;gap:9px}
 .detail{display:flex;justify-content:space-between;gap:12px;font-size:12px}.detail span{color:var(--muted)}.detail strong{text-align:right}.reason{font-size:12px;color:#aeb9c9;line-height:1.5;margin:12px 0 0}
 .copy{margin-top:16px;width:100%;border:0;border-radius:11px;padding:12px;background:var(--blue);color:white;font-weight:800;cursor:pointer}.copy:disabled{opacity:.4;cursor:not-allowed}
-.empty{padding:45px 20px;text-align:center;border:1px dashed var(--line);border-radius:18px;color:var(--muted);grid-column:1/-1}.empty i{font-size:28px;color:var(--blue);margin-bottom:12px}.loading{color:var(--muted);padding:35px 0;text-align:center}
+.empty{padding:45px 20px;text-align:center;border:1px dashed var(--line);border-radius:18px;color:var(--muted);grid-column:1/-1}.empty i{font-size:28px;color:var(--blue);margin-bottom:12px}
+.skeleton{pointer-events:none;overflow:hidden}.sk-line{height:11px;border-radius:7px;background:linear-gradient(90deg,rgba(148,163,184,.10) 25%,rgba(148,163,184,.24) 50%,rgba(148,163,184,.10) 75%);background-size:220% 100%;animation:shimmer 1.35s ease-in-out infinite}.sk-code{width:42%;height:19px}.sk-status{width:76px;height:23px;border-radius:20px}.sk-discount{width:58%;height:34px;margin:18px 0 8px}.sk-desc{width:72%;margin-bottom:18px}.sk-detail{display:flex;justify-content:space-between;gap:15px;margin:13px 0}.sk-detail .sk-line:first-child{width:34%}.sk-detail .sk-line:last-child{width:42%}.sk-button{height:43px;border-radius:11px;margin-top:18px}.sk-head{display:flex;justify-content:space-between;gap:10px}.sk-details{border-top:1px dashed var(--line);padding-top:5px}@keyframes shimmer{0%{background-position:100% 0}100%{background-position:-120% 0}}
+@media(prefers-reduced-motion:reduce){.sk-line{animation:none}}
 @media(max-width:700px){.wrap{padding:26px 16px 55px}.grid{grid-template-columns:minmax(0,1fr);gap:12px}.coupon{padding:18px}.detail{align-items:flex-start}.detail strong{max-width:58%;overflow-wrap:anywhere}}
 @media(max-width:560px){header{height:62px;padding:0 16px}.wrap{padding:23px 14px calc(42px + env(safe-area-inset-bottom,0px))}.toolbar{margin-top:22px}.intro{font-size:13px}.discount{font-size:28px}.coupon{border-radius:15px}.copy,.refresh{min-height:44px}}
 @media(min-width:561px) and (max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -33,7 +35,7 @@ h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.04em;margin:9px 0}.intro{colo
 </style></head><body>
 <header><a class="back" href="dashboard.html" aria-label="Back to dashboard"><i class="fa-solid fa-arrow-left"></i></a><div class="brand">MJ HUB</div></header>
 <main class="wrap"><div class="eyebrow">Member benefits</div><h1>Coupons & offers</h1><p class="intro">Browse discount codes, review their conditions, and copy a code to use at checkout. Each offer shows its eligible services, minimum order, expiry and usage limits.</p>
-<div class="toolbar"><div class="count" id="count">Checking available offers…</div><button class="refresh" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div><div class="grid" id="coupons"><div class="loading">Loading coupons…</div></div></main>
+<div class="toolbar"><div class="count" id="count">Checking available offers…</div><button class="refresh" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div><div class="grid" id="coupons" aria-live="polite" aria-busy="true"></div></main>
 <script>
 const URL='https://atczodlljmlayvldxfmv.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
@@ -65,15 +67,35 @@ function card(c){
  const can=c.status==='available';
  return '<article class="coupon"><div class="top"><div class="code">'+esc(c.code)+'</div><span class="status '+esc(c.status)+'">'+esc(status)+'</span></div><div class="discount">'+esc(discount)+'</div><p class="desc">Discount on '+esc(applies.toLowerCase())+'</p><div class="details"><div class="detail"><span>Applies to</span><strong>'+esc(applies)+'</strong></div><div class="detail"><span>Minimum order</span><strong>'+(Number(c.min_order_ngn)>0?money(c.min_order_ngn):'No minimum')+'</strong></div><div class="detail"><span>Eligible users</span><strong>'+(String(c.audience_type||'all').toLowerCase()==='new_users'?'Eligible new accounts':'All customers')+'</strong></div><div class="detail"><span>Valid from</span><strong>'+esc(date(c.starts_at))+'</strong></div><div class="detail"><span>Valid until</span><strong>'+esc(date(c.ends_at))+'</strong></div><div class="detail"><span>Usage</span><strong>'+esc(usage)+'</strong></div><div class="detail"><span>Per account</span><strong>'+(c.max_uses_per_user==null?'Once by default':esc(c.max_uses_per_user)+' time(s)')+'</strong></div></div>'+(c.reason?'<p class="reason">'+esc(c.reason)+'</p>':'')+'<button class="copy" '+(can?'':'disabled')+' data-code="'+esc(c.code)+'">'+(can?'Copy coupon code':'Not currently usable')+'</button></article>';
 }
+function renderSkeletons(){
+ const grid=document.getElementById('coupons');
+ grid.setAttribute('aria-busy','true');
+ grid.innerHTML=Array.from({length:2},()=>'<article class="coupon skeleton" aria-hidden="true"><div class="sk-head"><div class="sk-line sk-code"></div><div class="sk-line sk-status"></div></div><div class="sk-line sk-discount"></div><div class="sk-line sk-desc"></div><div class="sk-details">'+Array.from({length:7},()=>'<div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div>').join('')+'</div><div class="sk-line sk-button"></div></article>').join('');
+}
 async function load(){
- const grid=document.getElementById('coupons'),count=document.getElementById('count');grid.innerHTML='<div class="loading">Loading coupons…</div>';
+ const grid=document.getElementById('coupons'),count=document.getElementById('count'),refresh=document.getElementById('refresh');
+ renderSkeletons();count.textContent='Loading available offers…';refresh.disabled=true;
+ let timer;
  try{
-  const {data:{session}}=await sb.auth.getSession();if(!session){location.replace('index.html?next='+encodeURIComponent('coupons.html'));return;}
-  const r=await fetch('/api/coupons',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'}),j=await r.json();
-  if(!r.ok||!j.success)throw new Error(j.message||'Could not load coupons');
-  const rows=j.coupons||[];count.textContent=rows.filter(x=>x.status==='available').length+' usable now · '+rows.length+' offer(s) shown';
+  const sessionResult=await Promise.race([sb.auth.getSession(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Your session is taking too long to load. Refresh and sign in again.')),10000);})]);
+  clearTimeout(timer);
+  const session=sessionResult?.data?.session;
+  if(!session?.access_token){location.replace('index.html?next='+encodeURIComponent('coupons.html'));return;}
+  const controller=new AbortController();timer=setTimeout(()=>controller.abort(),18000);
+  const response=await fetch('/api/coupons',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',signal:controller.signal});
+  clearTimeout(timer);
+  const payload=await response.json().catch(()=>({success:false,message:'The server returned an invalid response.'}));
+  if(!response.ok||!payload.success)throw new Error(payload.message||'Could not load coupons.');
+  const rows=Array.isArray(payload.coupons)?payload.coupons:[];
+  count.textContent=rows.filter(x=>x.status==='available').length+' usable now · '+rows.length+' offer(s) shown';
   grid.innerHTML=rows.length?rows.map(card).join(''):'<div class="empty"><i class="fa-solid fa-ticket"></i><h3>No coupons available right now</h3><p>New offers will appear here when MJ HUB publishes them.</p></div>';
- }catch(e){count.textContent='Unable to load offers';grid.innerHTML='<div class="empty"><i class="fa-solid fa-circle-exclamation"></i><h3>Coupons could not be loaded</h3><p>'+esc(e.message||'Please try again.')+'</p></div>';}
+  grid.setAttribute('aria-busy','false');
+ }catch(e){
+  clearTimeout(timer);count.textContent='Unable to load offers';
+  const message=e.name==='AbortError'?'The coupon request timed out. Please try again.':(e.message||'Please try again.');
+  grid.innerHTML='<div class="empty"><i class="fa-solid fa-circle-exclamation"></i><h3>Coupons could not be loaded</h3><p>'+esc(message)+'</p><button class="refresh" type="button" onclick="load()">Try again</button></div>';
+  grid.setAttribute('aria-busy','false');
+ }finally{refresh.disabled=false;}
 }
 document.getElementById('refresh').addEventListener('click',load);
 document.getElementById('coupons').addEventListener('click',async e=>{const b=e.target.closest('[data-code]');if(!b)return;try{await navigator.clipboard.writeText(b.dataset.code);b.textContent='Copied';setTimeout(()=>b.textContent='Copy coupon code',1400);}catch(_){b.textContent=b.dataset.code;}});
