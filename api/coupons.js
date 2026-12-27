@@ -16,7 +16,7 @@ export default async function handler(req,res){
   const now=Date.now(),joined=pr.data?.created_at?new Date(pr.data.created_at).getTime():NaN;
   // Count redemptions per coupon in the database. Fetching the entire redemption
   // table made this endpoint progressively slower as the platform grew.
-  const rows=await Promise.all((cr.data||[]).map(async c=>{
+  const rows=(await Promise.all((cr.data||[]).map(async c=>{
    const [allUses,myUses]=await Promise.all([
     db.from('coupon_redemptions').select('id',{count:'exact',head:true}).eq('coupon_id',c.id),
     db.from('coupon_redemptions').select('id',{count:'exact',head:true}).eq('coupon_id',c.id).eq('user_id',user.id)
@@ -35,7 +35,7 @@ export default async function handler(req,res){
     if(!eligible&&status==='available'){status='not_eligible';reason='Only accounts registered within the specified new-user window can use this code.';}
    }
    return {...c,status,reason,uses_count:usedCount,user_uses:mine};
-  })).filter(c=>['available','upcoming','not_eligible','used','used_up'].includes(c.status));
+  }))).filter(c=>['available','upcoming','not_eligible','used','used_up'].includes(c.status));
   return res.status(200).json({success:true,coupons:rows});
  }catch(e){console.error('[coupons] list',e?.message||e);return res.status(500).json({success:false,message:'Could not load coupons right now.'});}
 }
