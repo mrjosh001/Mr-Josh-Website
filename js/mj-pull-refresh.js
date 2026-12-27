@@ -4,7 +4,8 @@
  */
 (function (w, d) {
   'use strict';
-  if (w.__mjPullRefreshReady || !('ontouchstart' in w)) return;
+  var supportsTouch = ('ontouchstart' in w) || (w.navigator && Number(w.navigator.maxTouchPoints) > 0) || (w.matchMedia && w.matchMedia('(pointer: coarse)').matches);
+  if (w.__mjPullRefreshReady || !supportsTouch) return;
   w.__mjPullRefreshReady = true;
 
   var THRESHOLD = 80, MAX_PULL = 130, RESIST = 0.5;
