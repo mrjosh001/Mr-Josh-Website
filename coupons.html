@@ -35,27 +35,14 @@ h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.04em;margin:9px 0}.intro{colo
 </style></head><body>
 <header><a class="back" href="dashboard.html" aria-label="Back to dashboard"><i class="fa-solid fa-arrow-left"></i></a><div class="brand">MJ HUB</div></header>
 <main class="wrap"><div class="eyebrow">Member benefits</div><h1>Coupons & offers</h1><p class="intro">Browse discount codes, review their conditions, and copy a code to use at checkout. Each offer shows its eligible services, minimum order, expiry and usage limits.</p>
-<div class="toolbar"><div class="count" id="count">Checking available offers…</div><button class="refresh" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div><div class="grid" id="coupons" aria-live="polite" aria-busy="true"></div></main>
+<div class="toolbar"><div class="count" id="count">Checking available offers…</div><button class="refresh" id="refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div><div class="grid" id="coupons" aria-live="polite" aria-busy="true"><article class="coupon skeleton" aria-hidden="true"><div class="sk-head"><div class="sk-line sk-code"></div><div class="sk-line sk-status"></div></div><div class="sk-line sk-discount"></div><div class="sk-line sk-desc"></div><div class="sk-details"><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div></div><div class="sk-line sk-button"></div></article><article class="coupon skeleton" aria-hidden="true"><div class="sk-head"><div class="sk-line sk-code"></div><div class="sk-line sk-status"></div></div><div class="sk-line sk-discount"></div><div class="sk-line sk-desc"></div><div class="sk-details"><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div><div class="sk-detail"><div class="sk-line"></div><div class="sk-line"></div></div></div><div class="sk-line sk-button"></div></article></div></main>
 <script>
 const URL='https://atczodlljmlayvldxfmv.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
-const sb=supabase.createClient(URL,KEY,{auth:{
- persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,
- // Match dashboard auth storage so the same signed-in session is visible here.
- storage:(function(){
-  try{
-   const ua=String(navigator.userAgent||'');
-   const mobile=/Android|iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&Number(navigator.maxTouchPoints||0)>1);
-   if(!mobile)return window.sessionStorage;
-   const key='sb-atczodlljmlayvldxfmv-auth-token';
-   if(!localStorage.getItem(key)){
-    const legacy=sessionStorage.getItem(key);
-    if(legacy){try{const parsed=JSON.parse(legacy);if(parsed&&parsed.access_token&&parsed.refresh_token)localStorage.setItem(key,legacy);}catch(e){}}
-   }
-   return window.localStorage;
-  }catch(e){return window.localStorage;}
- })()
-}});
+let sb=null;
+try{if(window.supabase&&window.supabase.createClient)sb=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:(function(){try{var ua=String(navigator.userAgent||'');var mobile=/Android|iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&Number(navigator.maxTouchPoints||0)>1);if(!mobile)return window.sessionStorage;var key='sb-atczodlljmlayvldxfmv-auth-token';if(!localStorage.getItem(key)){var legacy=sessionStorage.getItem(key);if(legacy){try{var p=JSON.parse(legacy);if(p&&p.access_token&&p.refresh_token)localStorage.setItem(key,legacy);}catch(_){}}}return window.localStorage;}catch(_){return window.localStorage;}})()}});}catch(e){console.error('[coupons] Supabase client init failed',e);}
+function readStoredAccessToken(){var key='sb-atczodlljmlayvldxfmv-auth-token';var stores=[window.sessionStorage,window.localStorage];for(var i=0;i<stores.length;i++){try{var raw=stores[i].getItem(key);if(!raw)continue;var value=JSON.parse(raw);var token=value&& (value.access_token||(value.currentSession&&value.currentSession.access_token));if(token)return token;}catch(_){}}return null;}
+async function getAccessToken(){if(sb&&sb.auth&&sb.auth.getSession){try{var result=await sb.auth.getSession();var token=result&&result.data&&result.data.session&&result.data.session.access_token;if(token)return token;}catch(e){console.warn('[coupons] SDK session lookup failed; checking stored session',e);}}return readStoredAccessToken();}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₦'+Number(n||0).toLocaleString('en-NG');
 const date=v=>v?new Date(v).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}):'No expiry';
@@ -77,12 +64,11 @@ async function load(){
  renderSkeletons();count.textContent='Loading available offers…';refresh.disabled=true;
  let timer;
  try{
-  const sessionResult=await Promise.race([sb.auth.getSession(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Your session is taking too long to load. Refresh and sign in again.')),10000);})]);
+  const accessToken=await Promise.race([getAccessToken(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Your sign-in session could not be read. Please sign in again.')),10000);})]);
   clearTimeout(timer);
-  const session=sessionResult?.data?.session;
-  if(!session?.access_token){location.replace('index.html?next='+encodeURIComponent('coupons.html'));return;}
+  if(!accessToken){grid.innerHTML='<div class="empty"><i class="fa-solid fa-lock"></i><h3>Sign in required</h3><p>Your session is not available on this page. Sign in again, then reopen Coupons.</p><a class="refresh" href="auth.html">Sign in</a></div>';grid.setAttribute('aria-busy','false');count.textContent='Sign-in required';return;}
   const controller=new AbortController();timer=setTimeout(()=>controller.abort(),18000);
-  const response=await fetch('/api/coupons',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store',signal:controller.signal});
+  const response=await fetch('/api/coupons',{headers:{Authorization:'Bearer '+accessToken},cache:'no-store',signal:controller.signal});
   clearTimeout(timer);
   const payload=await response.json().catch(()=>({success:false,message:'The server returned an invalid response.'}));
   if(!response.ok||!payload.success)throw new Error(payload.message||'Could not load coupons.');
