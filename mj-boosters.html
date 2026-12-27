@@ -1210,6 +1210,7 @@ async function applyBoosterCoupon(){
     const headers=await authHeaders();
     const response=await fetch('/api/owlet?action=quote_coupon',{method:'POST',headers,body:JSON.stringify({coupon_code:code,subtotal})});
     const result=await response.json();
+    if (input && String(input.value || '').trim().toUpperCase() !== code) return;
     if(!response.ok||!result.success)throw new Error(result.message||'Coupon could not be applied.');
     if (input && String(input.value || '').trim().toUpperCase() !== code) return;
     activeBoosterCoupon={code:result.code||code,discount:Number(result.discount)||0,finalTotal:Number(result.final_total)};
