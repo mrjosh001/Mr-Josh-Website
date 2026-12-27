@@ -926,6 +926,14 @@ function gotsmsDurationKey(plan) {
 function gotsmsFixedDurationPriceNgn(plan) {
   const key = gotsmsDurationKey(plan);
   if (!key) return null;
+  // 15-minute GotSMS pricing is service-specific.
+  if (key === '15_minute') {
+    const serviceName = String(
+      plan?.service?.name || plan?.service_name || plan?.name || ''
+    ).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (/\bwhatsapp\b/.test(serviceName)) return 2000;
+    if (/\btelegram\b/.test(serviceName)) return 1800;
+  }
   // Preserve the existing 14-day popularity tiers even if a supplier plan
   // has not yet been matched to its admin row during catalogue refresh.
   if (key === '14_day') {
