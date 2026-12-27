@@ -1211,11 +1211,13 @@ async function applyBoosterCoupon(){
     const response=await fetch('/api/owlet?action=quote_coupon',{method:'POST',headers,body:JSON.stringify({coupon_code:code,subtotal})});
     const result=await response.json();
     if(!response.ok||!result.success)throw new Error(result.message||'Coupon could not be applied.');
+    if (input && String(input.value || '').trim().toUpperCase() !== code) return;
     activeBoosterCoupon={code:result.code||code,discount:Number(result.discount)||0,finalTotal:Number(result.final_total)};
     activeBoosterCouponSubtotal=subtotal;
     if(status){status.textContent=code+' applied. You save '+fmt(activeBoosterCoupon.discount)+'.';status.style.color='var(--success)';}
     updateTotal();
   }catch(error){
+    if (input && String(input.value || '').trim().toUpperCase() !== code) return;
     activeBoosterCoupon=null;activeBoosterCouponSubtotal=null;
     if(status){status.textContent=error.message||'Coupon could not be applied.';status.style.color='var(--danger)';}
     updateTotal();
@@ -1223,6 +1225,22 @@ async function applyBoosterCoupon(){
     if(button){button.disabled=false;button.textContent='Apply';}
   }
 }
+// Automatically validate a coupon after the user finishes typing.
+let boosterCouponTypingTimer = null;
+const boosterCouponInputEl = document.getElementById('mCouponInput');
+if (boosterCouponInputEl) boosterCouponInputEl.addEventListener('input', function () {
+  const code = String(this.value || '').trim().toUpperCase();
+  this.value = code;
+  clearTimeout(boosterCouponTypingTimer);
+  activeBoosterCoupon = null;
+  activeBoosterCouponSubtotal = null;
+  updateTotal();
+  const status = document.getElementById('mCouponStatus');
+  if (!code) { if (status) { status.textContent = 'Enter a coupon code to apply it automatically.'; status.style.color = ''; } return; }
+  if (status) { status.textContent = code.length < 3 ? 'Keep typing…' : 'Checking coupon…'; status.style.color = ''; }
+  if (code.length < 3) return;
+  boosterCouponTypingTimer = setTimeout(function () { if (boosterCouponInputEl.value.trim().toUpperCase() === code) applyBoosterCoupon(); }, 550);
+});
 function qtyStep(delta){
   if (!selected || document.getElementById('mQty').readOnly) return;
   const input = document.getElementById('mQty');
