@@ -3890,7 +3890,7 @@ async function couponCreateHandle(body) {
     max_uses: body.max_uses != null && body.max_uses !== '' ? Number(body.max_uses) : null,
     max_uses_per_user: body.max_uses_per_user != null && body.max_uses_per_user !== ''
       ? Number(body.max_uses_per_user)
-      : 1,
+      : null,
     starts_at: starts_at.toISOString(),
     ends_at: ends_at ? ends_at.toISOString() : null,
     active: body.active === false || body.active === 'false' ? false : true,
@@ -3931,7 +3931,7 @@ async function couponUpdateHandle(body) {
   }
   if (body.max_uses_per_user !== undefined) {
     payload.max_uses_per_user = body.max_uses_per_user === '' || body.max_uses_per_user == null
-      ? 1
+      ? null
       : Number(body.max_uses_per_user);
   }
   if (body.applies_to != null) payload.applies_to = String(body.applies_to).toLowerCase();
