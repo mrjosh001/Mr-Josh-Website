@@ -1302,6 +1302,7 @@ async function applyPsCoupon(){
       updatePurchaseTotal();
       return;
     }
+    if (input && String(input.value || '').trim().toUpperCase() !== code) return;
     activeCoupon={
       code: json.code || code,
       discount: json.discount,
@@ -1314,6 +1315,7 @@ async function applyPsCoupon(){
     if(msg){ msg.textContent='✓ Coupon applied'+pct+' — you save ₦'+saveN.toLocaleString(); msg.className='ps-coupon-msg ok'; }
     updatePurchaseTotal();
   }catch(e){
+    if (input && String(input.value || '').trim().toUpperCase() !== code) return;
     activeCoupon=null;
     if(msg){ msg.textContent='Could not verify coupon. Try again.'; msg.className='ps-coupon-msg err'; }
     updatePurchaseTotal();
@@ -1322,7 +1324,22 @@ async function applyPsCoupon(){
   }
 }
 
-document.getElementById('psCouponBtn')&&document.getElementById('psCouponBtn').addEventListener('click', applyPsCoupon);
+// Automatically validate a coupon after the user finishes typing.
+let psCouponTypingTimer = null;
+const psCouponInputEl = document.getElementById('psCouponInput');
+if (psCouponInputEl) psCouponInputEl.addEventListener('input', function () {
+  const code = String(this.value || '').trim().toUpperCase();
+  this.value = code;
+  clearTimeout(psCouponTypingTimer);
+  activeCoupon = null;
+  updatePurchaseTotal();
+  const msg = document.getElementById('psCouponMsg');
+  if (!code) { if (msg) { msg.textContent = ''; msg.className = 'ps-coupon-msg'; } return; }
+  if (msg) { msg.textContent = code.length < 3 ? 'Keep typing…' : 'Checking coupon…'; msg.className = 'ps-coupon-msg info'; }
+  if (code.length < 3) return;
+  psCouponTypingTimer = setTimeout(function () { if (psCouponInputEl.value.trim().toUpperCase() === code) applyPsCoupon(); }, 550);
+});
+document.getElementById('psCouponBtn')&&document.getElementById('psCouponBtn').addEventListener('click', function () { clearTimeout(psCouponTypingTimer); applyPsCoupon(); });
 
 
 
