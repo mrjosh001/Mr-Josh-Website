@@ -380,21 +380,21 @@ button,input{font:inherit}
           <button type="button" class="qty-chip clear" onclick="qtyClear()">Reset</button>
         </div>
       </div>
-    </div>
-    <div class="field" id="mCouponField">
-      <label for="mCouponInput">Coupon code</label>
-      <div class="field-row">
-        <input id="mCouponInput" type="text" placeholder="Enter coupon code" autocomplete="off" autocapitalize="characters">
-        <button type="button" class="paste-btn" id="mCouponApply" onclick="applyBoosterCoupon()">Apply</button>
+      <div class="field" id="mCouponField">
+        <label for="mCouponInput">Coupon code</label>
+        <div class="field-row">
+          <input id="mCouponInput" type="text" placeholder="Enter coupon code" autocomplete="off" autocapitalize="characters">
+          <button type="button" class="paste-btn" id="mCouponApply" onclick="applyBoosterCoupon()">Apply</button>
+        </div>
+        <div class="hint-text" id="mCouponStatus" aria-live="polite">Apply an available coupon before confirming your boost.</div>
       </div>
-      <div class="hint-text" id="mCouponStatus" aria-live="polite">Apply an available coupon before confirming your boost.</div>
     </div>
     <div class="modal-foot">
       <div class="total-box">
         <span>You pay</span>
         <strong id="mTotal">₦0</strong>
       </div>
-      <div id="mDiscountRow" style="display:none;display:flex;justify-content:space-between;gap:8px;margin:-4px 0 10px;font-size:12px;color:var(--success);font-weight:800">
+      <div id="mDiscountRow" style="display:none;justify-content:space-between;gap:8px;margin:-4px 0 10px;font-size:12px;color:var(--success);font-weight:800">
         <span id="mDiscountLabel">Coupon discount</span><span id="mDiscount">−₦0</span>
       </div>
       <button class="btn btn-primary" id="mBuy" onclick="placeOrder()">
