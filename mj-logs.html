@@ -1291,6 +1291,7 @@ async function applyPsCoupon(){
       body:JSON.stringify({ action:'validate_coupon', coupon_code:code, subtotal:sub, applies_to:'logs' })
     });
     const json=await res.json().catch(function(){return {};});
+    if (input && String(input.value || '').trim().toUpperCase() !== code) return;
     if(!res.ok||!json.success){
       activeCoupon=null;
       var m=(json&&json.message)||'Invalid or inactive coupon';
@@ -1337,7 +1338,12 @@ if (psCouponInputEl) psCouponInputEl.addEventListener('input', function () {
   if (!code) { if (msg) { msg.textContent = ''; msg.className = 'ps-coupon-msg'; } return; }
   if (msg) { msg.textContent = code.length < 3 ? 'Keep typing…' : 'Checking coupon…'; msg.className = 'ps-coupon-msg info'; }
   if (code.length < 3) return;
-  psCouponTypingTimer = setTimeout(function () { if (psCouponInputEl.value.trim().toUpperCase() === code) applyPsCoupon(); }, 550);
+  psCouponTypingTimer = setTimeout(function () {
+    if (psCouponInputEl.value.trim().toUpperCase() !== code) return;
+    const applyBtn = document.getElementById('psCouponBtn');
+    if (applyBtn && applyBtn.disabled) { psCouponTypingTimer = setTimeout(function () { if (psCouponInputEl.value.trim().toUpperCase() === code) applyPsCoupon(); }, 250); return; }
+    applyPsCoupon();
+  }, 550);
 });
 document.getElementById('psCouponBtn')&&document.getElementById('psCouponBtn').addEventListener('click', function () { clearTimeout(psCouponTypingTimer); applyPsCoupon(); });
 
