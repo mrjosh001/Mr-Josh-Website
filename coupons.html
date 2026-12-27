@@ -25,7 +25,23 @@ h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.04em;margin:9px 0}.intro{colo
 <script>
 const URL='https://atczodlljmlayvldxfmv.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI';
-const sb=supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const sb=supabase.createClient(URL,KEY,{auth:{
+ persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,
+ // Match dashboard auth storage so the same signed-in session is visible here.
+ storage:(function(){
+  try{
+   const ua=String(navigator.userAgent||'');
+   const mobile=/Android|iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&Number(navigator.maxTouchPoints||0)>1);
+   if(!mobile)return window.sessionStorage;
+   const key='sb-atczodlljmlayvldxfmv-auth-token';
+   if(!localStorage.getItem(key)){
+    const legacy=sessionStorage.getItem(key);
+    if(legacy){try{const parsed=JSON.parse(legacy);if(parsed&&parsed.access_token&&parsed.refresh_token)localStorage.setItem(key,legacy);}catch(e){}}
+   }
+   return window.localStorage;
+  }catch(e){return window.localStorage;}
+ })()
+}});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₦'+Number(n||0).toLocaleString('en-NG');
 const date=v=>v?new Date(v).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}):'No expiry';
