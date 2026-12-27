@@ -3,6 +3,7 @@ import { debitWallet, refundWalletDebit } from '../lib/wallet.js';
 import { WALLET_USD_RATE } from '../lib/wallet-rate.js';
 import { rateLimit, applyRateLimitHeaders } from '../lib/rateLimit.js';
 import { sendPushToUser, sendPushToAdmins } from '../lib/push.js';
+import { quoteCoupon, redeemCoupon } from '../lib/coupons.js';
 import { applyApiCors, handleOptions } from '../lib/secure.js';
 
 /**
@@ -1456,6 +1457,27 @@ async function handleServiceQuote(req, res) {
   }});
 }
 
+async function handleCouponQuote(req, res) {
+  const userGate = await requireUser(req);
+  if (!userGate.ok) return res.status(userGate.status).json({ success: false, message: userGate.message });
+  const body = typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body || '{}'); } catch { return {}; } })() : (req.body || {});
+  const subtotal = Number(body.subtotal || 0);
+  const quote = await quoteCoupon(supabase, {
+    code: body.coupon_code || body.code,
+    userId: userGate.user.id,
+    subtotal,
+    appliesTo: 'boosters'
+  });
+  if (!quote.ok) return res.status(400).json({ success: false, message: quote.message || 'Coupon could not be applied.' });
+  return res.status(200).json({
+    success: true,
+    code: quote.code,
+    discount: quote.discount,
+    subtotal: quote.subtotal,
+    final_total: quote.finalTotal
+  });
+}
+
 async function handleOrder(req, res) {
   const body = typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body || '{}'); } catch { return {}; } })() : (req.body || {});
   const serviceId = String(body.service_id || body.service || '').trim();
@@ -1542,13 +1564,33 @@ async function handleOrder(req, res) {
   const perUnitNgn = Math.max(MIN_SELL_PRICE_NGN, Math.ceil(ratePer1k / 1000));
   const dripRuns = Math.max(1, parseInt(customValues.runs, 10) || 1);
   // Telegram Premium: price_ngn is the price of one subscription (not per 1k)
-  const totalNgn = tgKind === 'premium'
+  const subtotalNgn = tgKind === 'premium'
     ? Math.max(MIN_SELL_PRICE_NGN, Math.ceil(Number(service.price_ngn) || 0))
     : isCustomCommentsOrder
       ? perUnitNgn * quantity
       : Math.max(MIN_SELL_PRICE_NGN, Math.ceil((ratePer1k / 1000) * quantity * dripRuns));
-  if (totalNgn < 1) {
+  if (subtotalNgn < 1) {
     return res.status(400).json({ success: false, message: 'Order total too low' });
+  }
+  let couponQuote = null;
+  let couponDiscount = 0;
+  const couponCode = String(body.coupon_code || '').trim();
+  if (couponCode) {
+    couponQuote = await quoteCoupon(supabase, {
+      code: couponCode,
+      userId: user.id,
+      subtotal: subtotalNgn,
+      appliesTo: 'boosters'
+    });
+    if (!couponQuote.ok) {
+      return res.status(400).json({ success: false, message: couponQuote.message || 'Coupon could not be applied.' });
+    }
+    couponDiscount = Math.min(subtotalNgn, Number(couponQuote.discount) || 0);
+  }
+  // Never submit a free supplier order. A coupon must leave at least ₦1 payable.
+  const totalNgn = Math.max(0, subtotalNgn - couponDiscount);
+  if (totalNgn < 1) {
+    return res.status(400).json({ success: false, message: 'This coupon cannot reduce a booster order to zero.' });
   }
 
   // Validate the selected supplier's live catalogue BEFORE charging the wallet.
@@ -1632,6 +1674,14 @@ async function handleOrder(req, res) {
   }
 
   const supplierOrderId = String(json.order);
+  if (couponQuote && couponDiscount > 0) {
+    await redeemCoupon(supabase, {
+      couponId: couponQuote.coupon.id,
+      userId: user.id,
+      orderRef: supplierOrderId,
+      amountSaved: couponDiscount
+    });
+  }
   const nowIso = new Date().toISOString();
   // Snapshot the supplier catalogue cost at purchase time. Rates are USD per
   // 1,000 units, except Telegram Premium which is priced per subscription.
@@ -1662,7 +1712,10 @@ async function handleOrder(req, res) {
       _mj_supplier_cost_usd: supplierCostUsd,
       _mj_supplier_rate_usd: supplierRateUsd > 0 ? supplierRateUsd : null,
       _mj_supplier_cost_currency: 'USD',
-      _mj_supplier_cost_basis: tgKind === 'premium' ? 'per_subscription' : 'per_1000'
+      _mj_supplier_cost_basis: tgKind === 'premium' ? 'per_subscription' : 'per_1000',
+      _mj_coupon_code: couponQuote ? couponQuote.code : null,
+      _mj_coupon_discount_ngn: couponDiscount,
+      _mj_coupon_subtotal_ngn: subtotalNgn
     },
     created_at: nowIso,
     updated_at: nowIso
@@ -2657,6 +2710,9 @@ export default async function handler(req, res) {
   }
   if (action === 'telegram_shop') {
     return handleTelegramShop(req, res);
+  }
+  if (action === 'quote_coupon') {
+    return handleCouponQuote(req, res);
   }
   if (action === 'order') {
     return handleOrder(req, res);
