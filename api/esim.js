@@ -854,7 +854,7 @@ export default async function handler(req, res) {
     if (String(body.action || '') === 'my_orders') {
       const { data, error } = await supabase
         .from('esim_orders')
-        .select('id,order_ref,plan_id,plan_name,carrier,carrier_label,amount_ngn,imei,wallet_ngn_debited,wallet_usd_debited,status,created_at,activated_at,customer_email,phone_number,renewed_from_order_id,data_label,plan_description,plan_days')
+        .select('id,order_ref,plan_id,plan_name,carrier,carrier_label,amount_ngn,refill_price_ngn,imei,wallet_ngn_debited,wallet_usd_debited,status,created_at,activated_at,customer_email,phone_number,renewed_from_order_id,data_label,plan_description,plan_days')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -886,7 +886,7 @@ export default async function handler(req, res) {
         return res.status(400).json({success:false,message:'Enter a valid dedicated number and retry.'});
       }
       const {data:source,error:sourceError}=await supabase.from('esim_orders')
-        .select('order_ref,plan_id,plan_name,carrier,carrier_label,imei,phone_number,data_label,plan_description,plan_days')
+        .select('order_ref,plan_id,plan_name,carrier,carrier_label,imei,phone_number,data_label,plan_description,plan_days,refill_price_ngn')
         .eq('id',orderId).eq('user_id',user.id).maybeSingle();
       if (sourceError || !source) {
         console.error('[esim renewal] source order lookup failed:', sourceError?.message || 'Order not found');
