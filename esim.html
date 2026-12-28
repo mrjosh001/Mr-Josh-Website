@@ -1191,7 +1191,7 @@ button{font-family:inherit}
       if (/insufficient|not enough|wallet balance|fund your wallet|combined balance/i.test(paymentError)) {
         try {
           if (window.MJInsufficientFunds && typeof window.MJInsufficientFunds.open === 'function') {
-            window.MJInsufficientFunds.openForResponse({ message: paymentError });
+            window.MJInsufficientFunds.openForResponse(result || { message: paymentError });
           }
         } catch (popupError) {
           console.error('[eSIM] Could not open wallet funding popup:', popupError);
