@@ -17,6 +17,7 @@ declare
   v_other_table text;
   v_duplicate boolean := false;
   v_allowed_mirror boolean := false;
+  v_reactivation_parent boolean := false;
 begin
   if tg_op = 'UPDATE'
      and old.wallet_debit_id is not null
@@ -32,6 +33,10 @@ begin
     end if;
     return new;
   end if;
+
+  -- Serialize checks for this debit across all six order tables. This closes
+  -- the cross-table race that per-table unique indexes cannot prevent.
+  perform pg_advisory_xact_lock(hashtextextended('mj-wallet-order:' || new.wallet_debit_id::text, 0));
 
   select *
     into v_debit
