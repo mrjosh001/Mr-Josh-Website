@@ -7586,7 +7586,10 @@ function esimStatusBadge(o) {
 function esimActionBtn(o) {
  if (esimIsClosed(o)) return '';
  if (esimIsRenewal(o)) {
-  if (esimIsDelivered(o)) return '<span style="font-size:12px;color:var(--success);font-weight:700;">Refill Completed</span>';
+  if (esimIsDelivered(o)) {
+   if (!o.customer_email_sent_at) return `<button class="btn btn-primary btn-sm" style="width:auto;" onclick="sendEsimRefillConfirmation('${escapeHtml(o.id)}')"><i class="fas fa-envelope"></i> Send confirmation email</button>`;
+   return '<span style="font-size:12px;color:var(--success);font-weight:700;"><i class="fas fa-check-circle"></i> Confirmation email sent</span>';
+  }
   return `<div style="display:flex;flex-wrap:wrap;gap:6px;"><button class="btn btn-primary btn-sm" style="width:auto;" onclick="confirmEsimRefill('${escapeHtml(o.id)}')"><i class="fas fa-check-circle"></i> Confirm Refill Completed</button><button class="btn btn-ghost btn-sm" style="width:auto;color:var(--danger);" onclick="refundEsimOrder('${escapeHtml(o.id)}')"><i class="fas fa-rotate-left"></i> Refund</button></div>`;
  }
  if (esimIsDelivered(o)) return `<button class="btn btn-ghost btn-sm" style="width:auto;" onclick="openEsimDeliver('${escapeHtml(o.id)}')"><i class="fas fa-rotate-right"></i> Resend</button>`;
@@ -7619,6 +7622,27 @@ async function confirmEsimRefill(id) {
   await loadEsimOrders();
  } catch(e) {
   showAdminToast(e.message||'Could not confirm refill completion.','error');
+ }
+}
+
+async function sendEsimRefillConfirmation(id) {
+ const o=(esimOrdersCache||[]).find(x=>String(x.id)===String(id));
+ if(!o||!esimIsRenewal(o)||!esimIsDelivered(o)||o.customer_email_sent_at) return;
+ const email=String(o.customer_email||'').trim();
+ if(!email) {
+  showAdminToast('This refill has no customer email address. Update the customer record before sending.','error');
+  return;
+ }
+ const ok=window.confirm('Send the completed refill confirmation email to '+email+' for '+String(o.order_ref||'this refill')+'? No wallet debit or refund will occur.');
+ if(!ok) return;
+ try {
+  const {res,data}=await esimAdminCall({action:'admin_confirm_refill',order_id:o.id});
+  if(!res.ok||!data.success) throw new Error(data.message||'Could not send the refill confirmation email.');
+  if(!data.email_sent) throw new Error(data.message||'The refill is complete, but the confirmation email was not sent.');
+  showAdminToast('Refill confirmation email sent to '+email+'.','success');
+  await loadEsimOrders();
+ } catch(e) {
+  showAdminToast(e.message||'Could not send the refill confirmation email.','error');
  }
 }
 function triggerEsimOrderSearch() {
