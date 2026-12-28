@@ -424,7 +424,7 @@ async function loadOrders() {
     if (!rows) {
       const { data, error } = await sb
         .from('esim_orders_customer')
-        .select('id,order_ref,plan_id,plan_name,carrier,carrier_label,amount_ngn,imei,wallet_ngn_debited,wallet_usd_debited,status,created_at,activated_at,phone_number,data_label,plan_description,plan_days')
+        .select('id,order_ref,plan_id,plan_name,carrier,carrier_label,amount_ngn,refill_price_ngn,imei,wallet_ngn_debited,wallet_usd_debited,status,created_at,activated_at,phone_number,data_label,plan_description,plan_days')
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: false })
         .limit(100);
@@ -501,7 +501,7 @@ function closeRenewModal(){ $('renewModal').classList.remove('open');$('renewMod
 function refillPrice(order){return Number(order?.refill_price_ngn||order?.amount_ngn||0);}
 function openRenewModal(order){
  renewalOrder=order;renewalPreview=false;renewalRequestId=crypto.randomUUID();
- $('renewDetails').innerHTML='<div class="renew-row"><span>Original order</span><strong>'+esc(order.order_ref||'—')+'</strong></div><div class="renew-row"><span>Carrier</span><strong>'+esc(carrierLabel(order))+'</strong></div><div class="renew-row"><span>Plan</span><strong>'+esc(order.plan_name||order.plan_id||'eSIM')+'</strong></div><div class="renew-row"><span>IMEI</span><strong>'+esc(order.imei||'—')+'</strong></div><div class="renew-row"><span>Dedicated number</span><strong>'+esc(order.phone_number||'Not saved')+'</strong></div><div class="renew-row"><span>Original purchase price</span><strong class="renew-price">'+esc(ngn(order.amount_ngn))+'</strong></div>';
+ $('renewDetails').innerHTML='<div class="renew-row"><span>Original order</span><strong>'+esc(order.order_ref||'—')+'</strong></div><div class="renew-row"><span>Carrier</span><strong>'+esc(carrierLabel(order))+'</strong></div><div class="renew-row"><span>Plan</span><strong>'+esc(order.plan_name||order.plan_id||'eSIM')+'</strong></div><div class="renew-row"><span>IMEI</span><strong>'+esc(order.imei||'—')+'</strong></div><div class="renew-row"><span>Dedicated number</span><strong>'+esc(order.phone_number||'Not saved')+'</strong></div><div class="renew-row"><span>Original purchase price</span><strong>'+esc(ngn(order.amount_ngn))+'</strong></div><div class="renew-row"><span>Next refill price</span><strong class="renew-price">'+esc(ngn(refillPrice(order)))+'</strong></div>';
  $('renewPhone').value=order.phone_number||'';$('renewPhone').disabled=false;$('renewPreview').hidden=true;$('renewError').textContent='';$('renewNext').textContent='Preview refill';$('renewNext').disabled=false;
  $('renewModal').classList.add('open');$('renewModal').setAttribute('aria-hidden','false');
 }
