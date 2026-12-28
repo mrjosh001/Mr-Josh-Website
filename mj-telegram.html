@@ -434,7 +434,7 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
         const msg = data.message || 'Order failed';
         err.textContent = msg;
         toast(msg, false);
-        if (/insufficient|fund/i.test(msg)) setTimeout(()=> location.href='deposit.html', 900);
+        if (/insufficient|fund/i.test(msg)) window.MJInsufficientFunds?.open();
         return;
       }
       toast(data.message || 'Order placed successfully', true);
@@ -455,5 +455,6 @@ main{padding:16px;max-width:520px;margin:0 auto;padding-bottom:48px}
 })();
 </script>
   <script src="/js/haptic.js" defer></script>
+<script src="/js/mj-insufficient-funds.js" defer></script>
 </body>
 </html>
