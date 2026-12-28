@@ -38,6 +38,12 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;bac
 .back-button{width:40px;height:40px;border-radius:12px;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text);text-decoration:none}
 .page-title{font-size:18px;font-weight:800;background:linear-gradient(135deg,var(--primary),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 .main-content{padding:16px;max-width:700px;margin:0 auto}
+.wallet-balance-strip{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px auto 0;max-width:700px;padding:0 16px;position:relative;z-index:1}
+.wallet-balance-item{min-width:0;padding:13px 15px;border:1px solid var(--border);border-radius:15px;background:var(--card);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.wallet-balance-label{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.wallet-balance-value{display:block;margin-top:6px;color:var(--text);font-size:clamp(17px,4vw,22px);font-weight:850;letter-spacing:-.035em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.wallet-balance-item.ngn .wallet-balance-label i{color:#16a34a}.wallet-balance-item.usd .wallet-balance-label i{color:#3b82f6}
+@media(max-width:360px){.wallet-balance-strip{gap:7px;padding:0 12px}.wallet-balance-item{padding:11px 10px}.wallet-balance-value{font-size:16px}}
 .content-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:18px;margin-bottom:16px}
 .content-card h2{font-size:16px;font-weight:800;margin-bottom:6px;display:flex;align-items:center;gap:8px}
 .helper-text{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.45}
@@ -247,6 +253,10 @@ details[open] .product-description-toggle::before{transform:rotate(90deg);displa
 <a href="dashboard.html" class="back-button"><i class="fa-solid fa-arrow-left"></i></a>
 <h1 class="page-title">MJ Logs</h1>
 </header>
+<section class="wallet-balance-strip" aria-label="Your wallet balances">
+  <div class="wallet-balance-item ngn"><div class="wallet-balance-label"><i class="fa-solid fa-naira-sign"></i> NGN balance</div><strong class="wallet-balance-value" id="mjLogsNgnBalance" aria-live="polite">₦—</strong></div>
+  <div class="wallet-balance-item usd"><div class="wallet-balance-label"><i class="fa-solid fa-dollar-sign"></i> USD balance</div><strong class="wallet-balance-value" id="mjLogsUsdBalance" aria-live="polite">$—</strong></div>
+</section>
 <main class="main-content">
 <div class="content-card">
 <h2><i class="fa-solid fa-box-archive" style="color:var(--primary)"></i> Browse Logs</h2>
@@ -381,6 +391,7 @@ const MAX_QTY = 10; // hard cap for all products
 let sbClient = null;
 let currentUserId = null;
 let currentBalanceNgn = 0;
+let currentBalanceUsd = 0;
 let isBuying = false;
 let activeCoupon = null;
 let activeProxyVariant = null;
@@ -813,12 +824,18 @@ async function fetchFreshLogProduct(selected){
   return data;
 }
 
+function renderWalletBalances(){
+const ngn=document.getElementById('mjLogsNgnBalance');
+const usd=document.getElementById('mjLogsUsdBalance');
+if(ngn)ngn.textContent='₦'+currentBalanceNgn.toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2});
+if(usd)usd.textContent=String.fromCharCode(36)+currentBalanceUsd.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
 async function refreshBalance(){
 if(!currentUserId || !sbClient) return currentBalanceNgn;
 try{
-const { data, error } = await sbClient.from('profiles').select('balance').eq('id', currentUserId).single();
+const { data, error } = await sbClient.from('profiles').select('balance,balance_usd').eq('id', currentUserId).single();
 if(error){ console.error('Balance refresh failed:', error.message); return currentBalanceNgn; }
-if(data) currentBalanceNgn = parseFloat(data.balance) || 0;
+if(data){currentBalanceNgn=Number(data.balance)||0;currentBalanceUsd=Number(data.balance_usd)||0;renderWalletBalances();}
 }catch(e){ console.error('Balance refresh failed:', e.message || e); }
 return currentBalanceNgn;
 }
@@ -853,6 +870,7 @@ const { data: { session } } = await sbClient.auth.getSession();
 if(session && session.user){
 currentUserId = session.user.id;
 await refreshBalance();
+try{sbClient.channel('mj-logs-wallet-'+currentUserId).on('postgres_changes',{event:'UPDATE',schema:'public',table:'profiles',filter:'id=eq.'+currentUserId},function(payload){const row=payload&&payload.new;if(row){currentBalanceNgn=Number(row.balance)||0;currentBalanceUsd=Number(row.balance_usd)||0;renderWalletBalances();}}).subscribe();}catch(realtimeError){console.warn('[mj-logs] wallet realtime subscription unavailable',realtimeError);}
 }
 }catch(e){}
 }
@@ -1532,6 +1550,7 @@ purchaseNonce = null;
 if(data.data && data.data.new_balance != null){
 currentBalanceNgn = Number(data.data.new_balance);
 }
+refreshBalance();
 const items = (data.data && data.data.items) ? data.data.items : [];
 const responseData = data.data || {};
 const receiptIsProcessing = data.pending === true || String(responseData.status || '').toLowerCase() === 'processing' || isAdminManualFulfillment(purchasedProduct);
@@ -1780,6 +1799,9 @@ document.getElementById('receiptModal').addEventListener('click', function(e){
 if(e.target===this) this.classList.remove('active');
 });
 
+window.addEventListener('mj:wallet-funded',function(){refreshBalance();});
+window.addEventListener('focus',function(){refreshBalance();});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')refreshBalance();});
 initSession();
 loadProducts();
 </script>
