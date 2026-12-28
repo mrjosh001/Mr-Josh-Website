@@ -1325,22 +1325,19 @@ export default async function handler(req, res) {
           .select('activated_at,plan_days,plan_id')
           .eq('id', renewal.renewed_from_order_id).eq('user_id', renewal.user_id).maybeSingle();
         const days = Number(renewal.plan_days || original?.plan_days || PLAN_DAYS[String(renewal.plan_id || original?.plan_id || '')] || 0);
+        // Renewal validity starts when the admin confirms completion, not
+        // when the previous plan was activated or was due to expire.
         const completedAt = new Date(renewal.refill_completed_at || new Date().toISOString());
-        const previousExpiry = original?.activated_at && days
-          ? new Date(new Date(original.activated_at).getTime() + days * 86400000)
-          : completedAt;
-        const newAnchor = previousExpiry > completedAt ? previousExpiry : completedAt;
+        const newAnchor = completedAt;
         const expiry = new Date(newAnchor.getTime() + days * 86400000);
         if (!days || !Number.isFinite(expiry.getTime())) return { sent: false, reason: 'expiry_unavailable' };
-        if (original?.activated_at && original.activated_at !== newAnchor.toISOString()) {
-          const { error: anchorError } = await supabase.from('esim_orders').update({
-            activated_at: newAnchor.toISOString(),
-            reminder_5d_sent_at: null, reminder_1d_sent_at: null, reminder_expiry_sent_at: null,
-            reminder_5d_claimed_at: null, reminder_1d_claimed_at: null, reminder_expiry_claimed_at: null,
-            reminder_error: null
-          }).eq('id', renewal.renewed_from_order_id).eq('user_id', renewal.user_id);
-          if (anchorError) console.warn('[esim renewal] Could not synchronize expiry anchor before email:', anchorError.message);
-        }
+        const { error: anchorError } = await supabase.from('esim_orders').update({
+          activated_at: newAnchor.toISOString(),
+          reminder_5d_sent_at: null, reminder_1d_sent_at: null, reminder_expiry_sent_at: null,
+          reminder_5d_claimed_at: null, reminder_1d_claimed_at: null, reminder_expiry_claimed_at: null,
+          reminder_error: null
+        }).eq('id', renewal.renewed_from_order_id).eq('user_id', renewal.user_id);
+        if (anchorError) console.warn('[esim renewal] Could not synchronize expiry anchor before email:', anchorError.message);
         const expiryLabel = new Intl.DateTimeFormat('en-NG', {
           timeZone: 'Africa/Lagos', day: 'numeric', month: 'long', year: 'numeric'
         }).format(expiry);
