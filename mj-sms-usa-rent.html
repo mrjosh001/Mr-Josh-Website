@@ -1533,7 +1533,7 @@ async function doRent(){
       }
       if(/insufficient|fund your wallet|not enough/i.test(msg2)){
         try{ if(typeof showToast==='function') showToast('Insufficient balance. Redirecting to deposit…','error'); }catch(e){}
-        setTimeout(function(){ location.href='deposit.html'; }, 900);
+        window.MJInsufficientFunds?.open();
       }
       return;
     }
@@ -1623,5 +1623,6 @@ document.getElementById('svcGrid')&&document.getElementById('svcGrid').addEventL
 loadServices();
 })();
 </script>
+<script src="/js/mj-insufficient-funds.js" defer></script>
 </body>
 </html>
