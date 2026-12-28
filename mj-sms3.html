@@ -1011,7 +1011,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
         toast(msg + '. redirecting to deposit…', 'error');
         isBuying = false;
         if(btn){ btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = ''; btn.style.filter = ''; btn.removeAttribute('aria-busy'); btn.innerHTML = prevHtml || '<i class="fa-solid fa-mobile-screen"></i> Confirm Purchase'; }
-        setTimeout(function(){ location.href = 'deposit.html'; }, 900);
+        window.MJInsufficientFunds?.open();
         return;
       }
       toast(msg, 'error');
@@ -1030,5 +1030,6 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 })();
 </script>
   <script src="/js/haptic.js" defer></script>
+<script src="/js/mj-insufficient-funds.js" defer></script>
 </body>
 </html>
