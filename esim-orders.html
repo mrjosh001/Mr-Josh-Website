@@ -498,6 +498,7 @@ document.addEventListener('click', async (e) => {
 let renewalOrder=null, renewalPreview=false, renewalBusy=false, renewalRequestId=null;
 const WA_SUPPORT_NUMBER='2347026502927';
 function closeRenewModal(){ $('renewModal').classList.remove('open');$('renewModal').setAttribute('aria-hidden','true');renewalOrder=null;renewalPreview=false;renewalBusy=false;renewalRequestId=null;$('renewError').textContent='';$('renewPreview').hidden=true;$('renewPhone').disabled=false;$('renewNext').disabled=false;$('renewNext').textContent='Preview refill'; }
+function refillPrice(order){return Number(order?.refill_price_ngn||order?.amount_ngn||0);}
 function openRenewModal(order){
  renewalOrder=order;renewalPreview=false;renewalRequestId=crypto.randomUUID();
  $('renewDetails').innerHTML='<div class="renew-row"><span>Original order</span><strong>'+esc(order.order_ref||'—')+'</strong></div><div class="renew-row"><span>Carrier</span><strong>'+esc(carrierLabel(order))+'</strong></div><div class="renew-row"><span>Plan</span><strong>'+esc(order.plan_name||order.plan_id||'eSIM')+'</strong></div><div class="renew-row"><span>IMEI</span><strong>'+esc(order.imei||'—')+'</strong></div><div class="renew-row"><span>Dedicated number</span><strong>'+esc(order.phone_number||'Not saved')+'</strong></div><div class="renew-row"><span>Original purchase price</span><strong class="renew-price">'+esc(ngn(order.amount_ngn))+'</strong></div>';
@@ -509,7 +510,7 @@ function showRenewPreview(){
  const phone=$('renewPhone').value.trim();
  if(!validRenewPhone(phone)){ $('renewError').textContent='Enter a valid dedicated phone number, including country code.';return; }
  renewalPreview=true;$('renewPreview').hidden=false;
- $('renewPreview').innerHTML='<div class="renew-row"><span>Carrier</span><strong>'+esc(carrierLabel(renewalOrder))+'</strong></div><div class="renew-row"><span>Number to refill</span><strong>'+esc(phone)+'</strong></div><div class="renew-row"><span>Plan</span><strong>'+esc(renewalOrder.plan_name||renewalOrder.plan_id)+'</strong></div><div class="renew-row"><span>IMEI</span><strong>'+esc(renewalOrder.imei||'—')+'</strong></div><div class="renew-row"><span>Refill charge</span><strong class="renew-price">'+esc(ngn(renewalOrder.amount_ngn))+'</strong></div><p class="renew-hint">Confirming debits your MJ HUB wallet and creates a refill request. WhatsApp opens after the payment is confirmed.</p>';
+ $('renewPreview').innerHTML='<div class="renew-row"><span>Carrier</span><strong>'+esc(carrierLabel(renewalOrder))+'</strong></div><div class="renew-row"><span>Number to refill</span><strong>'+esc(phone)+'</strong></div><div class="renew-row"><span>Plan</span><strong>'+esc(renewalOrder.plan_name||renewalOrder.plan_id)+'</strong></div><div class="renew-row"><span>IMEI</span><strong>'+esc(renewalOrder.imei||'—')+'</strong></div><div class="renew-row"><span>Refill charge</span><strong class="renew-price">'+esc(ngn(refillPrice(renewalOrder)))+'</strong></div><p class="renew-hint">Confirming debits your MJ HUB wallet and creates a refill request. WhatsApp opens after the payment is confirmed.</p>';
  $('renewPhone').disabled=true;$('renewNext').textContent='Confirm refill';$('renewError').textContent='';
 }
 async function confirmRenewal(){
