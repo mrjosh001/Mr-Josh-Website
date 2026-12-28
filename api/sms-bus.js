@@ -5939,10 +5939,23 @@ export default async function handler(req, res) {
               const refund = await refundWalletDebit(supabase, auth.userId, previous.wallet_debit_id);
               if (!refund?.ok) refundFailed = true;
             }
-            return json(res, refundFailed ? 503 : 402, {
-              success: false, reconciliation_required: refundFailed,
-              message: refundFailed ? 'A partial wallet debit needs reconciliation. Do not retry.' : (unitDebit.message || 'Insufficient combined wallet balance.'),
-              required: totalNgn, balance_ngn: unitDebit.balance_ngn, balance_usd: unitDebit.balance_usd
+            if (refundFailed) return json(res, 503, {
+              success: false, reconciliation_required: true,
+              message: 'A partial wallet debit needs reconciliation. Do not retry.'
+            });
+            // Previous unit debits have now been refunded. Read the restored
+            // balances before calculating the full multi-pack funding shortfall.
+            const { data: restoredProfile } = await supabase.from('profiles')
+              .select('balance,balance_usd').eq('id', auth.userId).maybeSingle();
+            const restoredNgn = Number(restoredProfile?.balance || 0);
+            const restoredUsd = Number(restoredProfile?.balance_usd || 0);
+            const restoredShortfall = Math.max(0, Math.ceil((totalNgn - (restoredNgn + restoredUsd * WALLET_USD_RATE)) * 100) / 100);
+            return json(res, 402, {
+              success: false, code: 'INSUFFICIENT_WALLET',
+              message: unitDebit.message || 'Insufficient combined wallet balance.',
+              required: totalNgn, required_amount: totalNgn, required_ngn: totalNgn,
+              balance_ngn: restoredNgn, balance_usd: restoredUsd,
+              wallet_rate: WALLET_USD_RATE, shortfall_ngn: restoredShortfall
             });
           }
           walletDebits.push(unitDebit);
