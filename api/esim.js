@@ -1312,12 +1312,82 @@ export default async function handler(req, res) {
         return res.status(400).json({ success: false, message: 'A valid renewal order is required.' });
       }
       const { data: renewal, error: renewalError } = await supabase.from('esim_orders')
-        .select('id,user_id,order_ref,renewed_from_order_id,status,refill_completed_at')
+        .select('id,user_id,order_ref,renewed_from_order_id,status,refill_completed_at,amount_ngn,customer_email,phone_number,carrier,carrier_label,plan_name,plan_id,plan_days,customer_email_sent_at')
         .eq('id', orderId).maybeSingle();
       if (renewalError || !renewal) return res.status(404).json({ success: false, message: 'Renewal order not found.' });
       if (!renewal.renewed_from_order_id) return res.status(409).json({ success: false, message: 'This is a normal eSIM purchase, not a renewal order.' });
+
+      const sendRefillConfirmation = async () => {
+        if (renewal.customer_email_sent_at) return { sent: true, already_sent: true };
+        const email = String(renewal.customer_email || '').trim();
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return { sent: false, reason: 'missing_customer_email' };
+        const { data: original } = await supabase.from('esim_orders')
+          .select('activated_at,plan_days,plan_id')
+          .eq('id', renewal.renewed_from_order_id).eq('user_id', renewal.user_id).maybeSingle();
+        const days = Number(renewal.plan_days || original?.plan_days || PLAN_DAYS[String(renewal.plan_id || original?.plan_id || '')] || 0);
+        const completedAt = new Date(renewal.refill_completed_at || new Date().toISOString());
+        const previousExpiry = original?.activated_at && days
+          ? new Date(new Date(original.activated_at).getTime() + days * 86400000)
+          : completedAt;
+        const newAnchor = previousExpiry > completedAt ? previousExpiry : completedAt;
+        const expiry = new Date(newAnchor.getTime() + days * 86400000);
+        if (!days || !Number.isFinite(expiry.getTime())) return { sent: false, reason: 'expiry_unavailable' };
+        if (original?.activated_at && original.activated_at !== newAnchor.toISOString()) {
+          const { error: anchorError } = await supabase.from('esim_orders').update({
+            activated_at: newAnchor.toISOString(),
+            reminder_5d_sent_at: null, reminder_1d_sent_at: null, reminder_expiry_sent_at: null,
+            reminder_5d_claimed_at: null, reminder_1d_claimed_at: null, reminder_expiry_claimed_at: null,
+            reminder_error: null
+          }).eq('id', renewal.renewed_from_order_id).eq('user_id', renewal.user_id);
+          if (anchorError) console.warn('[esim renewal] Could not synchronize expiry anchor before email:', anchorError.message);
+        }
+        const expiryLabel = new Intl.DateTimeFormat('en-NG', {
+          timeZone: 'Africa/Lagos', day: 'numeric', month: 'long', year: 'numeric'
+        }).format(expiry);
+        const carrier = escapeHtml(carrierLabelForOrder(renewal));
+        const plan = escapeHtml(cleanPlanName(renewal));
+        const phone = escapeHtml(renewal.phone_number || '');
+        const ref = escapeHtml(renewal.order_ref || '');
+        const amount = escapeHtml(formatNgn(renewal.amount_ngn));
+        const html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#172033;line-height:1.6">' +
+          '<h1 style="color:#1664dc">Your eSIM refill is complete</h1>' +
+          '<p>We have received your payment and successfully refilled your eSIM.</p>' +
+          '<table style="width:100%;border-collapse:collapse">' +
+          '<tr><td style="padding:8px 0;color:#64748b">Payment received</td><td style="text-align:right;font-weight:700">' + amount + '</td></tr>' +
+          '<tr><td style="padding:8px 0;color:#64748b">Carrier</td><td style="text-align:right;font-weight:700">' + carrier + '</td></tr>' +
+          '<tr><td style="padding:8px 0;color:#64748b">Plan</td><td style="text-align:right;font-weight:700">' + plan + '</td></tr>' +
+          (phone ? '<tr><td style="padding:8px 0;color:#64748b">eSIM number</td><td style="text-align:right;font-weight:700">' + phone + '</td></tr>' : '') +
+          '<tr><td style="padding:8px 0;color:#64748b">Order reference</td><td style="text-align:right;font-weight:700">' + ref + '</td></tr>' +
+          '<tr><td style="padding:8px 0;color:#64748b">New expiry date</td><td style="text-align:right;font-weight:700;color:#1664dc">' + escapeHtml(expiryLabel) + '</td></tr>' +
+          '</table><p>Your eSIM refill has been confirmed. Thank you for choosing MJ HUB Mobile.</p>' +
+          '<p style="color:#64748b;font-size:12px">If you have questions, contact MJ HUB support.</p></div>';
+        try {
+          await sendEmail({ to: email, subject: 'Payment received: Your eSIM has been refilled', html, fromName: 'MJ HUB Mobile', replyTo: ADMIN_EMAIL });
+          const sentAt = new Date().toISOString();
+          const { error: sentError } = await supabase.from('esim_orders')
+            .update({ customer_email_sent_at: sentAt, email_error: null })
+            .eq('id', renewal.id).is('customer_email_sent_at', null);
+          if (sentError) throw sentError;
+          renewal.customer_email_sent_at = sentAt;
+          return { sent: true, expiry_date: expiryLabel };
+        } catch (emailError) {
+          await supabase.from('esim_orders').update({
+            email_error: String(emailError?.message || emailError).slice(0, 1000)
+          }).eq('id', renewal.id);
+          console.error('[esim renewal] confirmation email failed:', emailError?.message || emailError);
+          return { sent: false, reason: 'send_failed' };
+        }
+      };
+
       if (/^completed$/i.test(String(renewal.status || ''))) {
-        return res.status(200).json({ success: true, already_completed: true, message: 'This refill was already marked as completed.', refill_completed_at: renewal.refill_completed_at || null });
+        const emailResult = await sendRefillConfirmation();
+        return res.status(200).json({
+          success: true, already_completed: true,
+          message: emailResult.sent ? 'Refill completed. Confirmation email sent.' : 'Refill is completed, but the confirmation email could not be sent.',
+          email_sent: Boolean(emailResult.sent), email_reason: emailResult.reason || null,
+          expiry_date: emailResult.expiry_date || null,
+          refill_completed_at: renewal.refill_completed_at || null
+        });
       }
       if (/^(failed|cancelled|canceled|expired|refunded)$/i.test(String(renewal.status || ''))) {
         return res.status(409).json({ success: false, message: 'This renewal is ' + renewal.status + ' and cannot be completed.' });
@@ -1370,8 +1440,16 @@ export default async function handler(req, res) {
       } catch (anchorError) {
         console.warn('[esim renewal] Reminder expiry update failed:', anchorError?.message || anchorError);
       }
+      const emailResult = await sendRefillConfirmation();
       if (renewal.user_id) await notifyUserPush(renewal.user_id, 'Your eSIM refill is completed', 'Your existing eSIM plan refill has been confirmed.', '/esim-orders.html', 'esim');
-      return res.status(200).json({ success: true, message: 'Refill marked as completed.', refill_completed_at: updated.refill_completed_at, refill_completed_by: updated.refill_completed_by });
+      return res.status(200).json({
+        success: true,
+        message: emailResult.sent ? 'Refill marked as completed and customer confirmation email sent.' : 'Refill marked as completed, but the customer confirmation email was not sent.',
+        email_sent: Boolean(emailResult.sent), email_reason: emailResult.reason || null,
+        expiry_date: emailResult.expiry_date || null,
+        refill_completed_at: updated.refill_completed_at,
+        refill_completed_by: updated.refill_completed_by
+      });
     }
 
     // ---- Admin: deliver (or re-send) normal eSIM QR emails only ----
