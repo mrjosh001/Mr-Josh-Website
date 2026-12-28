@@ -629,6 +629,7 @@ button{font-family:inherit}
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/mj-notifications.js"></script>
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
@@ -677,7 +678,9 @@ button{font-family:inherit}
 
   function money(n){ return '₦' + Number(n).toLocaleString('en-NG'); }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-  function toast(msg){
+  function toast(msg,type){
+    if (window.mjNotify) { window.mjNotify({message:String(msg || ''),type:type || 'error'}); return; }
+    if (typeof window.showToast === 'function') { window.showToast(msg,type || 'error'); return; }
     var t = $('toast'); t.textContent = msg; t.classList.add('show');
     setTimeout(function(){ t.classList.remove('show'); }, 3200);
   }
@@ -1181,7 +1184,7 @@ button{font-family:inherit}
       $('checkoutDisclaimer').textContent = 'Order reference: ' + result.order.order_ref + '. ' +
         'Charged ' + (debitText.join(' + ') || 'your MJ HUB wallet') + '. ' + emailText;
       $('confirmPayBtn').innerHTML = '<i class="fa-solid fa-check"></i> <span id="confirmPayLabel">Payment successful</span>';
-      toast('eSIM order placed successfully');
+      toast('eSIM order placed successfully','success');
       setTimeout(function(){ location.href = 'esim-orders.html?order_ref=' + encodeURIComponent(result.order.order_ref); }, 700);
     } catch (error) {
       var paymentError = error && error.message ? error.message : 'Could not confirm the payment. Please retry using the same order details.';
