@@ -1450,7 +1450,10 @@ export default async function handler(req, res) {
           message: 'Your combined NGN and USD wallet balance is not enough for this plan.',
           balance_ngn: Number(profile?.balance || 0),
           balance_usd: Number(profile?.balance_usd || 0),
-          required_ngn: plan.amount
+          required_ngn: totalAmountNgn,
+          required_amount: totalAmountNgn,
+          wallet_rate: usdRate,
+          shortfall_ngn: Math.max(0, Math.ceil((totalAmountNgn - (Number(profile?.balance || 0) + Number(profile?.balance_usd || 0) * usdRate)) * 100) / 100)
         });
       }
       if (/PROFILE_NOT_FOUND/i.test(message)) {
