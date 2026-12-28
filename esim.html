@@ -1184,11 +1184,19 @@ button{font-family:inherit}
       toast('eSIM order placed successfully');
       setTimeout(function(){ location.href = 'esim-orders.html?order_ref=' + encodeURIComponent(result.order.order_ref); }, 700);
     } catch (error) {
-      $('checkoutDisclaimer').textContent = error && error.message
-        ? error.message
-        : 'Could not confirm the payment. Please retry using the same order details.';
+      var paymentError = error && error.message ? error.message : 'Could not confirm the payment. Please retry using the same order details.';
+      $('checkoutDisclaimer').textContent = paymentError;
       $('confirmPayLabel').textContent = 'Retry wallet payment';
-      toast(error && error.message ? error.message : 'Wallet payment failed');
+      toast(paymentError || 'Wallet payment failed');
+      if (/insufficient|not enough|wallet balance|fund your wallet|combined balance/i.test(paymentError)) {
+        try {
+          if (window.MJInsufficientFunds && typeof window.MJInsufficientFunds.open === 'function') {
+            window.MJInsufficientFunds.openForResponse(result || { message: paymentError });
+          }
+        } catch (popupError) {
+          console.error('[eSIM] Could not open wallet funding popup:', popupError);
+        }
+      }
     } finally {
       checkoutInProgress = false;
       if (!completedOrder) btn.disabled = false;
