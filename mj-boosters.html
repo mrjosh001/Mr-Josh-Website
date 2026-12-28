@@ -1309,7 +1309,7 @@ async function placeOrder(){
   const btn=document.getElementById('mBuy');btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Placing order…';
   try{
     const headers=await authHeaders(),res=await fetch('/api/owlet?action=order',{method:'POST',headers,body:JSON.stringify(orderPayload)}),data=await res.json();
-    if(!data.success){toast(data.message||'We could not place this order. Please check your details and try again.');if(/insufficient/i.test(data.message||''))setTimeout(()=>location.href='deposit.html',1200);return;}
+    if(!data.success){toast(data.message||'We could not place this order. Please check your details and try again.');if(/insufficient/i.test(data.message||''))window.MJInsufficientFunds?.open();return;}
     if(data.new_balance!=null){balance=Number(data.new_balance);document.getElementById('walletBal').textContent=fmt(balance);}
     toast(data.history_saved===false?(data.message||'Order placed. Order history may take a moment to update.'):'🔥 Boost ordered! Track in Orders');
     closeModal();setTimeout(()=>location.href='mj-boosters-history.html',900);
@@ -1327,5 +1327,6 @@ async function placeOrder(){
   <script src="/js/haptic.js" defer></script>
   <script src="/js/mj-pull-refresh.js?v=20261227-boosters" defer></script>
 <script src="/js/mj-floating-help.js" defer></script>
+<script src="/js/mj-insufficient-funds.js" defer></script>
 </body>
 </html>
