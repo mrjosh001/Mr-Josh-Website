@@ -82,6 +82,31 @@ begin
     end if;
   end if;
 
+  -- HeroSMS reactivation intentionally reuses the original activation debit.
+  -- Permit only the exact parent-child relationship written by the reactivation RPC.
+  if tg_table_name = 'number_orders' then
+    select exists (
+      select 1 from public.number_orders parent
+       where parent.wallet_debit_id = new.wallet_debit_id
+         and parent.user_id = new.user_id
+         and parent.source = 'herosms'
+         and new.source = 'herosms'
+         and coalesce(new.idempotency_key, '') like 'herosms-reactivation-%'
+         and coalesce(new.notes, '') = 'Reactivation of order ' || parent.order_id
+         and round(parent.price, 2) = round(new.price, 2)
+         and (tg_op = 'INSERT' or parent.id <> new.id)
+    ) into v_reactivation_parent;
+
+    if not v_reactivation_parent and exists (
+      select 1 from public.number_orders existing
+       where existing.wallet_debit_id = new.wallet_debit_id
+         and (tg_op = 'INSERT' or existing.id <> new.id)
+    ) then
+      raise exception using errcode = '23514',
+        message = 'WALLET_DEBIT_ALREADY_LINKED_TO_ANOTHER_ORDER';
+    end if;
+  end if;
+
   -- Prevent one debit from funding unrelated orders across services.
   -- Proxy purchases intentionally have a matching row in both tables.
   foreach v_other_table in array array[
@@ -128,8 +153,6 @@ end;
 $$;
 
 -- Current data has no duplicate debit IDs within any one service table.
-create unique index if not exists number_orders_wallet_debit_unique
-  on public.number_orders(wallet_debit_id) where wallet_debit_id is not null;
 create unique index if not exists orders_wallet_debit_unique
   on public.orders(wallet_debit_id) where wallet_debit_id is not null;
 create unique index if not exists booster_orders_wallet_debit_unique
