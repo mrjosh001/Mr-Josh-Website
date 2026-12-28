@@ -1,6 +1,6 @@
 (function(){'use strict';if(window.MJInsufficientFunds)return;
 const money=n=>'₦'+Math.round(Number(n)||0).toLocaleString('en-NG');let active=false,timer=null,expected=0,since=0,token='';
-function client(){try{if(typeof sb!=='undefined'&&sb&&sb.auth)return sb}catch(_){}return window.sb||null}
+function client(){try{if(typeof sb!=='undefined'&&sb&&sb.auth)return sb}catch(_){}try{if(typeof sbClient!=='undefined'&&sbClient&&sbClient.auth)return sbClient}catch(_){}return window.sb||window.sbClient||null}
 async function getToken(){const c=client();if(!c)throw Error('Please refresh and try again.');const r=await c.auth.getSession();const t=r.data&&r.data.session&&r.data.session.access_token;if(!t)throw Error('Your session has expired. Please sign in again.');return t}
 async function post(action,body){const r=await fetch('/api/deposit?action='+encodeURIComponent(action),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body||{})});const j=await r.json().catch(()=>({}));if(!r.ok||j.success===false)throw Error(j.message||'Could not process wallet funding.');return j}
 function stop(){if(timer)clearInterval(timer);timer=null}
