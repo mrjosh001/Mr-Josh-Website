@@ -1320,7 +1320,7 @@ export default async function handler(req, res) {
       const sendRefillConfirmation = async () => {
         if (renewal.customer_email_sent_at) return { sent: true, already_sent: true };
         const email = String(renewal.customer_email || '').trim();
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return { sent: false, reason: 'missing_customer_email' };
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { sent: false, reason: 'missing_customer_email' };
         const { data: original } = await supabase.from('esim_orders')
           .select('activated_at,plan_days,plan_id')
           .eq('id', renewal.renewed_from_order_id).eq('user_id', renewal.user_id).maybeSingle();
@@ -1371,8 +1371,9 @@ export default async function handler(req, res) {
           await supabase.from('esim_orders').update({
             email_error: String(emailError?.message || emailError).slice(0, 1000)
           }).eq('id', renewal.id);
-          console.error('[esim renewal] confirmation email failed:', emailError?.message || emailError);
-          return { sent: false, reason: 'send_failed' };
+          const errorMessage = String(emailError?.message || emailError || 'Unknown email provider error').slice(0, 1000);
+          console.error('[esim renewal] confirmation email failed:', errorMessage);
+          return { sent: false, reason: 'send_failed', error_message: errorMessage };
         }
       };
 
@@ -1380,8 +1381,15 @@ export default async function handler(req, res) {
         const emailResult = await sendRefillConfirmation();
         return res.status(200).json({
           success: true, already_completed: true,
-          message: emailResult.sent ? 'Refill completed. Confirmation email sent.' : 'Refill is completed, but the confirmation email could not be sent.',
+          message: emailResult.sent
+            ? 'Refill completed. Confirmation email sent.'
+            : emailResult.reason === 'missing_customer_email'
+              ? 'Refill is completed, but the customer email address is missing or invalid.'
+              : emailResult.reason === 'expiry_unavailable'
+                ? 'Refill is completed, but the new expiry date could not be calculated.'
+                : 'Refill is completed, but the confirmation email could not be sent: ' + (emailResult.error_message || 'the email provider did not accept the message.'),
           email_sent: Boolean(emailResult.sent), email_reason: emailResult.reason || null,
+          email_error: emailResult.error_message || null,
           expiry_date: emailResult.expiry_date || null,
           refill_completed_at: renewal.refill_completed_at || null
         });
@@ -1441,8 +1449,15 @@ export default async function handler(req, res) {
       if (renewal.user_id) await notifyUserPush(renewal.user_id, 'Your eSIM refill is completed', 'Your existing eSIM plan refill has been confirmed.', '/esim-orders.html', 'esim');
       return res.status(200).json({
         success: true,
-        message: emailResult.sent ? 'Refill marked as completed and customer confirmation email sent.' : 'Refill marked as completed, but the customer confirmation email was not sent.',
+        message: emailResult.sent
+          ? 'Refill marked as completed and customer confirmation email sent.'
+          : emailResult.reason === 'missing_customer_email'
+            ? 'Refill marked as completed, but the customer email address is missing or invalid.'
+            : emailResult.reason === 'expiry_unavailable'
+              ? 'Refill marked as completed, but the new expiry date could not be calculated.'
+              : 'Refill marked as completed, but the confirmation email could not be sent: ' + (emailResult.error_message || 'the email provider did not accept the message.'),
         email_sent: Boolean(emailResult.sent), email_reason: emailResult.reason || null,
+        email_error: emailResult.error_message || null,
         expiry_date: emailResult.expiry_date || null,
         refill_completed_at: updated.refill_completed_at,
         refill_completed_by: updated.refill_completed_by
