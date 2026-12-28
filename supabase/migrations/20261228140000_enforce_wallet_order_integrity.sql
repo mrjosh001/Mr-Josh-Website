@@ -30,7 +30,6 @@ begin
       raise exception using errcode = '23514',
         message = 'WALLET_DEBIT_REQUIRED_FOR_NEW_ORDER';
     end if;
-    -- Preserve legacy/manual rows already present without a debit link.
     return new;
   end if;
 
@@ -52,8 +51,7 @@ begin
     when 'mj_mail_orders' then v_expected_amount := new.retail_price_ngn;
     when 'esim_orders' then v_expected_amount := new.amount_ngn;
     when 'bulkmail_proxy_orders' then v_expected_amount := new.total_ngn;
-    else
-      raise exception 'Unsupported wallet order table: %', tg_table_name;
+    else raise exception 'Unsupported wallet order table: %', tg_table_name;
   end case;
 
   if round(coalesce(v_expected_amount, 0), 2) <= 0
@@ -63,17 +61,16 @@ begin
   end if;
 
   if new.user_id is distinct from v_debit.user_id then
-    if tg_table_name = 'number_orders'
-       and new.source = 'smsbus_rent' then
-      select exists (
-        select 1
-          from public.smsbus_rent_transfers t
-         where t.rental_order_id = new.id
-           and t.original_payer_user_id = v_debit.user_id
-           and t.to_user_id = new.user_id
-      ) into v_transfer_ok;
+    if tg_table_name = 'number_orders' then
+      if new.source = 'smsbus_rent' then
+        select exists (
+          select 1 from public.smsbus_rent_transfers t
+           where t.rental_order_id = new.id
+             and t.original_payer_user_id = v_debit.user_id
+             and t.to_user_id = new.user_id
+        ) into v_transfer_ok;
+      end if;
     end if;
-
     if not v_transfer_ok then
       raise exception using errcode = '23514',
         message = 'WALLET_DEBIT_USER_MISMATCH';
@@ -83,25 +80,17 @@ begin
   -- Prevent one debit from funding unrelated orders across services.
   -- Proxy purchases intentionally have a matching row in both tables.
   foreach v_other_table in array array[
-    'number_orders',
-    'orders',
-    'booster_orders',
-    'mj_mail_orders',
-    'esim_orders',
-    'bulkmail_proxy_orders'
+    'number_orders','orders','booster_orders',
+    'mj_mail_orders','esim_orders','bulkmail_proxy_orders'
   ] loop
-    if v_other_table = tg_table_name then
-      continue;
-    end if;
+    if v_other_table = tg_table_name then continue; end if;
 
     execute format(
       'select exists (select 1 from public.%I where wallet_debit_id = $1)',
       v_other_table
     ) into v_duplicate using new.wallet_debit_id;
 
-    if not v_duplicate then
-      continue;
-    end if;
+    if not v_duplicate then continue; end if;
 
     v_allowed_mirror := false;
 
@@ -135,57 +124,40 @@ $$;
 
 -- Current data has no duplicate debit IDs within any one service table.
 create unique index if not exists number_orders_wallet_debit_unique
-  on public.number_orders(wallet_debit_id)
-  where wallet_debit_id is not null;
-
+  on public.number_orders(wallet_debit_id) where wallet_debit_id is not null;
 create unique index if not exists orders_wallet_debit_unique
-  on public.orders(wallet_debit_id)
-  where wallet_debit_id is not null;
-
+  on public.orders(wallet_debit_id) where wallet_debit_id is not null;
 create unique index if not exists booster_orders_wallet_debit_unique
-  on public.booster_orders(wallet_debit_id)
-  where wallet_debit_id is not null;
-
+  on public.booster_orders(wallet_debit_id) where wallet_debit_id is not null;
 create unique index if not exists mj_mail_orders_wallet_debit_unique
-  on public.mj_mail_orders(wallet_debit_id)
-  where wallet_debit_id is not null;
-
+  on public.mj_mail_orders(wallet_debit_id) where wallet_debit_id is not null;
 create unique index if not exists esim_orders_wallet_debit_unique
-  on public.esim_orders(wallet_debit_id)
-  where wallet_debit_id is not null;
-
+  on public.esim_orders(wallet_debit_id) where wallet_debit_id is not null;
 create unique index if not exists bulkmail_proxy_orders_wallet_debit_unique
-  on public.bulkmail_proxy_orders(wallet_debit_id)
-  where wallet_debit_id is not null;
+  on public.bulkmail_proxy_orders(wallet_debit_id) where wallet_debit_id is not null;
 
 drop trigger if exists mj_wallet_order_integrity on public.number_orders;
-create trigger mj_wallet_order_integrity
-before insert or update on public.number_orders
+create trigger mj_wallet_order_integrity before insert or update on public.number_orders
 for each row execute function public.mj_validate_wallet_order_integrity();
 
 drop trigger if exists mj_wallet_order_integrity on public.orders;
-create trigger mj_wallet_order_integrity
-before insert or update on public.orders
+create trigger mj_wallet_order_integrity before insert or update on public.orders
 for each row execute function public.mj_validate_wallet_order_integrity();
 
 drop trigger if exists mj_wallet_order_integrity on public.booster_orders;
-create trigger mj_wallet_order_integrity
-before insert or update on public.booster_orders
+create trigger mj_wallet_order_integrity before insert or update on public.booster_orders
 for each row execute function public.mj_validate_wallet_order_integrity();
 
 drop trigger if exists mj_wallet_order_integrity on public.mj_mail_orders;
-create trigger mj_wallet_order_integrity
-before insert or update on public.mj_mail_orders
+create trigger mj_wallet_order_integrity before insert or update on public.mj_mail_orders
 for each row execute function public.mj_validate_wallet_order_integrity();
 
 drop trigger if exists mj_wallet_order_integrity on public.esim_orders;
-create trigger mj_wallet_order_integrity
-before insert or update on public.esim_orders
+create trigger mj_wallet_order_integrity before insert or update on public.esim_orders
 for each row execute function public.mj_validate_wallet_order_integrity();
 
 drop trigger if exists mj_wallet_order_integrity on public.bulkmail_proxy_orders;
-create trigger mj_wallet_order_integrity
-before insert or update on public.bulkmail_proxy_orders
+create trigger mj_wallet_order_integrity before insert or update on public.bulkmail_proxy_orders
 for each row execute function public.mj_validate_wallet_order_integrity();
 
 revoke all on function public.mj_validate_wallet_order_integrity() from public, anon, authenticated;
