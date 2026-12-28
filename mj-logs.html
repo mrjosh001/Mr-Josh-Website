@@ -34,16 +34,17 @@
 body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-bottom:90px}
 body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse 80% 50% at 10% -10%,rgba(91,138,245,.12),transparent 50%),radial-gradient(ellipse 60% 40% at 100% 0%,rgba(167,139,250,.08),transparent 45%)}
 .header,.main-content,.toast-container,.purchase-modal{position:relative;z-index:1}
-.header{padding:14px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:100;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid var(--border)}
-.back-button{width:40px;height:40px;border-radius:12px;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text);text-decoration:none}
-.page-title{font-size:18px;font-weight:800;background:linear-gradient(135deg,var(--primary),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-.main-content{padding:16px;max-width:700px;margin:0 auto}
-.wallet-balance-strip{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px auto 0;max-width:700px;padding:0 16px;position:relative;z-index:1}
-.wallet-balance-item{min-width:0;padding:13px 15px;border:1px solid var(--border);border-radius:15px;background:var(--card);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
-.wallet-balance-label{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
-.wallet-balance-value{display:block;margin-top:6px;color:var(--text);font-size:clamp(17px,4vw,22px);font-weight:850;letter-spacing:-.035em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.header{padding:10px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:100;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid var(--border)}
+.back-button{width:40px;height:40px;border-radius:12px;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text);text-decoration:none;flex:0 0 auto}
+.page-title{font-size:18px;font-weight:800;white-space:nowrap;flex:0 0 auto;background:linear-gradient(135deg,var(--primary),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.header-wallet-balances{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-left:auto;min-width:0}
+.wallet-balance-item{min-width:0;padding:7px 9px;border:1px solid var(--border);border-radius:11px;background:var(--card);display:flex;flex-direction:column;gap:3px}
+.wallet-balance-label{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.wallet-balance-value{display:block;color:var(--text);font-size:13px;font-weight:850;letter-spacing:-.025em;white-space:nowrap;font-variant-numeric:tabular-nums}
 .wallet-balance-item.ngn .wallet-balance-label i{color:#16a34a}.wallet-balance-item.usd .wallet-balance-label i{color:#3b82f6}
-@media(max-width:360px){.wallet-balance-strip{gap:7px;padding:0 12px}.wallet-balance-item{padding:11px 10px}.wallet-balance-value{font-size:16px}}
+.main-content{padding:16px;max-width:700px;margin:0 auto}
+@media(max-width:420px){.header{padding:9px 10px;gap:8px}.back-button{width:35px;height:35px;border-radius:10px}.page-title{font-size:16px}.header-wallet-balances{gap:5px}.wallet-balance-item{padding:6px 7px;border-radius:9px}.wallet-balance-label{font-size:8px}.wallet-balance-value{font-size:11px}}
+@media(max-width:350px){.header{gap:6px;padding-left:8px;padding-right:8px}.page-title{font-size:14px}.wallet-balance-item{padding:5px 5px}.wallet-balance-label{font-size:7px}.wallet-balance-value{font-size:10px}}
 .content-card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:18px;margin-bottom:16px}
 .content-card h2{font-size:16px;font-weight:800;margin-bottom:6px;display:flex;align-items:center;gap:8px}
 .helper-text{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.45}
@@ -252,11 +253,11 @@ details[open] .product-description-toggle::before{transform:rotate(90deg);displa
 <header class="header">
 <a href="dashboard.html" class="back-button"><i class="fa-solid fa-arrow-left"></i></a>
 <h1 class="page-title">MJ Logs</h1>
+<div class="header-wallet-balances" aria-label="Your wallet balances">
+  <div class="wallet-balance-item ngn"><div class="wallet-balance-label"><i class="fa-solid fa-naira-sign"></i> NGN</div><strong class="wallet-balance-value" id="mjLogsNgnBalance" aria-live="polite">₦—</strong></div>
+  <div class="wallet-balance-item usd"><div class="wallet-balance-label"><i class="fa-solid fa-dollar-sign"></i> USD</div><strong class="wallet-balance-value" id="mjLogsUsdBalance" aria-live="polite">$—</strong></div>
+</div>
 </header>
-<section class="wallet-balance-strip" aria-label="Your wallet balances">
-  <div class="wallet-balance-item ngn"><div class="wallet-balance-label"><i class="fa-solid fa-naira-sign"></i> NGN balance</div><strong class="wallet-balance-value" id="mjLogsNgnBalance" aria-live="polite">₦—</strong></div>
-  <div class="wallet-balance-item usd"><div class="wallet-balance-label"><i class="fa-solid fa-dollar-sign"></i> USD balance</div><strong class="wallet-balance-value" id="mjLogsUsdBalance" aria-live="polite">$—</strong></div>
-</section>
 <main class="main-content">
 <div class="content-card">
 <h2><i class="fa-solid fa-box-archive" style="color:var(--primary)"></i> Browse Logs</h2>
