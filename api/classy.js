@@ -466,8 +466,12 @@ async function handleOrder(req, res) {
       return res.status(402).json({
         success: false,
         message: debit.message || 'Insufficient combined wallet balance.',
+        required_amount: debit.required_amount || total,
+        required_ngn: debit.required_amount || total,
         balance_ngn: debit.balance_ngn,
-        balance_usd: debit.balance_usd
+        balance_usd: debit.balance_usd,
+        wallet_rate: debit.wallet_rate,
+        shortfall_ngn: debit.shortfall_ngn
       });
     }
     walletDebitId = debit.wallet_debit_id;

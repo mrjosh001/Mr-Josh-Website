@@ -997,6 +997,22 @@ async function debitWalletStrict(userId, amount, label) {
   };
 }
 
+/** Standard payload consumed by the shared wallet-funding sheet. */
+function insufficientWalletPayload(debit, amount, message) {
+  const required = Math.round(Number(amount || 0) * 100) / 100;
+  return {
+    success: false,
+    code: 'INSUFFICIENT_WALLET',
+    message: message || debit?.message || 'Insufficient combined wallet balance.',
+    required_amount: required,
+    required_ngn: required,
+    balance_ngn: Number(debit?.balance_ngn || 0),
+    balance_usd: Number(debit?.balance_usd || 0),
+    wallet_rate: Number(debit?.wallet_rate || WALLET_USD_RATE),
+    shortfall_ngn: Number(debit?.shortfall_ngn || 0)
+  };
+}
+
 /** Claim order for refund once — prevents double credit. */
 async function claimGotsmsRefund(orderId) {
   // Re-read the durable order immediately before claiming the wallet refund.
@@ -5250,7 +5266,7 @@ export default async function handler(req, res) {
 
         // Debit, persist the attempt, and transaction before supplier I/O.
         const debit = await debitWalletStrict(auth.userId, price, 'gotsms_rent');
-        if (!debit.ok) return json(res, 400, { success: false, message: debit.message || 'Insufficient wallet balance' });
+        if (!debit.ok) return json(res, 402, insufficientWalletPayload(debit, price));
         const profile = { id: auth.userId, balance: debit.balance_before, customer_id: debit.customer_id };
         const pendingOrderRow = {
           source: 'gotsms', user_id: auth.userId, customer_id: profile.customer_id || null,
@@ -5544,7 +5560,7 @@ export default async function handler(req, res) {
 
         const debit = await debitWalletStrict(auth.userId, price, 'gotsms_rent_multi');
         if (!debit.ok) {
-          return json(res, 400, { success: false, message: debit.message || 'Insufficient wallet balance' });
+          return json(res, 402, insufficientWalletPayload(debit, price));
         }
 
         const pendingOrderRow = {
@@ -5923,10 +5939,23 @@ export default async function handler(req, res) {
               const refund = await refundWalletDebit(supabase, auth.userId, previous.wallet_debit_id);
               if (!refund?.ok) refundFailed = true;
             }
-            return json(res, refundFailed ? 503 : 402, {
-              success: false, reconciliation_required: refundFailed,
-              message: refundFailed ? 'A partial wallet debit needs reconciliation. Do not retry.' : (unitDebit.message || 'Insufficient combined wallet balance.'),
-              required: totalNgn, balance_ngn: unitDebit.balance_ngn, balance_usd: unitDebit.balance_usd
+            if (refundFailed) return json(res, 503, {
+              success: false, reconciliation_required: true,
+              message: 'A partial wallet debit needs reconciliation. Do not retry.'
+            });
+            // Previous unit debits have now been refunded. Read the restored
+            // balances before calculating the full multi-pack funding shortfall.
+            const { data: restoredProfile } = await supabase.from('profiles')
+              .select('balance,balance_usd').eq('id', auth.userId).maybeSingle();
+            const restoredNgn = Number(restoredProfile?.balance || 0);
+            const restoredUsd = Number(restoredProfile?.balance_usd || 0);
+            const restoredShortfall = Math.max(0, Math.ceil((totalNgn - (restoredNgn + restoredUsd * WALLET_USD_RATE)) * 100) / 100);
+            return json(res, 402, {
+              success: false, code: 'INSUFFICIENT_WALLET',
+              message: unitDebit.message || 'Insufficient combined wallet balance.',
+              required: totalNgn, required_amount: totalNgn, required_ngn: totalNgn,
+              balance_ngn: restoredNgn, balance_usd: restoredUsd,
+              wallet_rate: WALLET_USD_RATE, shortfall_ngn: restoredShortfall
             });
           }
           walletDebits.push(unitDebit);
@@ -6415,7 +6444,7 @@ if (method === 'GET' && ga === 'gotsms_messages') {
         const price = gotsmsSellPriceNgn(svc.price || 0);
         if (!(price > 0)) return json(res, 400, { success: false, message: 'Invalid service price' });
         const debitAdd = await debitWalletStrict(auth.userId, price, 'gotsms_add_service');
-        if (!debitAdd.ok) return json(res, 400, { success: false, message: debitAdd.message || 'Insufficient wallet balance' });
+        if (!debitAdd.ok) return json(res, 402, insufficientWalletPayload(debitAdd, price));
         const g = await gotsmsFetch(`/api/rents/${encodeURIComponent(rent_id)}/services`, { method: 'POST', body: { service_id } });
         if (!g.ok || !g.data?.success) {
           const reconciliationRentId = rent_id + '-add-' + service_id.slice(0, 8) + '-' + Date.now().toString(36);
@@ -6558,7 +6587,7 @@ if (method === 'GET' && ga === 'gotsms_messages') {
         const price = Number(pricedPlan.price_ngn) || 0;
         if (!(price > 0)) return json(res, 400, { success: false, message: 'Invalid plan price' });
         const debit = await debitWalletStrict(auth.userId, price, 'gotsms_transition');
-        if (!debit.ok) return json(res, 400, { success: false, message: debit.message || 'Insufficient wallet balance' });
+        if (!debit.ok) return json(res, 402, insufficientWalletPayload(debit, price));
         const g = await gotsmsFetch('/api/rents/' + encodeURIComponent(rent_id) + '/transition', { method: 'POST', body: { plan_id } });
         if (!g.ok || g.data?.success === false) {
           const reconciliationRentId = rent_id + '-tr-' + plan_id.slice(0, 8) + '-' + Date.now().toString(36);
