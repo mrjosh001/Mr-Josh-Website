@@ -1936,9 +1936,15 @@ async function handleHeleketCreate(req, res, raw) {
   }
   const amount = amountParsed.value; // NGN to credit to wallet
 
-  // User fee 1% (Heleket is ~2%; MJ HUB absorbs the rest — do not show Heleket fee)
-  const CRYPTO_USER_FEE = Number(process.env.CRYPTO_USER_FEE_RATE);
-  const feeRate = Number.isFinite(CRYPTO_USER_FEE) && CRYPTO_USER_FEE >= 0 ? CRYPTO_USER_FEE : 0.01;
+  // Crypto customers pay a 10% settlement buffer above the requested wallet credit.
+  // This is an all-in uplift (not stacked on top of the legacy 1% fee), configurable
+  // with HELEKET_CUSTOMER_UPLIFT_RATE. A ₦50,000 wallet request therefore invoices
+  // ₦55,000 equivalent in crypto by default, while the wallet still receives ₦50,000.
+  const configuredUplift = Number(process.env.HELEKET_CUSTOMER_UPLIFT_RATE);
+  const upliftRate = Number.isFinite(configuredUplift) && configuredUplift >= 0
+    ? Math.min(configuredUplift, 0.5)
+    : 0.10;
+  const feeRate = upliftRate;
   const feeNgn = Math.ceil(amount * feeRate);
   const chargeNgn = amount + feeNgn;
 
