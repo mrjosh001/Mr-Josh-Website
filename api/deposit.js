@@ -1943,7 +1943,7 @@ async function handleHeleketCreate(req, res, raw) {
   const feeNgn = Math.ceil(amount * feeRate);
   const chargeNgn = amount + feeNgn;
 
-  const cryptoRate = Number(process.env.DEPOSIT_USD_RATE) || Number(process.env.USD_TO_NGN_RATE) || USD_RATE || 1450;
+  const cryptoRate = 1450; // Heleket crypto invoice rate: fixed at ₦1,450 per USD.
 
   // coin|network from Heleket merchant (payment-enabled only)
   // minUsd ≈ Heleket min receival for stables; higher floors for volatile coins
@@ -2202,7 +2202,7 @@ export default async function handler(req, res) {
     }
     if (_act === 'convert_rate') {
       const rate = Number(process.env.DEPOSIT_USD_RATE) || Number(process.env.USD_TO_NGN_RATE) || USD_RATE || 1450;
-      const cryptoRate = Number(process.env.DEPOSIT_USD_RATE) || Number(process.env.USD_TO_NGN_RATE) || USD_RATE || 1450;
+      const cryptoRate = 1450; // Must match Heleket invoice creation rate.
       const cryptoUpliftRate = 0.10;
       return res.status(200).json({
         success: true, rate, base: 'USD', quote: 'NGN',
