@@ -487,11 +487,12 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 const DEPOSIT_USD_RATE = 1450;
+let CRYPTO_USD_RATE = 1450;
 const MIN = 500;
 const MAX = 500000;
 const VA_MIN = 500;
 const CRYPTO_MIN = 5000; /* ₦5,000 floor (about $3.45), above the supplier's $3 minimum */
-function usdFor(ngn) { return Math.round((Number(ngn || 0) / DEPOSIT_USD_RATE) * 100) / 100; }
+function usdFor(ngn) { return Math.round((Number(ngn || 0) / CRYPTO_USD_RATE) * 100) / 100; }
 const VA_MAX = 700000;
 const VA_FEE_RATE = 0.015;
 const CRYPTO_FEE_RATE = 0.10; // 10% all-in crypto settlement buffer, matches Heleket API default
@@ -522,6 +523,22 @@ function fmtNgn2(n) {
 function fmtUsd(n) {
   return '$' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+async function loadCryptoPricing() {
+  try {
+    const res = await fetch('/api/deposit?action=convert_rate', { cache: 'no-store' });
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !data.success) throw new Error(data.message || 'Pricing unavailable');
+    const rate = Number(data.crypto_rate || data.rate);
+    if (Number.isFinite(rate) && rate > 0) CRYPTO_USD_RATE = rate;
+    const rateEl = document.getElementById('cryptoRateTxt');
+    if (rateEl) rateEl.textContent = fmtNgn(CRYPTO_USD_RATE) + ' = $1';
+    if (window.__depositMethod === 'crypto') onVaAmountInput();
+  } catch (e) {
+    console.warn('[deposit] Could not load server crypto pricing', e);
+    toast('Could not verify current crypto pricing. Please refresh before creating an invoice.');
+  }
+}
+
 function syncThemeUi() {
   const dark = document.documentElement.getAttribute('data-theme') !== 'light';
   const btn = document.getElementById('themeBtn');
@@ -1329,6 +1346,7 @@ try { showVaState('provider'); } catch (e) {}
 (async () => {
   try { syncThemeUi(); } catch (e) {}
   try { showVaState('provider'); } catch (e) {}
+  await loadCryptoPricing();
   if (!(await ensureAuth())) return;
   try { showVaState('provider'); } catch (e) {}
   try { await handleDepositReturn(); } catch (e) {}
