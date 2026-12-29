@@ -1936,13 +1936,12 @@ async function handleHeleketCreate(req, res, raw) {
   }
   const amount = amountParsed.value; // NGN to credit to wallet
 
-  // Crypto customers pay a 10% settlement buffer above the requested wallet credit.
-  // This is an all-in uplift (not stacked on top of the legacy 1% fee), configurable
-  // with HELEKET_CUSTOMER_UPLIFT_RATE. A ₦50,000 wallet request therefore invoices
-  // ₦55,000 equivalent in crypto by default, while the wallet still receives ₦50,000.
+  // Keep the customer-facing Heleket uplift at a hard 10% minimum.
+  // A stale environment variable must never silently reduce it (e.g. to 1%).
+  // Operators may increase the uplift, up to 50%, but cannot lower it below 10%.
   const configuredUplift = Number(process.env.HELEKET_CUSTOMER_UPLIFT_RATE);
-  const upliftRate = Number.isFinite(configuredUplift) && configuredUplift >= 0
-    ? Math.min(configuredUplift, 0.5)
+  const upliftRate = Number.isFinite(configuredUplift)
+    ? Math.min(Math.max(configuredUplift, 0.10), 0.50)
     : 0.10;
   const feeRate = upliftRate;
   const feeNgn = Math.ceil(amount * feeRate);
@@ -2207,7 +2206,17 @@ export default async function handler(req, res) {
     }
     if (_act === 'convert_rate') {
       const rate = Number(process.env.DEPOSIT_USD_RATE) || Number(process.env.USD_TO_NGN_RATE) || USD_RATE || 1450;
-      return res.status(200).json({ success: true, rate, base: 'USD', quote: 'NGN', source: 'MJ HUB wallet conversion rate' });
+      const cryptoRate = Number(process.env.DEPOSIT_USD_RATE) || Number(process.env.USD_TO_NGN_RATE) || USD_RATE || 1450;
+      const configuredUplift = Number(process.env.HELEKET_CUSTOMER_UPLIFT_RATE);
+      const cryptoUpliftRate = Number.isFinite(configuredUplift)
+        ? Math.min(Math.max(configuredUplift, 0.10), 0.50)
+        : 0.10;
+      return res.status(200).json({
+        success: true, rate, base: 'USD', quote: 'NGN',
+        crypto_rate: cryptoRate,
+        crypto_uplift_rate: cryptoUpliftRate,
+        source: 'MJ HUB server pricing'
+      });
     }
     if (_act === 'convert' || _act === 'currency_convert') {
       const gate = await requireUserToken(req);
