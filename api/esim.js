@@ -920,7 +920,7 @@ export default async function handler(req, res) {
         }).eq('id', data.order_id).eq('user_id', user.id);
         if (metadataSaveError) console.error('[esim renewal] plan metadata persistence failed:', metadataSaveError.message);
       }
-      await notifyUserPush(user.id,'eSIM refill confirmed',(source?.plan_name||'Your eSIM plan')+' refill is ready for processing.','/esim-orders.html','esim');
+      await notifyUserPush(user.id,'eSIM refill payment received',(source?.plan_name||'Your eSIM plan')+' refill request has been submitted and is awaiting processing.','/esim-orders.html','esim');
       return res.status(200).json({success:true,order_id:data.order_id,order_ref:data.order_ref,amount_ngn:Number(data.amount_ngn),
         phone_number:data.phone_number,plan_name:data.plan_name||source?.plan_name||'eSIM',
         carrier:carrierId||null,carrier_label:carrierLabel,
