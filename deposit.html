@@ -495,7 +495,7 @@ const CRYPTO_MIN = 5000; /* ₦5,000 floor (about $3.45), above the supplier's $
 function usdFor(ngn) { return Math.round((Number(ngn || 0) / CRYPTO_USD_RATE) * 100) / 100; }
 const VA_MAX = 700000;
 const VA_FEE_RATE = 0.015;
-const CRYPTO_FEE_RATE = 0.10; // 10% all-in crypto settlement buffer, matches Heleket API default
+const CRYPTO_FEE_RATE = 0.10; // Fixed 10% all-in crypto settlement buffer
 const ADMIN_WA = '2347026502927';
 
 let depositWallet = 'ngn';
@@ -1350,11 +1350,7 @@ async function loadCryptoPricing() {
     const data = await res.json().catch(function () { return {}; });
     if (!res.ok || !data.success) throw new Error(data.message || 'Pricing unavailable');
     const rate = Number(data.crypto_rate || data.rate);
-    const uplift = Number(data.crypto_uplift_rate);
     if (Number.isFinite(rate) && rate > 0) CRYPTO_USD_RATE = rate;
-    if (Number.isFinite(uplift) && uplift >= 0.10 && uplift <= 0.50) {
-      CRYPTO_FEE_RATE = uplift;
-    }
     const rateEl = document.getElementById('cryptoRateTxt');
     if (rateEl) rateEl.textContent = fmtNgn(CRYPTO_USD_RATE) + ' = $1';
     if (window.__depositMethod === 'crypto') onVaAmountInput();
