@@ -1116,14 +1116,6 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
   const errors = [];
   for (const order of rows) {
     try {
-      // Expiry is stored as an ISO timestamp in code for GotSMS rentals.
-      const till = order.code ? Date.parse(String(order.code)) : NaN;
-      if (!Number.isFinite(till) || till <= 0) {
-        skipped += 1;
-        errors.push(`Order ${order.id} has no reliable expiry timestamp; manual review required`);
-        continue;
-      }
-      const left = till - Date.now();
       const rentId = String(order.idempotency_key || '').replace(/^gotsms-/, '').trim();
       if (!rentId) { skipped += 1; continue; }
 
@@ -1209,6 +1201,15 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
         }
         continue;
       }
+
+      // Longer GotSMS rentals retain their existing expiry-based behaviour.
+      const till = order.code ? Date.parse(String(order.code)) : NaN;
+      if (!Number.isFinite(till) || till <= 0) {
+        skipped += 1;
+        errors.push(`Order ${order.id} has no reliable expiry timestamp; manual review required`);
+        continue;
+      }
+      const left = till - Date.now();
 
       // Once a timed rental with an SMS has actually reached its expiry,
       // complete its order and purchase ledger entry. Never do this on SMS receipt.
