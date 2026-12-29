@@ -1936,13 +1936,9 @@ async function handleHeleketCreate(req, res, raw) {
   }
   const amount = amountParsed.value; // NGN to credit to wallet
 
-  // Keep the customer-facing Heleket uplift at a hard 10% minimum.
-  // A stale environment variable must never silently reduce it (e.g. to 1%).
-  // Operators may increase the uplift, up to 50%, but cannot lower it below 10%.
-  const configuredUplift = Number(process.env.HELEKET_CUSTOMER_UPLIFT_RATE);
-  const upliftRate = Number.isFinite(configuredUplift)
-    ? Math.min(Math.max(configuredUplift, 0.10), 0.50)
-    : 0.10;
+  // Fixed 10% all-in uplift. Do not let stale environment configuration
+  // silently change the amount shown to customers or charged by Heleket.
+  const upliftRate = 0.10;
   const feeRate = upliftRate;
   const feeNgn = Math.ceil(amount * feeRate);
   const chargeNgn = amount + feeNgn;
@@ -2207,10 +2203,7 @@ export default async function handler(req, res) {
     if (_act === 'convert_rate') {
       const rate = Number(process.env.DEPOSIT_USD_RATE) || Number(process.env.USD_TO_NGN_RATE) || USD_RATE || 1450;
       const cryptoRate = Number(process.env.DEPOSIT_USD_RATE) || Number(process.env.USD_TO_NGN_RATE) || USD_RATE || 1450;
-      const configuredUplift = Number(process.env.HELEKET_CUSTOMER_UPLIFT_RATE);
-      const cryptoUpliftRate = Number.isFinite(configuredUplift)
-        ? Math.min(Math.max(configuredUplift, 0.10), 0.50)
-        : 0.10;
+      const cryptoUpliftRate = 0.10;
       return res.status(200).json({
         success: true, rate, base: 'USD', quote: 'NGN',
         crypto_rate: cryptoRate,
