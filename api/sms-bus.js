@@ -1036,7 +1036,7 @@ async function claimGotsmsRefund(orderId) {
     return null;
   }
   const meta = gotsmsNotesMeta(current.notes);
-  const hasSms = /sms\\s*received/i.test(String(current.service_name || '')) ||
+  const hasSms = /sms\s*received/i.test(String(current.service_name || '')) ||
     (Array.isArray(meta.inbox) && meta.inbox.length > 0);
   if (hasSms) {
     console.warn('[gotsms refund] blocked: SMS already recorded', { order_row: orderId });
@@ -1151,7 +1151,7 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
             continue;
           }
           const meta = gotsmsNotesMeta(current.notes);
-          let hasSms = /sms\\s*received/i.test(String(current.service_name || ''))
+          let hasSms = /sms\s*received/i.test(String(current.service_name || ''))
             || (Array.isArray(meta.inbox) && meta.inbox.length > 0);
           const msgG = await gotsmsFetch(`/api/numbers/${encodeURIComponent(rentId)}/messages`);
           if (!msgG.ok) { skipped += 1; continue; }
@@ -1162,7 +1162,7 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
             const inbox = Array.isArray(meta.inbox) ? meta.inbox : [];
             const patch = {
               status: 'completed',
-              service_name: /sms\\s*received/i.test(String(current.service_name || ''))
+              service_name: /sms\s*received/i.test(String(current.service_name || ''))
                 ? current.service_name : (String(current.service_name || 'USA rental') + ' · SMS received'),
               notes: gotsmsPackNotes(inbox, meta.wh_ids || [], meta)
             };
