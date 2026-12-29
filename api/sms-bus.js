@@ -609,12 +609,20 @@ async function gotsmsHandleWebhook(req, res) {
       const sn = String(order.service_name || '');
       if (!/sms\s*received/i.test(sn)) patch.service_name = (sn || 'USA rental') + ' · SMS received';
       const expiryMs = order.code ? Date.parse(String(order.code)) : 0;
-      if (!terminalWalletState && Number.isFinite(expiryMs) && expiryMs > Date.now()) {
+      if (!terminalWalletState && gotsmsIs15MinuteRental(order)) {
+        // The 15-minute product is a one-time OTP rental: receiving the code
+        // completes it immediately instead of keeping the rental active.
+        patch.status = 'completed';
+      } else if (!terminalWalletState && Number.isFinite(expiryMs) && expiryMs > Date.now()) {
         patch.status = 'active';
       } else if (!terminalWalletState && Number.isFinite(expiryMs) && expiryMs > 0 && expiryMs <= Date.now()) {
         patch.status = 'completed';
       }
       await gotsmsWebhookUpdateOrder(order.id, patch);
+      if (patch.status === 'completed') {
+        const rentIdForTx = String(order.idempotency_key || '').replace(/^gotsms-/, '');
+        if (rentIdForTx) await gotsmsSetPurchaseTxStatus(order.user_id, rentIdForTx, ['pending'], 'completed');
+      }
       {
         const push = buildSmsCodePush({
           phone: order.phone_number,
@@ -1028,7 +1036,7 @@ async function claimGotsmsRefund(orderId) {
     return null;
   }
   const meta = gotsmsNotesMeta(current.notes);
-  const hasSms = /sms\\s*received/i.test(String(current.service_name || '')) ||
+  const hasSms = /sms\s*received/i.test(String(current.service_name || '')) ||
     (Array.isArray(meta.inbox) && meta.inbox.length > 0);
   if (hasSms) {
     console.warn('[gotsms refund] blocked: SMS already recorded', { order_row: orderId });
@@ -1108,7 +1116,93 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
   const errors = [];
   for (const order of rows) {
     try {
-      // Expiry is stored as an ISO timestamp in code for GotSMS rentals.
+      const rentId = String(order.idempotency_key || '').replace(/^gotsms-/, '').trim();
+      if (!rentId) { skipped += 1; continue; }
+
+      // The 15-minute product is a short OTP rental, not a 15-minute
+      // no-code grace period. Give it five minutes from purchase to receive
+      // the first SMS, then complete on receipt or refund after confirmed
+      // supplier cancellation when the inbox is conclusively empty.
+      if (gotsmsIs15MinuteRental(order)) {
+        const createdAtMs = Date.parse(String(order.created_at || ''));
+        if (!Number.isFinite(createdAtMs) || Date.now() - createdAtMs < 5 * 60 * 1000) {
+          skipped += 1;
+          continue;
+        }
+        checked += 1;
+        const lockToken = crypto.randomUUID();
+        const lockExpiry = new Date(Date.now() + 6 * 60 * 1000).toISOString();
+        await supabase.from('smsbus_rent_operation_locks')
+          .delete().eq('rental_order_id', order.id).lte('expires_at', new Date().toISOString());
+        const { data: lock, error: lockError } = await supabase
+          .from('smsbus_rent_operation_locks')
+          .insert({
+            rental_order_id: order.id, operation: 'cancel', owner_user_id: order.user_id,
+            lock_token: lockToken, expires_at: lockExpiry
+          }).select('rental_order_id').maybeSingle();
+        if (lockError || !lock) { locked += 1; continue; }
+        try {
+          const { data: current, error: currentError } = await supabase
+            .from('number_orders')
+            .select('id, user_id, customer_id, service_name, status, refunded, notes, price, phone_number, idempotency_key')
+            .eq('id', order.id).eq('source', 'gotsms').maybeSingle();
+          if (currentError || !current || current.refunded || current.status !== 'active') {
+            skipped += 1;
+            continue;
+          }
+          const meta = gotsmsNotesMeta(current.notes);
+          let hasSms = /sms\s*received/i.test(String(current.service_name || ''))
+            || (Array.isArray(meta.inbox) && meta.inbox.length > 0);
+          const msgG = await gotsmsFetch(`/api/numbers/${encodeURIComponent(rentId)}/messages`);
+          if (!msgG.ok) { skipped += 1; continue; }
+          const msgs = (msgG.data && (msgG.data.data || msgG.data.messages || msgG.data)) || [];
+          if (!Array.isArray(msgs)) { skipped += 1; continue; }
+          hasSms = hasSms || msgs.length > 0;
+          if (hasSms) {
+            const inbox = Array.isArray(meta.inbox) ? meta.inbox : [];
+            const patch = {
+              status: 'completed',
+              service_name: /sms\s*received/i.test(String(current.service_name || ''))
+                ? current.service_name : (String(current.service_name || 'USA rental') + ' · SMS received'),
+              notes: gotsmsPackNotes(inbox, meta.wh_ids || [], meta)
+            };
+            const { data: completed } = await supabase.from('number_orders')
+              .update(patch).eq('id', current.id).eq('status', 'active').eq('refunded', false)
+              .select('id').maybeSingle();
+            if (completed) await gotsmsSetPurchaseTxStatus(current.user_id, rentId, ['pending'], 'completed');
+            skipped += 1;
+            continue;
+          }
+          const linked = await gotsmsResolveLinkedRentIds(current.user_id, rentId, current);
+          if (!linked.length) { skipped += 1; continue; }
+          let supplierOk = true;
+          for (const rid of linked) {
+            try {
+              const response = await gotsmsFetch(`/api/rents/${encodeURIComponent(rid)}/refund`, { method: 'POST' });
+              if (!response.ok || !response.data?.success) supplierOk = false;
+            } catch (_) { supplierOk = false; }
+          }
+          if (!supplierOk) { skipped += 1; continue; }
+          const claimed = await claimGotsmsRefund(current.id);
+          if (!claimed) { skipped += 1; continue; }
+          const amount = Number(claimed.price) || Number(current.price) || 0;
+          await supabase.from('number_orders').update({ status: 'refunded', refunded: true })
+            .eq('id', current.id).eq('source', 'gotsms');
+          await gotsmsSetPurchaseTxStatus(current.user_id, rentId, ['pending'], 'refunded');
+          if (amount > 0) await notifyUserPush(
+            current.user_id, '15-minute rental cancelled — refunded',
+            'No code arrived within 5 minutes. ₦' + amount.toLocaleString() + ' returned to your wallet.',
+            '/sms-history.html', 'sms_refund'
+          );
+          refunded += 1;
+        } finally {
+          await supabase.from('smsbus_rent_operation_locks')
+            .delete().eq('rental_order_id', order.id).eq('lock_token', lockToken);
+        }
+        continue;
+      }
+
+      // Longer GotSMS rentals retain their existing expiry-based behaviour.
       const till = order.code ? Date.parse(String(order.code)) : NaN;
       if (!Number.isFinite(till) || till <= 0) {
         skipped += 1;
@@ -1116,8 +1210,6 @@ async function gotsmsPreExpireCancelSweep({ userId = null, windowMinutes = 15 } 
         continue;
       }
       const left = till - Date.now();
-      const rentId = String(order.idempotency_key || '').replace(/^gotsms-/, '').trim();
-      if (!rentId) { skipped += 1; continue; }
 
       // Once a timed rental with an SMS has actually reached its expiry,
       // complete its order and purchase ledger entry. Never do this on SMS receipt.
