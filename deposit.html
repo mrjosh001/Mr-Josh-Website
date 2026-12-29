@@ -320,7 +320,7 @@ document.addEventListener('click', function(e){
           <div class="usd-sub">USD equivalent, paid in the coin you choose next</div>
           <div class="usd-rows">
             <div class="usd-row"><span>Wallet credit</span><strong id="cryptoCreditAmount">₦0</strong></div>
-            <div class="usd-row"><span>Processing fee (1%)</span><strong id="cryptoFeeAmount">₦0</strong></div>
+            <div class="usd-row"><span>Crypto settlement buffer (10%)</span><strong id="cryptoFeeAmount">₦0</strong></div>
             <div class="usd-row total"><span>Total in naira</span><strong id="cryptoPayAmount">₦0</strong></div>
           </div>
         </div>
@@ -494,7 +494,7 @@ const CRYPTO_MIN = 5000; /* ₦5,000 floor (about $3.45), above the supplier's $
 function usdFor(ngn) { return Math.round((Number(ngn || 0) / DEPOSIT_USD_RATE) * 100) / 100; }
 const VA_MAX = 700000;
 const VA_FEE_RATE = 0.015;
-const CRYPTO_FEE_RATE = 0.01;
+const CRYPTO_FEE_RATE = 0.10; // 10% all-in crypto settlement buffer, matches Heleket API default
 const ADMIN_WA = '2347026502927';
 
 let depositWallet = 'ngn';
