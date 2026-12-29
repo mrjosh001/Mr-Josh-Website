@@ -487,11 +487,12 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 const DEPOSIT_USD_RATE = 1450;
+let CRYPTO_USD_RATE = 1450;
 const MIN = 500;
 const MAX = 500000;
 const VA_MIN = 500;
 const CRYPTO_MIN = 5000; /* ₦5,000 floor (about $3.45), above the supplier's $3 minimum */
-function usdFor(ngn) { return Math.round((Number(ngn || 0) / DEPOSIT_USD_RATE) * 100) / 100; }
+function usdFor(ngn) { return Math.round((Number(ngn || 0) / CRYPTO_USD_RATE) * 100) / 100; }
 const VA_MAX = 700000;
 const VA_FEE_RATE = 0.015;
 const CRYPTO_FEE_RATE = 0.10; // 10% all-in crypto settlement buffer, matches Heleket API default
@@ -520,7 +521,847 @@ function fmtNgn2(n) {
   return '₦' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 function fmtUsd(n) {
-  return '$' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return '
+function syncThemeUi() {
+  const dark = document.documentElement.getAttribute('data-theme') !== 'light';
+  const btn = document.getElementById('themeBtn');
+  if (btn) btn.textContent = dark ? '🌙' : '☀️';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#06080f' : '#f0f4ff');
+}
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('mjhub-theme', next); } catch (e) {}
+  syncThemeUi();
+}
+function setOtherMethod(method) {
+  /* Instant checkout removed — only manual remains under Other ways */
+  const box = document.getElementById('manualDepositBox');
+  if (box) box.style.display = '';
+}
+
+function headerDepositBack(e) {
+  if (e) e.preventDefault();
+  var step = window.__depositStep || 'provider';
+  if (step === 'pay') { backToProviderFromPay(); return false; }
+  if (step === 'crypto') { showVaState('provider'); return false; }
+  if (step === 'empty') { showVaState('provider'); return false; }
+  if (step === 'amount') { showVaState('provider'); return false; }
+  if (step === 'loading' || step === 'error') { showVaState('provider'); return false; }
+  location.href = 'dashboard.html#home';
+  return false;
+}
+document.addEventListener('DOMContentLoaded', function () {
+  var hb = document.getElementById('headerBackBtn');
+  if (hb) {
+    hb.setAttribute('href', '#');
+    hb.addEventListener('click', headerDepositBack);
+  }
+});
+
+function showVaState(which) {
+  window.__depositStep = which || 'amount';
+  document.getElementById('vaLoadingState').style.display = which === 'loading' ? '' : 'none';
+  document.getElementById('vaEmptyState').style.display = which === 'empty' ? '' : 'none';
+  document.getElementById('vaAmountState').style.display = which === 'amount' ? '' : 'none';
+  var prov = document.getElementById('vaProviderState');
+  if (prov) prov.style.display = which === 'provider' ? '' : 'none';
+  document.getElementById('vaPaySheet').classList.toggle('show', which === 'pay');
+  document.getElementById('vaErrorState').style.display = which === 'error' ? '' : 'none';
+  // Hide bank card title chrome on pure amount/provider for cleaner funnel
+  var pill = document.querySelector('#vaCard > .va-pill');
+  var h2 = document.querySelector('#vaCard > h2');
+  var sub = document.querySelector('#vaCard > p.sub');
+  var hideHead = (which === 'amount' || which === 'provider' || which === 'pay' || which === 'empty' || which === 'loading');
+  if (pill) pill.style.display = hideHead ? 'none' : '';
+  if (h2) h2.style.display = hideHead ? 'none' : '';
+  if (sub) sub.style.display = hideHead ? 'none' : '';
+}
+function selectDepositMethod(method) {
+  window.__depositMethod = method; // bank | crypto | manual
+  var titles = {
+    bank: ['Bank transfer', 'Enter amount to transfer'],
+    crypto: ['Crypto payment', 'Pay with USDT, BTC and more'],
+    manual: ['Manual deposit', 'Enter amount, then message support']
+  };
+  var t = titles[method] || titles.bank;
+  var ht = document.getElementById('amountStepTitle');
+  var hs = document.getElementById('amountStepSub');
+  if (ht) ht.textContent = t[0];
+  if (hs) hs.textContent = t[1];
+  var cryptoGroup = document.getElementById('cryptoCoinGroup');
+  if (cryptoGroup) cryptoGroup.style.display = method === 'crypto' ? 'block' : 'none';
+  onVaAmountInput();
+  showVaState('amount');
+}
+function backToProviderFromAmount() {
+  showVaState('provider');
+}
+function backToProviderFromPay() {
+  stopBalanceWatch();
+  showVaState('provider');
+}
+function backToProviderFromEmpty() {
+  window.__pendingBankPay = false;
+  showVaState('amount');
+}
+async function continueFromAmount() {
+  if (window.__depositContinueBusy) return;
+  var amount = Math.round(parseFloat(document.getElementById('vaAmountInput').value) || 0);
+  var method = window.__depositMethod || 'bank';
+  var minA = method === 'bank' ? VA_MIN : (method === 'crypto' ? CRYPTO_MIN : MIN);
+  var maxA = method === 'bank' ? VA_MAX : MAX;
+  if (amount < minA) return toast('Minimum is ₦' + minA.toLocaleString());
+  if (amount > maxA) return toast('Maximum is ₦' + maxA.toLocaleString());
+  var di = document.getElementById('depositInput');
+  if (di) di.value = String(amount);
+  if (method === 'crypto') return proceedCryptoFromAmount();
+  if (method === 'manual') return proceedManualFromAmount();
+
+  var btn = document.getElementById('vaContinueBtn');
+  if (!btn || btn.disabled) return;
+  window.__depositContinueBusy = true;
+  var originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Preparing transfer…';
+  try {
+    await proceedBankTransfer();
+  } finally {
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.innerHTML = originalHtml;
+    window.__depositContinueBusy = false;
+  }
+}
+
+function chooseBankTransfer() { selectDepositMethod('bank'); }
+function chooseCryptoDeposit() { selectDepositMethod('crypto'); }
+function chooseManualWhatsApp() { selectDepositMethod('manual'); }
+
+async function proceedCryptoFromAmount() {
+  var amount = Math.round(parseFloat(document.getElementById('vaAmountInput').value) || 0);
+  if (amount < CRYPTO_MIN) return toast('Minimum crypto deposit is ₦' + CRYPTO_MIN.toLocaleString());
+  if (amount > MAX) return toast('Maximum deposit is ₦' + MAX.toLocaleString());
+  var btn = document.getElementById('vaContinueBtn');
+  if (btn) { btn.disabled = true; btn.dataset._html = btn.innerHTML; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Starting crypto payment…'; }
+  try {
+    var accessToken = await getAccessToken();
+    if (!accessToken) { toast('Session expired. Please sign in again.'); return; }
+    var res = await fetch('/api/deposit?action=heleket_create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
+      body: JSON.stringify({ amount: amount })
+    });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !data.success || !data.url) { console.error('[deposit] crypto invoice failed', res.status, data); toast(data.message || ('Crypto payment could not start (HTTP ' + res.status + '). Please try again or contact support.')); return; }
+    try {
+      var pendingCrypto = JSON.stringify({
+        amount: amount, amount_usd: data.amount_usd, order_id: data.order_id,
+        rate: data.rate || DEPOSIT_USD_RATE, balance_before: window.__balNgn, ts: Date.now()
+      });
+      sessionStorage.setItem('mjhub_pending_heleket', pendingCrypto);
+      localStorage.setItem('mjhub_pending_heleket', pendingCrypto);
+    } catch (_) {}
+    window.location.href = data.url;
+  } catch (e) {
+    toast(e.message || 'Network error starting crypto payment');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      if (btn.dataset._html) { btn.innerHTML = btn.dataset._html; delete btn.dataset._html; }
+    }
+  }
+}
+
+function proceedManualFromAmount() {
+  var amount = Math.round(parseFloat(document.getElementById('vaAmountInput').value) || 0);
+  if (amount < MIN) return toast('Minimum deposit is ₦' + MIN.toLocaleString());
+  if (amount > MAX) return toast('Maximum deposit is ₦' + MAX.toLocaleString());
+  var input = document.getElementById('depositInput');
+  if (input) input.value = String(amount);
+  messageAdminForDeposit();
+}
+async function proceedBankTransfer() {
+  var btn = document.getElementById('providerBankBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.style.opacity = '0.7';
+    var body = btn.querySelector('.provider-body');
+    if (body) {
+      btn.dataset._html = btn.innerHTML;
+      btn.innerHTML = '<div class="provider-icon bank"><i class="fa-solid fa-spinner fa-spin"></i></div><div class="provider-body"><strong>Loading account…</strong><span>Please wait</span></div>';
+    }
+  }
+  try {
+    // Refresh account from server so details are not stale
+    try {
+      var accessToken = await getAccessToken();
+      if (accessToken) {
+        var res = await fetch('/api/deposit?action=virtual_account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
+          body: JSON.stringify({ create: false })
+        });
+        var data = await res.json().catch(function () { return {}; });
+        if (res.ok && data.has_account && data.data && data.data.account_number) {
+          vaDetails = data.data;
+        } else if (res.ok) {
+          vaDetails = null;
+        }
+      }
+    } catch (_) {}
+
+    if (!vaDetails || !vaDetails.account_number) {
+      window.__pendingBankPay = true;
+      toast('Generate your transfer account to continue');
+      showVaState('empty');
+      return;
+    }
+    window.__pendingBankPay = true;
+    await continueVaPay({ keepAmountVisible: true });
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.style.opacity = '';
+      if (btn.dataset._html) {
+        btn.innerHTML = btn.dataset._html;
+        delete btn.dataset._html;
+      }
+    }
+  }
+}
+
+
+function calcExactToSend(desired) {
+  const d = Math.round(Number(desired) || 0);
+  if (d <= 0) return 0;
+  return d + Math.ceil(d * VA_FEE_RATE);
+}
+function onVaAmountInput() {
+  const raw = Math.round(parseFloat(document.getElementById('vaAmountInput').value) || 0);
+  const line = document.getElementById('vaFeeLine');
+  const btn = document.getElementById('vaContinueBtn');
+  const isCrypto = window.__depositMethod === 'crypto';
+  const chipBox = document.getElementById('vaChips');
+  if (chipBox) chipBox.classList.toggle('crypto', isCrypto);
+  if (isCrypto) {
+    const fee = raw > 0 ? Math.ceil(raw * CRYPTO_FEE_RATE) : 0;
+    const pay = raw > 0 ? raw + fee : 0;
+    const set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+    set('cryptoUsdAmount', fmtUsd(usdFor(pay)));
+    set('cryptoCreditAmount', fmtNgn(raw));
+    set('cryptoFeeAmount', fmtNgn(fee));
+    set('cryptoPayAmount', fmtNgn(pay));
+    set('cryptoRateTxt', fmtNgn(DEPOSIT_USD_RATE) + ' = $1');
+    line.textContent = 'Min ' + fmtNgn(CRYPTO_MIN) + ' (about ' + fmtUsd(usdFor(CRYPTO_MIN)) + ') · Max ' + fmtNgn(MAX);
+    if (btn && !btn.disabled) {
+      btn.innerHTML = raw >= CRYPTO_MIN
+        ? '<i class="fa-solid fa-lock"></i> Pay ' + fmtUsd(usdFor(pay)) + ' with crypto'
+        : 'Continue';
+    }
+  } else {
+    const exact = calcExactToSend(raw);
+    if (raw >= VA_MIN) {
+      line.textContent = 'Send ' + fmtNgn(exact) + '. Includes a 1.5% bank transfer processing fee. Your wallet receives ' + fmtNgn(raw) + '.';
+    } else {
+      line.textContent = 'Min ₦500 · Max ₦700,000 · A 1.5% bank transfer processing fee applies';
+    }
+    if (btn && !btn.disabled) btn.innerHTML = 'Continue';
+  }
+  document.querySelectorAll('#vaChips .chip').forEach(function (c) {
+    var amt = Number(c.getAttribute('data-amt'));
+    c.style.display = (isCrypto && amt < CRYPTO_MIN) ? 'none' : '';
+    c.classList.toggle('active', amt === raw);
+    var sm = c.querySelector('small');
+    if (sm) sm.textContent = '≈ ' + fmtUsd(usdFor(calcExactToSend(amt)));
+  });
+}
+function pickVaAmount(n) {
+  document.getElementById('vaAmountInput').value = String(n);
+  onVaAmountInput();
+}
+async function continueVaPay(opts) {
+  opts = opts || {};
+  if (!vaDetails || !vaDetails.account_number) {
+    window.__pendingBankPay = true;
+    toast('Generate your transfer account to continue');
+    showVaState('empty');
+    return;
+  }
+  const amount = Math.round(parseFloat(document.getElementById('vaAmountInput').value) || 0);
+  if (amount < VA_MIN) return toast('Minimum is ₦' + VA_MIN.toLocaleString());
+  if (amount > VA_MAX) return toast('Maximum is ₦' + VA_MAX.toLocaleString());
+
+  if (!opts.keepAmountVisible) showVaState('loading');
+  try {
+    const accessToken = await getAccessToken();
+    if (!accessToken) {
+      toast('Session expired. Please sign in again.');
+      showVaState('amount');
+      return;
+    }
+    const reg = await fetch('/api/deposit?action=va_begin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
+      body: JSON.stringify({ amount: amount })
+    });
+    const regData = await reg.json().catch(function () { return {}; });
+    if (!reg.ok || !regData.success) {
+      toast(regData.message || 'Could not start deposit session');
+      showVaState('amount');
+      return;
+    }
+    window.__vaSessionId = regData.data && regData.data.session_id;
+
+    vaChosenAmount = amount;
+    window.__vaDesire = amount;
+    vaExactToSend = calcExactToSend(amount);
+    window.__vaExpectAmount = amount;
+    window.__vaWaitSince = Date.now();
+    window.__pendingBankPay = false;
+    document.getElementById('vaExactAmount').textContent = fmtNgn(vaExactToSend);
+    document.getElementById('vaAccountNumber').textContent = vaDetails.account_number;
+    document.getElementById('vaAccountName').textContent = vaDetails.account_name || '—';
+    document.getElementById('vaBankName').textContent = vaDetails.bank || '—';
+    document.getElementById('vaInstruct').innerHTML =
+      'Transfer exactly <strong>' + fmtNgn(vaExactToSend) + '</strong> to the account above. Your wallet receives <strong>' + fmtNgn(amount) + '</strong> after confirmation.';
+    showVaState('pay');
+    startBalanceWatch();
+  } catch (e) {
+    toast(e.message || 'Could not start deposit session');
+    showVaState('amount');
+  }
+}
+function backToVaAmount() {
+  stopBalanceWatch();
+  showVaState('amount');
+}
+
+function redirectAfterConfirmedDeposit(){
+  if (window.__depositSuccessRedirectTimer) clearTimeout(window.__depositSuccessRedirectTimer);
+  window.__depositSuccessRedirectTimer = setTimeout(function(){ location.href = 'dashboard.html#home'; }, 5000);
+}
+function showVaSuccessAndGoHome(creditedAmount){
+  stopBalanceWatch();
+  var amt = Number(creditedAmount || window.__vaExpectAmount || 0) || 0;
+  setSuccessModal({ icon: '✓', title: 'Payment completed', text: 'Your payment is confirmed and the amount has been added to your NGN wallet.', amount: fmtNgn(amt), note: 'Returning to your dashboard in 5 seconds', allowDone: true });
+  redirectAfterConfirmedDeposit();
+}
+function setSuccessModal(o) {
+  var set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+  set('vaSuccessIcon', o.icon); set('vaSuccessTitle', o.title); set('vaSuccessText', o.text);
+  set('vaSuccessAmt', o.amount); set('vaSuccessNote', o.note);
+  var done = document.getElementById('vaSuccessDone');
+  if (done) done.style.display = o.allowDone === false ? 'none' : '';
+  var m = document.getElementById('vaSuccessModal');
+  if (m) m.classList.add('show');
+}
+/* After the crypto page sends the user back: wait for the webhook to credit the NGN wallet, then go to the dashboard */
+async function watchCryptoCredit() {
+  var pending = null;
+  try { pending = JSON.parse(sessionStorage.getItem('mjhub_pending_heleket') || localStorage.getItem('mjhub_pending_heleket') || 'null'); } catch (_) {}
+  var amount = pending && Number(pending.amount) || 0;
+  var before = pending && Number(pending.balance_before);
+  var fresh = pending && pending.ts && (Date.now() - pending.ts) < 6 * 60 * 60 * 1000;
+  var clear = function () { try { sessionStorage.removeItem('mjhub_pending_heleket'); localStorage.removeItem('mjhub_pending_heleket'); } catch (_) {} };
+  setSuccessModal({ icon: '⏳', title: 'Verifying payment', text: 'We are waiting for the payment provider to confirm your crypto payment and for your wallet to be credited.', amount: amount ? fmtNgn(amount) : '', note: 'This can take a few minutes. Please keep this page open.', allowDone: false });
+  var credited = false;
+  for (var i = 0; i < 40; i++) {
+    await loadProfile();
+    var bal = window.__balNgn || 0;
+    if (fresh && amount > 0 && Number.isFinite(before) && bal >= before + amount * 0.99) { credited = true; break; }
+    await new Promise(function (r) { setTimeout(r, 3000); });
+  }
+  if (credited) {
+    clear();
+    setSuccessModal({ icon: '✓', title: 'Payment completed', text: 'Your crypto payment is confirmed and the amount has been added to your NGN wallet.', amount: fmtNgn(amount), note: 'Returning to your dashboard in 5 seconds', allowDone: true });
+    redirectAfterConfirmedDeposit();
+  } else {
+    setSuccessModal({ icon: '⏳', title: 'Payment still being verified', text: 'We have not yet confirmed that your wallet was credited. Do not make another payment. Your wallet will update when confirmation arrives.', amount: amount ? fmtNgn(amount) : '', note: 'You can return to your dashboard manually. No payment-success confirmation has been shown.', allowDone: false });
+  }
+}
+async function checkVaPaymentNow() {
+  var btn = document.getElementById('vaCheckStatusBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking…';
+  }
+  try {
+    const accessToken = await getAccessToken();
+    if (!accessToken) {
+      toast('Session expired. Please sign in again.');
+      return;
+    }
+    const expect = Number(window.__vaExpectAmount || 0) || 0;
+    let credited = false;
+    let last = null;
+    for (let i = 0; i < 8; i++) {
+      const res = await fetch('/api/deposit?action=verify_deposit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + accessToken
+        },
+        body: JSON.stringify({ amount: expect, since: window.__vaWaitSince || Date.now() })
+      });
+      const data = await res.json().catch(() => ({}));
+      last = data;
+      if (data.credited) {
+        credited = true;
+        break;
+      }
+      await loadProfile();
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    if (credited) {
+      await loadProfile();
+      showVaSuccessAndGoHome((last && (last.credited_amount || last.amount_ngn || last.wallet_amount)) || window.__vaExpectAmount);
+    } else {
+      toast((last && last.message) || 'Not seen yet. Keep this page open or check again in a minute.');
+    }
+  } catch (e) {
+    toast(e.message || 'Could not check payment');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Check status';
+    }
+  }
+}
+function startBalanceWatch() {
+  stopBalanceWatch();
+  let ticks = 0;
+  let done = false;
+  balancePollTimer = setInterval(async function () {
+    if (done) return;
+    ticks += 1;
+    try {
+      const accessToken = await getAccessToken();
+      if (accessToken) {
+        const expect = Number(window.__vaExpectAmount || 0) || 0;
+        if (!(expect > 0)) return;
+        const res = await fetch('/api/deposit?action=verify_deposit', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + accessToken
+          },
+          body: JSON.stringify({ amount: expect, since: window.__vaWaitSince || Date.now() })
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (data.credited) {
+          done = true;
+          stopBalanceWatch();
+          await loadProfile();
+          showVaSuccessAndGoHome((data && (data.credited_amount || data.amount_ngn || data.wallet_amount)) || window.__vaExpectAmount);
+          return;
+        }
+      }
+    } catch (_) {}
+    await loadProfile();
+    if (ticks >= 60) stopBalanceWatch();
+  }, 2500);
+}
+function stopBalanceWatch() {
+  if (balancePollTimer) {
+    clearInterval(balancePollTimer);
+    balancePollTimer = null;
+  }
+}
+// Share a single refresh operation across the account lookup, generation and
+// deposit actions. Supabase already auto-refreshes sessions; forcing a refresh
+// on every button click can rotate the refresh token while another request is
+// using it, which can invalidate the user's session.
+let depositTokenRefreshPromise = null;
+
+async function getAccessToken() {
+  const { data, error } = await sb.auth.getSession();
+  if (error) throw error;
+
+  const session = data?.session;
+  if (!session?.access_token) return null;
+
+  // Reuse a valid token. Let Supabase's autoRefreshToken handle normal renewal.
+  // Only request a manual refresh when the current access token is near expiry.
+  const expiresAt = Number(session.expires_at || 0);
+  const now = Math.floor(Date.now() / 1000);
+  if (!expiresAt || expiresAt > now + 60) return session.access_token;
+
+  if (!depositTokenRefreshPromise) {
+    depositTokenRefreshPromise = (async function () {
+      const { data: refreshed, error: refreshError } = await sb.auth.refreshSession();
+      if (refreshed?.session?.access_token) return refreshed.session.access_token;
+
+      // A background Supabase refresh may have completed at the same time.
+      // Re-read the session before treating this as an authentication failure.
+      const { data: latest, error: latestError } = await sb.auth.getSession();
+      if (!latestError && latest?.session?.access_token) {
+        const latestExpiry = Number(latest.session.expires_at || 0);
+        if (!latestExpiry || latestExpiry > Math.floor(Date.now() / 1000) + 5) {
+          return latest.session.access_token;
+        }
+      }
+
+      if (refreshError) console.warn('[deposit] Session refresh did not complete', refreshError);
+      return null;
+    })().finally(function () {
+      depositTokenRefreshPromise = null;
+    });
+  }
+
+  return await depositTokenRefreshPromise;
+}
+async function checkVirtualAccount(opts) {
+  opts = opts || {};
+  const silent = !!opts.silent;
+  // Silent = background warm only. Never show "Checking your account…"
+  if (!silent) showVaState('loading');
+  try {
+    const accessToken = await getAccessToken();
+    if (!accessToken) {
+      if (!silent) {
+        toast('Session expired. Please sign in again.');
+        setTimeout(() => { location.href = 'auth.html?next=deposit.html'; }, 1200);
+      }
+      return;
+    }
+    const res = await fetch('/api/deposit?action=virtual_account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
+      body: JSON.stringify({ create: false })
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok) throw new Error(data.message || ('Could not load account (' + res.status + ')'));
+    if (data.has_account && data.data && data.data.account_number) {
+      vaDetails = data.data;
+    } else {
+      vaDetails = null;
+    }
+    if (!silent) showVaState(window.__depositMethod ? 'amount' : 'provider');
+  } catch (err) {
+    if (silent) {
+      vaDetails = null;
+      return;
+    }
+    document.getElementById('vaErrorText').textContent = err.message || 'Something went wrong';
+    showVaState('error');
+  }
+}
+function openVaLegalNameModal() {
+  const modal = document.getElementById('vaLegalNameModal');
+  if (!modal) return;
+  modal.classList.add('show');
+  modal.setAttribute('aria-hidden', 'false');
+  setTimeout(() => document.getElementById('vaLegalFullName')?.focus(), 60);
+}
+function closeVaLegalNameModal() {
+  const modal = document.getElementById('vaLegalNameModal');
+  if (!modal) return;
+  modal.classList.remove('show');
+  modal.setAttribute('aria-hidden', 'true');
+}
+function confirmVaLegalName() {
+  const input = document.getElementById('vaLegalFullName');
+  const name = String(input?.value || '').trim().replace(/\s+/g, ' ');
+  const valid = /^[\p{L}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}][\p{L}\p{M}'’.-]*)+$/u;
+  if (name.length < 5 || name.length > 80 || !valid.test(name)) {
+    toast('Enter your full legal name, including at least your first and last name.');
+    input?.focus();
+    return;
+  }
+  const phoneInput = document.getElementById('vaPhoneNumber');
+  const phoneDigits = String(phoneInput?.value || '').replace(/\D/g, '');
+  const phone = phoneDigits.length === 13 && phoneDigits.startsWith('234')
+    ? '0' + phoneDigits.slice(3)
+    : (phoneDigits.length === 10 ? '0' + phoneDigits : phoneDigits);
+  if (!/^0[789]\d{9}$/.test(phone)) {
+    toast('Enter a valid 11-digit Nigerian phone number.');
+    phoneInput?.focus();
+    return;
+  }
+  window.__vaLegalFullName = name;
+  window.__vaPhoneNumber = phone;
+  closeVaLegalNameModal();
+  generateVirtualAccount();
+}
+async function generateVirtualAccount() {
+  if (!window.__vaLegalFullName) {
+    openVaLegalNameModal();
+    return;
+  }
+  if (generatingVa) return;
+  generatingVa = true;
+  const btn = document.getElementById('vaGenerateBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating…'; }
+  showVaState('loading');
+  try {
+    const accessToken = await getAccessToken();
+    if (!accessToken) {
+      toast('Session expired. Please sign in again.');
+      setTimeout(() => { location.href = 'auth.html?next=deposit.html'; }, 1200);
+      return;
+    }
+    const bankEl = document.querySelector('input[name="vaBank"]:checked');
+    const bank = (bankEl?.value === 'saveheaven') ? 'saveheaven' : 'paga';
+    const res = await fetch('/api/deposit?action=virtual_account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
+      body: JSON.stringify({ create: true, bank: bank, full_name: window.__vaLegalFullName, phone: window.__vaPhoneNumber })
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok || !data.success || !data.data?.account_number) {
+      throw new Error(data.message || 'Could not generate account details');
+    }
+    vaDetails = data.data;
+    if (window.__pendingBankPay) {
+      toast('Account ready. Opening transfer details…');
+      await continueVaPay();
+    } else {
+      showVaState('amount');
+      toast('Account ready. Enter the amount to fund.');
+    }
+  } catch (err) {
+    document.getElementById('vaErrorText').textContent = err.message || 'Something went wrong';
+    showVaState('error');
+  } finally {
+    generatingVa = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Generate account details';
+    }
+  }
+}
+function copyVirtualAccountNumber() {
+  const n = document.getElementById('vaAccountNumber')?.textContent?.trim();
+  if (!n || n === '—') return;
+  navigator.clipboard?.writeText(n).then(() => toast('Account number copied')).catch(() => toast('Copy failed'));
+}
+function selectDepositWallet(wallet) {
+  depositWallet = wallet === 'usd' ? 'usd' : 'ngn';
+  const sel = document.getElementById('depositWalletSelect');
+  if (sel && sel.value !== depositWallet) sel.value = depositWallet;
+  updateDepositUsdPreview();
+}
+function updateDepositUsdPreview() {
+  const box = document.getElementById('depositUsdPreview');
+  const amtEl = document.getElementById('depositUsdAmountText');
+  const rateEl = document.getElementById('depositUsdRateText');
+  const ngn = parseFloat(document.getElementById('pocketfiDepositInput')?.value) || 0;
+  if (rateEl) rateEl.textContent = 'Rate: ₦' + DEPOSIT_USD_RATE.toLocaleString() + ' = $1';
+  if (!box) return;
+  if (depositWallet !== 'usd') { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  const usd = ngn > 0 ? ngn / DEPOSIT_USD_RATE : 0;
+  if (amtEl) amtEl.textContent = '$' + usd.toFixed(2);
+}
+async function ensureAuth() {
+  const { data } = await sb.auth.getSession();
+  if (!data?.session) {
+    location.href = 'auth.html?next=' + encodeURIComponent('deposit.html');
+    return false;
+  }
+  currentUserId = data.session.user.id;
+  const authMeta = data.session.user.user_metadata || {};
+  currentUserFullName = String(authMeta.full_name || authMeta.name || [authMeta.first_name, authMeta.last_name].filter(Boolean).join(' ') || '').trim();
+  await loadProfile();
+  return true;
+}
+async function loadProfile() {
+  if (!currentUserId) return;
+  const { data: prof } = await sb.from('profiles')
+    .select('balance, balance_usd, customer_id, full_name, phone')
+    .eq('id', currentUserId)
+    .maybeSingle();
+  const profileName = String(prof?.full_name || '').trim();
+  if (profileName) currentUserFullName = profileName;
+  const savedPhoneInput = document.getElementById('vaPhoneNumber');
+  if (savedPhoneInput && prof?.phone) savedPhoneInput.value = String(prof.phone);
+  const registeredNameEl = document.getElementById('depositRegisteredFullName');
+  if (registeredNameEl) registeredNameEl.textContent = currentUserFullName || 'Name not available';
+  window.__balNgn = Number(prof?.balance) || 0;
+  document.getElementById('balNgn').textContent = fmtNgn2(window.__balNgn);
+  document.getElementById('balUsd').textContent = fmtUsd(Number(prof?.balance_usd) || 0);
+  customerId = (prof?.customer_id || '').toString();
+  const cidEl = document.getElementById('depositCustomerId');
+  if (cidEl) cidEl.value = customerId || '—';
+}
+async function payWithPocketFi() {
+  toast('Instant checkout is temporarily unavailable. Use bank transfer or manual deposit.');
+  return;
+
+  const amount = parseFloat(document.getElementById('pocketfiDepositInput')?.value) || 0;
+  if (amount < MIN) return toast('Minimum deposit is ₦' + MIN.toLocaleString());
+  if (amount > MAX) return toast('Maximum deposit is ₦' + MAX.toLocaleString());
+  const btn = document.getElementById('pocketfiPayBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Starting…'; }
+  try {
+    let accessToken = await getAccessToken();
+    const { data: { session } } = await sb.auth.getSession();
+    let userId = session?.user?.id || currentUserId;
+    if (!accessToken || !userId) {
+      toast('Session expired. Please sign in again.');
+      setTimeout(() => { location.href = 'auth.html?next=deposit.html'; }, 1200);
+      return;
+    }
+    currentUserId = userId;
+    const res = await fetch('/api/deposit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
+      body: JSON.stringify({ amount: amount, wallet: depositWallet || 'ngn' })
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok || !data.success || !data.payment_link) {
+      if (res.status === 401) throw new Error('Session expired. Log out, sign in again, then retry.');
+      throw new Error(data.message || 'Could not start payment');
+    }
+    try {
+      sessionStorage.setItem('mjhub_last_deposit_wallet', depositWallet || 'ngn');
+      localStorage.setItem('mjhub_pending_pocketfi', JSON.stringify({ amount, ts: Date.now(), reference: data.payment_id || data.paymentId || null }));
+    } catch (_) {}
+    window.location.href = data.payment_link;
+  } catch (err) {
+    toast(err.message || 'Payment error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-lock"></i> Continue to bank transfer'; }
+  }
+}
+function messageAdminForDeposit() {
+  let amount = parseFloat(document.getElementById('vaAmountInput')?.value) || 0;
+  if (!amount) amount = parseFloat(document.getElementById('depositInput')?.value) || 0;
+  amount = Math.round(amount);
+  if (amount < MIN) return toast('Minimum deposit is ₦' + MIN.toLocaleString());
+  if (amount > MAX) return toast('Maximum deposit is ₦' + MAX.toLocaleString());
+  let cid = (document.getElementById('depositCustomerId')?.value || '').trim();
+  if (!cid || cid === '—' || cid === 'Loading…') {
+    return toast('Customer ID not loaded yet. Wait a moment and try again.');
+  }
+  const toSend = calcExactToSend(amount);
+  const msg = 'Good day Admin, I want to fund my Wallet.\n\nHere are my details:\n\nCustomer ID: ' + cid + '\nWallet credit: ₦' + amount.toLocaleString() + '\nAmount to send (incl. 1.5% fee): ₦' + toSend.toLocaleString();
+  window.open('https://wa.me/' + ADMIN_WA + '?text=' + encodeURIComponent(msg), '_blank');
+  toast('Opening WhatsApp…');
+}
+async function handleDepositReturn() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const deposit = params.get('deposit');
+    if (!deposit) return;
+    history.replaceState(null, '', window.location.pathname);
+    if (deposit === 'success' && params.get('provider') === 'heleket') {
+      await watchCryptoCredit();
+      return;
+    }
+    if (deposit === 'success' || deposit === 'pocketfi') {
+      var pending = null;
+      try { pending = JSON.parse(localStorage.getItem('mjhub_pending_pocketfi') || sessionStorage.getItem('mjhub_pending_pocketfi') || 'null'); } catch (_) {}
+      var amount = pending && Math.round(Number(pending.amount) || 0);
+      var since = pending && Number(pending.ts) || 0;
+      var fresh = since > 0 && Date.now() - since < 6 * 60 * 60 * 1000;
+      setSuccessModal({ icon: '⏳', title: 'Verifying payment', text: 'We are checking the payment provider confirmation and your wallet credit. This page will show success only after the credit is confirmed.', amount: amount ? fmtNgn(amount) : '', note: 'Please keep this page open while we verify.', allowDone: false });
+      if (!fresh || !(amount > 0)) {
+        setSuccessModal({ icon: '⏳', title: 'Payment verification needed', text: 'We could not find the pending payment details needed to verify this return. Your payment has not been marked as completed. Check your wallet or contact support before trying again.', amount: '', note: 'No success confirmation has been shown.', allowDone: false });
+        return;
+      }
+      var accessToken = await getAccessToken();
+      if (!accessToken) {
+        setSuccessModal({ icon: '⏳', title: 'Payment not yet verified', text: 'Your session expired before we could verify the payment. Sign in again and check your wallet before making another payment.', amount: fmtNgn(amount), note: 'No success confirmation has been shown.', allowDone: false });
+        return;
+      }
+      var confirmed = false;
+      var confirmation = null;
+      for (var i = 0; i < 30; i++) {
+        var res = await fetch('/api/deposit?action=verify_deposit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + accessToken },
+          body: JSON.stringify({ amount: amount, since: since, reference: pending.reference || pending.payment_id || null })
+        });
+        var data = await res.json().catch(function(){ return {}; });
+        if (res.ok && data.success && data.credited) {
+          confirmed = true;
+          confirmation = data.data || {};
+          break;
+        }
+        await loadProfile();
+        await new Promise(function(r){ setTimeout(r, 2000); });
+      }
+      if (confirmed) {
+        await loadProfile();
+        try { localStorage.removeItem('mjhub_pending_pocketfi'); sessionStorage.removeItem('mjhub_pending_pocketfi'); } catch (_) {}
+        var creditedAmount = Number(confirmation.amount_ngn) || amount;
+        setSuccessModal({ icon: '✓', title: 'Payment completed', text: 'Your payment is confirmed and the amount has been added to your wallet.', amount: fmtNgn(creditedAmount), note: 'Returning to your dashboard in 5 seconds', allowDone: true });
+        redirectAfterConfirmedDeposit();
+      } else {
+        setSuccessModal({ icon: '⏳', title: 'Payment still being verified', text: 'We have not received confirmation that your wallet was credited yet. Do not pay again. Check your wallet later or contact support if the balance does not update.', amount: fmtNgn(amount), note: 'No payment-success confirmation has been shown.', allowDone: false });
+      }
+    } else if (deposit === 'failed' || deposit === 'cancelled') {
+      toast('Payment was not completed.');
+    }
+  } catch (e) { console.warn(e); }
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible') return;
+  for (let i = 0; i < 4; i++) {
+    await new Promise(r => setTimeout(r, 1200));
+    await loadProfile();
+  }
+  try {
+    const raw = localStorage.getItem('mjhub_pending_pocketfi');
+    if (!raw) return;
+    const pending = JSON.parse(raw);
+    if (!pending?.ts || Date.now() - pending.ts > 30 * 60 * 1000) {
+      localStorage.removeItem('mjhub_pending_pocketfi');
+      return;
+    }
+    for (let i = 0; i < 4; i++) {
+      await new Promise(r => setTimeout(r, 1200));
+      await loadProfile();
+    }
+    localStorage.removeItem('mjhub_pending_pocketfi');
+  } catch (_) {}
+});
+// First paint: payment methods only (never leave loading visible)
+try { showVaState('provider'); } catch (e) {}
+(async () => {
+  try { syncThemeUi(); } catch (e) {}
+  try { showVaState('provider'); } catch (e) {}
+  await loadCryptoPricing();
+  if (!(await ensureAuth())) return;
+  try { showVaState('provider'); } catch (e) {}
+  try { await handleDepositReturn(); } catch (e) {}
+  // Always land on methods unless return handler moved us
+  if (!window.__depositStep || window.__depositStep === 'loading') showVaState('provider');
+  // Warm VA in background — must stay silent (no spinner)
+  checkVirtualAccount({ silent: true }).catch(function () {});
+})();
+</script>
+  <script src="/js/haptic.js" defer></script>
+</body>
+</html>
+ + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+async function loadCryptoPricing() {
+  try {
+    const res = await fetch('/api/deposit?action=convert_rate', { cache: 'no-store' });
+    const data = await res.json().catch(function () { return {}; });
+    if (!res.ok || !data.success) throw new Error(data.message || 'Pricing unavailable');
+    const rate = Number(data.crypto_rate || data.rate);
+    const uplift = Number(data.crypto_uplift_rate);
+    if (Number.isFinite(rate) && rate > 0) CRYPTO_USD_RATE = rate;
+    if (Number.isFinite(uplift) && uplift >= 0.10 && uplift <= 0.50) {
+      CRYPTO_FEE_RATE = uplift;
+    }
+    const rateEl = document.getElementById('cryptoRateTxt');
+    if (rateEl) rateEl.textContent = fmtNgn(CRYPTO_USD_RATE) + ' = $1';
+    if (window.__depositMethod === 'crypto') onVaAmountInput();
+  } catch (e) {
+    console.warn('[deposit] Could not load server crypto pricing', e);
+    toast('Could not verify current crypto pricing. Please refresh before creating an invoice.');
+  }
 }
 function syncThemeUi() {
   const dark = document.documentElement.getAttribute('data-theme') !== 'light';
