@@ -526,7 +526,7 @@ async function handleBulkmailSync(req, res) {
       }
       for (const local of managedProducts) {
         const key = String(local.product_key || '');
-        if (!/^bm_\\d+$/i.test(key) || supplierIds.has(key.slice(3))) continue;
+        if (!/^bm_\d+$/i.test(key) || supplierIds.has(key.slice(3))) continue;
         const { error } = await supabase.from('products').update({ stock_quantity: 0, is_available: false, updated_at: now })
           .eq('product_key', key).eq('source', 'bulkmail');
         if (error) { writeErrors++; if (errorSamples.length < 3) errorSamples.push(error.message); }
