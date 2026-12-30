@@ -175,15 +175,13 @@ async function handleLdSync(req, res) {
     // read and every current supplier product was written successfully. This
     // prevents a partial sync or transient DB error from hiding valid products.
     if (writeErrors === 0) {
-      const { data: existingLogProducts, error: existingLogsError } = await supabase
-        .from('products')
-        .select('product_key')
-        .eq('source', 'logsdomain');
-      if (existingLogsError) {
-        return res.status(500).json({
-          success: false,
-          message: 'Catalogue refreshed, but removed-product reconciliation failed. Existing visibility was left unchanged.'
-        });
+      const existingLogProducts = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data: rows, error: existingLogsError } = await supabase.from('products').select('product_key')
+          .eq('source', 'logsdomain').range(offset, offset + 999);
+        if (existingLogsError) return res.status(500).json({ success: false, message: 'Catalogue refreshed, but removed-product reconciliation failed. Existing visibility was left unchanged.' });
+        existingLogProducts.push(...(rows || []));
+        if (!rows || rows.length < 1000) break;
       }
       const supplierKeys = new Set(all.map((item) => {
         const id = item && (item.id ?? item.category_id);
@@ -513,31 +511,26 @@ async function handleBulkmailSync(req, res) {
         if (error) { writeErrors++; if (errorSamples.length < 3) errorSamples.push(error.message); } else totalNew++;
       }
     }
-    // Only reconcile absent catalogue items after every page was positively fetched.
-    // Restrict this to products whose visibility is explicitly supplier-stock-managed.
-    const supplierIds = new Set(all.map((item) => String(item.id ?? item.product_id ?? item.productId ?? '')).filter(Boolean));
-    const { data: managedProducts, error: managedError } = await supabase.from('products')
-      .select('product_key, admin_hidden')
-      .eq('source', 'bulkmail');
-    if (managedError) {
-      return res.status(500).json({ success: false, message: 'Catalogue synced, but missing-product reconciliation could not verify local products.' });
-    }
+    // Reconcile all numeric BulkMail product IDs after every catalogue write succeeds.
+    // Exclude proxy keys (bm_proxy_*) and custom/manual keys.
     let missingDisabled = 0;
-    for (const local of (managedProducts || [])) {
-      if (!/^bm_\\d+$/i.test(String(local.product_key || ''))) continue;
-      if (!BM_STOCK_VISIBILITY_KEYS.has(local.product_key)) continue;
-      const id = String(local.product_key).slice(3);
-      if (supplierIds.has(id)) continue;
-      const { error } = await supabase.from('products').update({
-        stock_quantity: 0,
-        is_available: false,
-        updated_at: now
-      }).eq('product_key', local.product_key).eq('source', 'bulkmail');
-      if (error) {
-        writeErrors++;
-        if (errorSamples.length < 3) errorSamples.push(error.message);
-      } else {
-        missingDisabled++;
+    if (writeErrors === 0) {
+      const supplierIds = new Set(all.map((item) => String(item.id ?? item.product_id ?? item.productId ?? '')).filter(Boolean));
+      const managedProducts = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data: rows, error: managedError } = await supabase.from('products').select('product_key')
+          .eq('source', 'bulkmail').range(offset, offset + 999);
+        if (managedError) return res.status(500).json({ success: false, message: 'Catalogue synced, but missing-product reconciliation could not verify local products.' });
+        managedProducts.push(...(rows || []));
+        if (!rows || rows.length < 1000) break;
+      }
+      for (const local of managedProducts) {
+        const key = String(local.product_key || '');
+        if (!/^bm_\\d+$/i.test(key) || supplierIds.has(key.slice(3))) continue;
+        const { error } = await supabase.from('products').update({ stock_quantity: 0, is_available: false, updated_at: now })
+          .eq('product_key', key).eq('source', 'bulkmail');
+        if (error) { writeErrors++; if (errorSamples.length < 3) errorSamples.push(error.message); }
+        else missingDisabled++;
       }
     }
 
@@ -573,22 +566,25 @@ async function handleAccszoneSync(req, res) {
     if (!AZ_KEY) return res.status(503).json({ success: false, message: 'ACCSZONE_API_KEY not configured' });
     const all = [];
     let page = 1;
-    let lastPage = 1;
-    while (page <= lastPage && page <= 80) {
+    let catalogueComplete = false;
+    for (;;) {
       const g = await azFetch('/listings?page=' + page + '&include=description');
       if (!g.ok || g.data.success === false) {
         const msg = (g.data && (g.data.message || g.data.error_code)) || ('HTTP ' + g.status);
-        if (page === 1) return res.status(g.status || 400).json({ success: false, message: 'AccsZone listings failed: ' + msg });
-        break;
+        return res.status(g.status || 502).json({ success: false, message: 'AccsZone listings failed on page ' + page + ': ' + msg + '. Existing availability was left unchanged.' });
       }
-      const batch = Array.isArray(g.data && g.data.data) ? g.data.data : [];
+      const batch = Array.isArray(g.data && g.data.data) ? g.data.data : null;
+      if (!batch) return res.status(502).json({ success: false, message: 'AccsZone returned an unreadable catalogue page. Existing availability was left unchanged.' });
+      if (!batch.length) { catalogueComplete = true; break; }
       all.push.apply(all, batch);
       const meta = (g.data && g.data.meta) || {};
-      lastPage = Number(meta.last_page || meta.total_pages || 1) || 1;
-      if (!batch.length) break;
+      const lastPage = Number(meta.last_page || meta.total_pages || 0);
+      if ((lastPage > 0 && page >= lastPage) || (lastPage <= 0 && batch.length < 100)) { catalogueComplete = true; break; }
       page += 1;
+      if (page > 80) return res.status(502).json({ success: false, message: 'AccsZone catalogue exceeded the safe pagination limit. Existing availability was left unchanged.' });
       if (page % 25 === 0) await new Promise(function (r) { setTimeout(r, 2100); });
     }
+    if (!catalogueComplete || !all.length) return res.status(502).json({ success: false, message: 'AccsZone catalogue was incomplete or empty. Existing availability was left unchanged.' });
 
     let totalNew = 0, totalUpdated = 0, writeErrors = 0;
     const errorSamples = [];
@@ -648,9 +644,29 @@ async function handleAccszoneSync(req, res) {
       }
     }
 
+    let missingDisabled = 0;
+    if (writeErrors === 0) {
+      const liveKeys = new Set(all.map((item) => { const id = item.id != null ? item.id : item.ad_id; return id == null ? null : 'az_' + id; }).filter(Boolean));
+      const localRows = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data: rows, error } = await supabase.from('products').select('product_key').eq('source', 'accszone').range(offset, offset + 999);
+        if (error) return res.status(500).json({ success: false, message: 'AccsZone synced, but removed-product reconciliation failed. Existing visibility was left unchanged.' });
+        localRows.push(...(rows || []));
+        if (!rows || rows.length < 1000) break;
+      }
+      for (const row of localRows) {
+        const key = String(row.product_key || '');
+        if (!key || liveKeys.has(key)) continue;
+        const { error } = await supabase.from('products').update({ stock_quantity: 0, is_available: false, updated_at: now }).eq('product_key', key).eq('source', 'accszone');
+        if (error) { writeErrors++; if (errorSamples.length < 3) errorSamples.push(error.message); }
+        else missingDisabled++;
+      }
+    }
+
     return res.status(200).json({
       success: true,
       message: 'AccsZone sync complete (products stay hidden until you enable them)',
+      missing_products_disabled: missingDisabled,
       synced: all.length, new_products: totalNew, updated_products: totalUpdated,
       write_errors: writeErrors, error_samples: errorSamples
     });
