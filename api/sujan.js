@@ -153,34 +153,26 @@ async function handleSync(req, res) {
   }
 
   const products = [];
+  let catalogSyncComplete = false;
   for (let page = 1; page <= 50; page++) {
     const apiRes = await fetch(`${BASE}/reseller/v1/products?page=${page}&per_page=100`, {
       method: 'GET',
-      headers: {
-        Authorization: `Bearer ${process.env.SUJAN_API_KEY}`,
-        Accept: 'application/json'
-      }
+      headers: { Authorization: `Bearer ${process.env.SUJAN_API_KEY}`, Accept: 'application/json' }
     });
-
     if (!apiRes.ok) {
       const errorText = await apiRes.text();
-      if (page === 1) {
-        return res.status(apiRes.status).json({
-          success: false,
-          message: `Sujan Department API error: ${apiRes.status}`,
-          details: errorText
-        });
-      }
-      break;
+      return res.status(apiRes.status).json({ success: false, message: `Sujan Department API error on page ${page}: ${apiRes.status}`, details: errorText, catalog_sync_complete: false });
     }
-
     const json = await apiRes.json();
     const batch = Array.isArray(json) ? json : (json.data || json.products || json.data?.data || []);
-    if (!Array.isArray(batch) || !batch.length) break;
+    if (!Array.isArray(batch)) return res.status(502).json({ success: false, message: 'Unexpected Sujan catalogue response; availability unchanged.', catalog_sync_complete: false });
+    if (!batch.length) { catalogSyncComplete = true; break; }
     products.push(...batch);
-    if (batch.length < 100) break;
+    if (batch.length < 100) { catalogSyncComplete = true; break; }
   }
-
+  if (!catalogSyncComplete || !products.length) {
+    return res.status(502).json({ success: false, message: 'Sujan catalogue sync was incomplete or empty. Existing availability was left unchanged.', synced: products.length, catalog_sync_complete: false });
+  }
   // Sujan's docs don't list exact field names (see file header). Log the
   // very first raw product object once per sync so the real field names
   // are visible in Vercel logs — if `price`/`unit_price`/`cost` below are
@@ -278,9 +270,28 @@ async function handleSync(req, res) {
     }
   }
 
+  // Reconcile only after a complete, non-empty supplier catalogue response.
+  const liveProductKeys = new Set(products.map((item) => {
+    const id = item.id ?? item.product_id ?? item.productId;
+    return id == null ? null : `sj_${id}`;
+  }).filter(Boolean));
+  const { data: existingSujanProducts, error: existingSujanError } = await supabase
+    .from('products').select('product_key').eq('source', 'sujandepartment');
+  if (existingSujanError) {
+    console.error('[sujan sync] reconciliation lookup failed:', existingSujanError.message);
+    return res.status(500).json({ success: false, message: 'Catalogue synced, but removed-product reconciliation failed; existing availability was not changed.', synced: products.length, new_products: newCount, updated_products: updatedCount });
+  }
+  let deactivatedCount = 0;
+  const removedKeys = (existingSujanProducts || []).map((row) => row.product_key).filter((key) => key && !liveProductKeys.has(key));
+  for (const productKey of removedKeys) {
+    const { error } = await supabase.from('products').update({ is_available: false, stock_quantity: 0, updated_at: new Date().toISOString() }).eq('product_key', productKey).eq('source', 'sujandepartment');
+    if (error) console.error(`[sujan sync] failed to deactivate removed product ${productKey}:`, error.message);
+    else deactivatedCount++;
+  }
   return res.status(200).json({
     success: true,
     synced: products.length,
+    deactivated_removed_products: deactivatedCount,
     new_products: newCount,
     updated_products: updatedCount,
     zero_price_count: zeroPriceCount,
