@@ -1448,6 +1448,27 @@ async function handleFaddedSync(req, res) {
       });
     }
 
+    // Only reconcile when Fadded pagination was positively verified.
+    let deactivatedRemovedProducts = 0;
+    if (!paginationWarning) {
+      const liveKeys = new Set();
+      for (const item of catalogueProducts) for (const key of aliasKeysFor(item.product_key)) liveKeys.add(key);
+      const existingRows = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data: rows, error } = await supabase.from('products').select('product_key').eq('source', 'fadded').range(offset, offset + 999);
+        if (error) return res.status(500).json({ success: false, message: 'Fadded synced, but removed-product reconciliation could not read local products. Availability was left unchanged.' });
+        existingRows.push(...(rows || []));
+        if (!rows || rows.length < 1000) break;
+      }
+      for (const row of existingRows) {
+        const key = String(row.product_key || '');
+        if (!key || liveKeys.has(key)) continue;
+        const { error } = await supabase.from('products').update({ is_available: false, stock_quantity: 0, updated_at: new Date().toISOString() }).eq('product_key', key).eq('source', 'fadded');
+        if (error) return res.status(500).json({ success: false, message: 'Fadded synced, but a removed product could not be disabled.', deactivated_removed_products: deactivatedRemovedProducts });
+        deactivatedRemovedProducts++;
+      }
+    }
+
     let nudge = { sent: 0 };
     try {
       nudge = await runInactiveNudges(supabase);
@@ -1462,6 +1483,7 @@ async function handleFaddedSync(req, res) {
       pages_fetched: pagesFetched,
       supplier_last_page: expectedLastPage || null,
       pagination_warning: paginationWarning,
+      deactivated_removed_products: deactivatedRemovedProducts,
       new_products: newCount,
       updated_products: updatedCount,
       skipped_products: skippedCount,
