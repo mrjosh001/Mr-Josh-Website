@@ -186,6 +186,7 @@ async function handleSync(req, res) {
   let newCount = 0;
   let updatedCount = 0;
   let zeroPriceCount = 0;
+  let writeErrors = 0;
 
   for (const item of products) {
     const id = item.id ?? item.product_id ?? item.productId;
@@ -207,11 +208,16 @@ async function handleSync(req, res) {
     // available_stock, not stock/in_stock/available_quantity/quantity.
     const stock = readSupplierStock(item);
 
-    const { data: existing } = await supabase
+    const { data: existing, error: lookupError } = await supabase
       .from('products')
       .select('product_key, admin_hidden, name, description, display_description')
       .eq('product_key', productKey)
       .maybeSingle();
+    if (lookupError) {
+      writeErrors++;
+      console.error('[sujan sync] product lookup failed', productKey, lookupError.message);
+      continue;
+    }
 
     if (existing) {
       // EXISTING: always refresh NAME + DESCRIPTION from supplier.
@@ -242,6 +248,7 @@ async function handleSync(req, res) {
         .eq('product_key', productKey);
 
       if (error) {
+        writeErrors++;
         console.error(`Sujan Department update ${productKey}:`, error.message);
       }
     } else {
@@ -263,6 +270,7 @@ async function handleSync(req, res) {
         });
 
       if (error) {
+        writeErrors++;
         console.error(`Sujan Department insert ${productKey}:`, error.message);
       } else {
         newCount++;
@@ -270,22 +278,26 @@ async function handleSync(req, res) {
     }
   }
 
-  // Reconcile only after a complete, non-empty supplier catalogue response.
+  if (writeErrors > 0) return res.status(500).json({ success: false, message: 'Sujan catalogue writes were incomplete. Removed-product reconciliation was skipped to protect live products.', synced: products.length, new_products: newCount, updated_products: updatedCount, write_errors: writeErrors });
+
+  // Reconcile only after a complete, non-empty supplier catalogue response and successful writes.
   const liveProductKeys = new Set(products.map((item) => {
     const id = item.id ?? item.product_id ?? item.productId;
     return id == null ? null : `sj_${id}`;
   }).filter(Boolean));
-  const { data: existingSujanProducts, error: existingSujanError } = await supabase
-    .from('products').select('product_key').eq('source', 'sujandepartment');
-  if (existingSujanError) {
-    console.error('[sujan sync] reconciliation lookup failed:', existingSujanError.message);
-    return res.status(500).json({ success: false, message: 'Catalogue synced, but removed-product reconciliation failed; existing availability was not changed.', synced: products.length, new_products: newCount, updated_products: updatedCount });
+  const existingSujanProducts = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data: rows, error: existingSujanError } = await supabase.from('products').select('product_key')
+      .eq('source', 'sujandepartment').range(offset, offset + 999);
+    if (existingSujanError) return res.status(500).json({ success: false, message: 'Catalogue synced, but removed-product reconciliation failed; existing availability was not changed.', synced: products.length, new_products: newCount, updated_products: updatedCount });
+    existingSujanProducts.push(...(rows || []));
+    if (!rows || rows.length < 1000) break;
   }
   let deactivatedCount = 0;
   const removedKeys = (existingSujanProducts || []).map((row) => row.product_key).filter((key) => key && !liveProductKeys.has(key));
   for (const productKey of removedKeys) {
     const { error } = await supabase.from('products').update({ is_available: false, stock_quantity: 0, updated_at: new Date().toISOString() }).eq('product_key', productKey).eq('source', 'sujandepartment');
-    if (error) console.error(`[sujan sync] failed to deactivate removed product ${productKey}:`, error.message);
+    if (error) return res.status(500).json({ success: false, message: 'Sujan catalogue synced, but a removed product could not be disabled.', deactivated_removed_products: deactivatedCount });
     else deactivatedCount++;
   }
   return res.status(200).json({
