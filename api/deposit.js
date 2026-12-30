@@ -2076,88 +2076,131 @@ async function handleHeleketWebhook(req, res, raw) {
     console.warn('[heleket] webhook reject', verified.reason);
     return res.status(400).json({ success: false, message: 'invalid signature' });
   }
+
   const p = verified.payload;
   const status = String(p.status || p.payment_status || '').toLowerCase();
   const orderId = String(p.order_id || '');
   const uuid = String(p.uuid || '');
 
-  // Only credit final successful payments
-  const success = status === 'paid' || status === 'paid_over';
-  if (!success) {
+  // Heleket marks finalized underpayments as wrong_amount. Credit only final
+  // paid/paid_over/wrong_amount events; intermediate statuses must not credit.
+  const creditableStatus = status === 'paid' || status === 'paid_over' || status === 'wrong_amount';
+  if (!creditableStatus) {
     return res.status(200).json({ success: true, ignored: true, status });
   }
 
-  // Resolve user + amount
   let userId = null;
-  let amountNgn = 0;
+  let requestedNgn = 0;
+  let intentStatus = '';
   try {
-    const { data: intent } = await supabase
+    const { data: intent, error } = await supabase
       .from('deposit_intents')
       .select('user_id, amount_ngn, status')
       .eq('reference', orderId)
       .maybeSingle();
+    if (error) throw error;
     if (intent) {
       userId = intent.user_id;
-      amountNgn = Number(intent.amount_ngn) || 0;
-      if (String(intent.status || '').toLowerCase() === 'credited') {
-        return res.status(200).json({ success: true, duplicate: true });
-      }
+      requestedNgn = Number(intent.amount_ngn) || 0;
+      intentStatus = String(intent.status || '').toLowerCase();
     }
-  } catch (_) {}
+  } catch (e) {
+    console.warn('[heleket] intent lookup failed', e?.message || e);
+  }
+
+  if (intentStatus === 'credited') {
+    return res.status(200).json({ success: true, duplicate: true });
+  }
 
   if (!userId && p.additional_data) {
     try {
       const ad = typeof p.additional_data === 'string' ? JSON.parse(p.additional_data) : p.additional_data;
-      if (ad && ad.user_id) userId = ad.user_id;
-      if (ad && ad.amount_ngn) amountNgn = Number(ad.amount_ngn) || amountNgn;
+      if (ad?.user_id) userId = ad.user_id;
+      if (ad?.amount_ngn) requestedNgn = Number(ad.amount_ngn) || requestedNgn;
     } catch (_) {}
   }
 
-  // Fallback amount from invoice amount when currency is NGN
-  if (!(amountNgn > 0) && p.amount != null) {
-    const n = Number(p.amount);
-    if (!Number.isNaN(n) && n > 0) amountNgn = Math.round(n);
+  if (!userId || !(requestedNgn >= MIN)) {
+    console.error('[heleket] webhook missing user/request amount', orderId, uuid);
+    return res.status(200).json({ success: false, message: 'missing user or request amount' });
   }
 
-  if (!userId || !(amountNgn >= MIN)) {
-    console.error('[heleket] webhook missing user/amount', orderId, uuid);
-    return res.status(200).json({ success: false, message: 'missing user or amount' });
+  // Work out the amount that actually reached the merchant, not the invoice
+  // face value. Heleket's convert.amount is net USDT after commissions when
+  // auto-conversion is enabled. Otherwise use payment_amount_usd adjusted by
+  // merchant_amount/payment_amount, which captures provider commission in
+  // the same payer currency.
+  const cryptoRate = (() => {
+    try {
+      const ad = typeof p.additional_data === 'string' ? JSON.parse(p.additional_data) : p.additional_data;
+      const rate = Number(ad?.rate);
+      return Number.isFinite(rate) && rate > 0 ? rate : 1450;
+    } catch (_) {
+      return 1450;
+    }
+  })();
+
+  const convertAmount = Number(p.convert?.amount);
+  const convertCurrency = String(p.convert?.to_currency || '').toUpperCase();
+  const paymentUsd = Number(p.payment_amount_usd);
+  const paymentAmount = Number(p.payment_amount);
+  const merchantAmount = Number(p.merchant_amount);
+
+  let netUsd = 0;
+  if (convertAmount > 0 && (!convertCurrency || convertCurrency === 'USDT' || convertCurrency === 'USDC')) {
+    // USDT/USDC are treated at USD parity for this NGN wallet conversion.
+    netUsd = convertAmount;
+  } else if (paymentUsd > 0 && paymentAmount > 0 && merchantAmount > 0) {
+    const netRatio = Math.min(1, Math.max(0, merchantAmount / paymentAmount));
+    netUsd = paymentUsd * netRatio;
+  }
+
+  if (!(netUsd > 0) || !Number.isFinite(netUsd)) {
+    console.error('[heleket] cannot safely value actual merchant proceeds', {
+      orderId, uuid, status,
+      hasPaymentUsd: paymentUsd > 0,
+      hasPaymentAmount: paymentAmount > 0,
+      hasMerchantAmount: merchantAmount > 0,
+      hasConvertAmount: convertAmount > 0
+    });
+    // Do not credit the requested amount when the actual net payment cannot
+    // be established. A retry can process the event once provider data exists.
+    return res.status(500).json({ success: false, message: 'Unable to calculate net crypto payment' });
+  }
+
+  const netPaidNgn = Math.floor(netUsd * cryptoRate);
+  const creditNgn = Math.min(requestedNgn, netPaidNgn);
+  if (!(creditNgn >= 1)) {
+    console.warn('[heleket] payment net value below creditable amount', { orderId, netUsd, cryptoRate });
+    return res.status(200).json({ success: true, credited: false, reason: 'net_payment_below_minimum' });
   }
 
   const reference = 'heleket_' + (uuid || orderId);
   try {
-    const credited = await creditUser(userId, amountNgn, reference, 'heleket');
-    if (credited) {
-      try {
-        await supabase.from('deposit_intents').update({
-          status: 'credited',
-          updated_at: new Date().toISOString()
-        }).eq('reference', orderId);
-      } catch (_) {}
-      try {
-        const { data: prof } = await supabase.from('profiles').select('email, full_name, username').eq('id', userId).maybeSingle();
-        if (prof && prof.email) {
-          await sendDepositEmail({
-            to: prof.email,
-            name: prof.full_name || prof.username || 'Customer',
-            amountLabel: '₦' + Number(amountNgn).toLocaleString(),
-            walletLabel: 'NGN wallet',
-            reference
-          });
-        }
-      } catch (e) {
-        console.warn('[heleket] email', e.message || e);
-      }
-      try { await tryPayReferral(userId, amountNgn, reference); } catch (_) {}
+    const credited = await creditUser(userId, creditNgn, reference, 'heleket');
+    if (!credited?.already) {
+      await supabase.from('deposit_intents').update({
+        status: 'credited',
+        updated_at: new Date().toISOString()
+      }).eq('reference', orderId);
     }
+    console.log('[heleket] wallet credited from actual net payment', {
+      orderId, status, requestedNgn, netPaidNgn, creditedNgn: creditNgn, netUsd, cryptoRate
+    });
+    return res.status(200).json({
+      success: true,
+      credited: true,
+      duplicate: !!credited?.already,
+      reference,
+      requested_ngn: requestedNgn,
+      net_paid_ngn: netPaidNgn,
+      credited_ngn: creditNgn
+    });
   } catch (e) {
     console.error('[heleket] credit', e.message || e);
     return res.status(500).json({ success: false, message: 'credit failed' });
   }
-
-  return res.status(200).json({ success: true, credited: true, reference });
 }
-
 
 export default async function handler(req, res) {
   // --- Heleket crypto (before PocketFi raw-body branch) ---
