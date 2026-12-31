@@ -152,6 +152,13 @@ function boot(){
     document.body.insertAdjacentHTML('beforeend', markup);
   }
 
+  // The dashboard may render the panel inside a transformed content wrapper.
+  // Move it to body so position:fixed is anchored to the viewport, not page flow.
+  var supportPanel = document.getElementById('mjSupportPanel');
+  if (supportPanel && supportPanel.parentNode !== document.body) {
+    document.body.appendChild(supportPanel);
+  }
+
   var helpSearch=document.getElementById('mjSupportHelpSearch');
   if(helpSearch){
     helpSearch.addEventListener('input',function(){
@@ -198,6 +205,21 @@ window.openMjSupportPanel = function(opts) {
   }
   var p = document.getElementById('mjSupportPanel');
   if (!p) return;
+  // Always portal the panel to body before opening to avoid transformed
+  // dashboard ancestors trapping the fixed panel in normal page layout.
+  if (p.parentNode !== document.body) document.body.appendChild(p);
+  if (window.matchMedia && window.matchMedia('(max-width: 600px)').matches) {
+    p.style.setProperty('position', 'fixed', 'important');
+    p.style.setProperty('top', 'auto', 'important');
+    p.style.setProperty('left', '12px', 'important');
+    p.style.setProperty('right', '12px', 'important');
+    p.style.setProperty('bottom', '88px', 'important');
+    p.style.setProperty('width', 'auto', 'important');
+    p.style.setProperty('height', 'min(680px, calc(100dvh - 112px))', 'important');
+    p.style.setProperty('max-height', 'calc(100dvh - 112px)', 'important');
+    p.style.setProperty('min-height', '0', 'important');
+    p.style.setProperty('z-index', '100500', 'important');
+  }
   p.classList.add('open');
   p.setAttribute('aria-hidden', 'false');
   mjSupportShowTab('home');
