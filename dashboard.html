@@ -6295,18 +6295,26 @@ window.mjSupportShowTab = function(which) {
   var chat = document.getElementById('mjSupportChat');
   var tNew = document.getElementById('mjTabNew');
   var tPrev = document.getElementById('mjTabPrev');
-  if (which === 'prev' || which === 'home') {
+
+  // The New chat tab calls this function with "new". Treat it as
+  // the new-conversation home view, alongside the legacy "home" alias.
+  if (which === 'new' || which === 'home' || which === 'prev') {
     if (home) home.style.display = '';
-    if (chat) { chat.classList.remove('active'); }
-    if (which === 'prev') {
-      if (tPrev) tPrev.classList.add('active');
-      if (tNew) tNew.classList.remove('active');
+    if (chat) chat.classList.remove('active');
+
+    var showPrevious = which === 'prev';
+    if (tPrev) tPrev.classList.toggle('active', showPrevious);
+    if (tNew) tNew.classList.toggle('active', !showPrevious);
+
+    if (showPrevious) {
       mjSupportLoadPrevious();
     } else {
-      if (tNew) tNew.classList.add('active');
-      if (tPrev) tPrev.classList.remove('active');
+      if (window.mjSupportStopPoll) window.mjSupportStopPoll();
+      window._mjSup.ticketId = null;
     }
+    return;
   }
+
   if (which === 'chat') {
     if (home) home.style.display = 'none';
     if (chat) chat.classList.add('active');
