@@ -96,7 +96,7 @@ function boot(){
   `;
   document.head.appendChild(greyStyle);
 
-  var markup="<div id=\"mjSupportPanel\" class=\"mj-support-panel\" aria-hidden=\"true\">
+  var markup=`<div id=\"mjSupportPanel\" class=\"mj-support-panel\" aria-hidden=\"true\">
   <section id=\"mjSupportWelcome\" class=\"mj-support-screen mj-support-welcome\">
     <header class=\"mj-grey-head\">
       <div class=\"mj-grey-mark\" aria-label=\"MJ HUB\"><span></span></div>
@@ -147,7 +147,7 @@ function boot(){
     </form>
   </section>
 </div>
-";;
+`;
   document.body.insertAdjacentHTML('beforeend',markup);
 
   var helpSearch=document.getElementById('mjSupportHelpSearch');
