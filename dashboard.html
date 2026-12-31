@@ -3078,6 +3078,42 @@ body::after {
 html[data-theme="light"] .logo-word, :root[data-theme="light"] .logo-word{color:#1e3a8a !important;-webkit-text-fill-color:#1e3a8a !important}
 
 
+
+/* MJ HUB floating support: premium customer-facing inbox refresh */
+#mjSupportPanel.mj-support-panel{width:min(470px,calc(100vw - 28px));height:min(760px,calc(100dvh - 104px));min-height:520px;border-radius:25px;background:var(--card,#111722);border:1px solid rgba(148,163,184,.2);box-shadow:0 30px 100px rgba(0,0,0,.5);overflow:hidden}
+#mjSupportPanel .mj-support-panel-head{padding:22px 21px 18px;background:radial-gradient(ellipse at 10% 0%,rgba(76,111,239,.28),transparent 65%),var(--card,#111722);border-bottom:1px solid rgba(148,163,184,.14)}
+#mjSupportPanel .mj-support-agent{width:48px;height:48px;border-radius:16px;background:linear-gradient(145deg,#7793ff,#3e5ed4);box-shadow:0 9px 24px rgba(65,95,220,.28)}
+#mjSupportPanel .mj-support-panel-head h3{font-size:17px;letter-spacing:-.03em}
+#mjSupportPanel .mj-support-panel-head p{font-size:11px;margin-top:5px}
+#mjSupportPanel .mj-support-tabs{padding:13px 18px 0;gap:8px}
+#mjSupportPanel .mj-support-tab{border-radius:12px;padding:11px 13px;font-size:12px;font-weight:750}
+#mjSupportPanel .mj-support-tab.active{background:rgba(91,125,242,.15);border-color:rgba(110,143,255,.35)}
+#mjSupportPanel .mj-support-ticket-list{padding:18px;overflow-y:auto}
+#mjSupportPanel .mj-support-status-row{padding:14px 15px;border-radius:14px;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.16);font-size:12px}
+#mjSupportPanel .mj-support-ticket-list>p{font-size:13px!important;line-height:1.55;margin:17px 2px 12px!important;color:var(--muted)!important}
+#mjSupportPanel .mj-support-cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#mjSupportPanel .mj-cat-btn{padding:12px 9px;border-radius:12px;border:1px solid var(--glass-border,var(--border));background:var(--card-hover,rgba(255,255,255,.035));font-size:12px;font-weight:700;transition:.18s}
+#mjSupportPanel .mj-cat-btn:hover{border-color:var(--primary);transform:translateY(-1px)}
+#mjSupportPanel .mj-support-actions{border-top:1px solid var(--border);padding:12px 0}
+#mjSupportPanel .mj-support-ticket-item{padding:15px 16px;border-radius:15px;margin:0 0 9px;background:var(--card-hover,rgba(255,255,255,.025));border:1px solid var(--border);transition:.18s}
+#mjSupportPanel .mj-support-ticket-item:hover{border-color:var(--primary);background:rgba(91,125,242,.07)}
+#mjSupportPanel .mj-support-ticket-item .t-title{font-size:13px;font-weight:750}
+#mjSupportPanel .mj-support-ticket-item .t-meta{font-size:11px;margin-top:6px}
+#mjSupportPanel .mj-support-chat-view{min-height:0}
+#mjSupportPanel .mj-support-messages{padding:18px;gap:11px;background:rgba(0,0,0,.07)}
+#mjSupportPanel .mj-support-msg{padding:12px 15px;border-radius:16px;font-size:13px;line-height:1.55}
+#mjSupportPanel .mj-support-msg.user{border-bottom-right-radius:5px}
+#mjSupportPanel .mj-support-msg.bot{border-bottom-left-radius:5px}
+#mjSupportPanel .mj-support-compose{padding:13px 15px;gap:9px;background:var(--card,#111722);border-top:1px solid var(--border)}
+#mjSupportPanel .mj-support-compose input[type=text]{border-radius:13px;padding:13px 14px;font-size:13px}
+#mjSupportPanel .mj-support-compose button[type=submit]{border-radius:12px;padding:0 17px;font-weight:800}
+@media(max-width:600px){
+#mjSupportPanel.mj-support-panel{right:0;left:0;top:0;bottom:0;width:100vw;height:100dvh;max-height:100dvh;min-height:0;border-radius:0;border:0;z-index:100500}
+#mjSupportPanel .mj-support-panel-head{padding:calc(20px + env(safe-area-inset-top)) 19px 17px}
+#mjSupportPanel .mj-support-ticket-list{padding:16px 16px calc(22px + env(safe-area-inset-bottom))}
+#mjSupportPanel .mj-support-cats{grid-template-columns:repeat(3,minmax(0,1fr))}
+#mjSupportPanel .mj-support-compose{padding-bottom:calc(13px + env(safe-area-inset-bottom))}
+}
 </style>
 <link rel="stylesheet" href="/css/skeleton.css">
 <script src="/js/skeleton.js" defer></script>
