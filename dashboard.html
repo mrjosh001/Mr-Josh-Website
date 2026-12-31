@@ -4223,6 +4223,22 @@ html[data-theme="light"] .logo-word, :root[data-theme="light"] .logo-word{color:
 
 
 
+<script>
+(function(){
+  var search=document.getElementById('mjSupportHelpSearch');
+  if(!search)return;
+  search.addEventListener('input',function(){
+    var term=String(search.value||'').trim().toLowerCase();
+    [document.getElementById('mjSupportQuickLinks'),document.querySelector('#mjSupportWelcome .mj-grey-featured')].forEach(function(group){
+      if(!group)return;
+      Array.prototype.forEach.call(group.children,function(item){
+        item.style.display=(!term||String(item.textContent||'').toLowerCase().indexOf(term)!==-1)?'':'none';
+      });
+    });
+  });
+})();
+</script>
+
 <div id="support-widget" class="support-widget-container">
     <button id="support-toggle-btn" class="support-toggle-btn" type="button" aria-label="Open support">
         <span class="support-icon"><i class="fa-solid fa-headset"></i></span>
@@ -6624,7 +6640,7 @@ window.mjSupportLoadPrevious = async function() {
       return;
     }
     if (!data || !data.length) {
-      list.innerHTML = '<p style="font-size:12px;color:var(--muted);">No previous conversations yet.</p>';
+      list.innerHTML = '<div class="mj-grey-empty"><div class="mj-grey-empty-icon"><i class="fa-regular fa-message"></i></div><h4>No messages</h4><p>Messages from the team will be shown here</p></div>';
       return;
     }
     list.innerHTML = data.map(function(t) {
