@@ -96,6 +96,34 @@ function boot(){
   `;
   document.head.appendChild(greyStyle);
 
+  // A dedicated viewport backdrop makes the help centre a true modal layer.
+  var overlayStyle = document.createElement('style');
+  overlayStyle.id = 'mj-support-overlay-style';
+  overlayStyle.textContent = `
+    #mjSupportBackdrop{display:none;position:fixed;inset:0;z-index:100499;background:rgba(5,7,12,.48);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);touch-action:manipulation}
+    #mjSupportBackdrop.open{display:block}
+    #mjSupportPanel.mj-support-panel{position:fixed;z-index:100500;max-height:calc(100dvh - 32px);min-height:0}
+    @media(max-width:600px){
+      #mjSupportBackdrop{inset:0 0 0 0}
+      #mjSupportPanel.mj-support-panel{left:12px!important;right:12px!important;top:auto!important;bottom:calc(76px + env(safe-area-inset-bottom))!important;width:auto!important;height:min(680px,calc(100dvh - 104px - env(safe-area-inset-bottom)))!important;max-height:calc(100dvh - 104px - env(safe-area-inset-bottom))!important;min-height:0!important;border-radius:22px!important}
+    }
+    @media(min-width:601px){#mjSupportPanel.mj-support-panel{right:24px;bottom:24px;width:min(430px,calc(100vw - 48px));height:min(720px,calc(100dvh - 48px));border-radius:24px}}
+  `;
+  document.head.appendChild(overlayStyle);
+  var supportBackdrop = document.getElementById('mjSupportBackdrop');
+  if (!supportBackdrop) {
+    supportBackdrop = document.createElement('div');
+    supportBackdrop.id = 'mjSupportBackdrop';
+    supportBackdrop.setAttribute('aria-hidden','true');
+    supportBackdrop.addEventListener('click', function(){ window.closeMjSupportPanel(); });
+    document.body.appendChild(supportBackdrop);
+  }
+  document.addEventListener('keydown', function(event){
+    if (event.key === 'Escape' && document.getElementById('mjSupportPanel')?.classList.contains('open')) {
+      window.closeMjSupportPanel();
+    }
+  });
+
   var markup=`<div id=\"mjSupportPanel\" class=\"mj-support-panel\" aria-hidden=\"true\">
   <section id=\"mjSupportWelcome\" class=\"mj-support-screen mj-support-welcome\">
     <header class=\"mj-grey-head\">
@@ -220,6 +248,9 @@ window.openMjSupportPanel = function(opts) {
     p.style.setProperty('min-height', '0', 'important');
     p.style.setProperty('z-index', '100500', 'important');
   }
+  var backdrop = document.getElementById('mjSupportBackdrop');
+  if (backdrop) { backdrop.classList.add('open'); backdrop.setAttribute('aria-hidden','false'); }
+  document.body.classList.add('mj-support-modal-open');
   p.classList.add('open');
   p.setAttribute('aria-hidden', 'false');
   mjSupportShowTab('home');
@@ -269,6 +300,9 @@ window.closeMjSupportPanel = function() {
   if (!p) return;
   p.classList.remove('open');
   p.setAttribute('aria-hidden', 'true');
+  var backdrop = document.getElementById('mjSupportBackdrop');
+  if (backdrop) { backdrop.classList.remove('open'); backdrop.setAttribute('aria-hidden','true'); }
+  document.body.classList.remove('mj-support-modal-open');
   var floatingWidget = document.getElementById('support-widget');
   if (floatingWidget) floatingWidget.style.visibility = '';
   if (window.mjSupportStopPoll) window.mjSupportStopPoll();
@@ -967,10 +1001,7 @@ window.openSupportLiveChatFromWidget = function() {
 window.openSupportHelpFromWidget = function() {
   var popup = document.getElementById('support-popup');
   if (popup) popup.classList.remove('active');
-  if (typeof switchSection === 'function') switchSection('profile');
-  setTimeout(function() {
-    if (typeof openProfileSubview === 'function') openProfileSubview('help');
-  }, 120);
+  if (typeof window.openMjSupportPanel === 'function') window.openMjSupportPanel();
 };
 
 window.ensureSupportTicket = async function() {
