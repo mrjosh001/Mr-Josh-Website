@@ -20,8 +20,150 @@ function boot(){
   style.textContent="\n.mj-support-panel{display:none;position:fixed;z-index:10050;right:16px;bottom:90px;width:min(460px,calc(100vw - 28px));height:min(720px,calc(100dvh - 112px));min-height:480px;background:var(--card,var(--elevated,#10141d));color:var(--text,#f8fafc);border:1px solid var(--glass-border,var(--border,rgba(148,163,184,.2)));border-radius:24px;box-shadow:0 28px 90px rgba(0,0,0,.48);backdrop-filter:blur(28px) saturate(1.5);-webkit-backdrop-filter:blur(28px) saturate(1.5);flex-direction:column;overflow:hidden}\n.mj-support-panel.open{display:flex;animation:mjSupportPanelIn .2s ease-out}\n@keyframes mjSupportPanelIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}\n.mj-support-panel-head{padding:20px 20px 17px;border-bottom:1px solid var(--border,rgba(148,163,184,.16));display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(145deg,rgba(59,130,246,.22),rgba(17,24,39,.08));position:relative}\n.mj-support-panel-head:after{content:'';position:absolute;left:20px;right:20px;bottom:0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.14),transparent)}\n.mj-support-head-left{display:flex;align-items:center;gap:13px;min-width:0}\n.mj-support-agent{width:46px;height:46px;border-radius:15px;flex-shrink:0;background:linear-gradient(145deg,#6489ff,#3458ce);display:flex;align-items:center;justify-content:center;color:#fff;font-size:19px;box-shadow:0 9px 22px rgba(37,99,235,.28);border:1px solid rgba(255,255,255,.18)}\n.mj-support-panel-head h3{font-size:16px;font-weight:800;margin:0;letter-spacing:-.025em;color:var(--text,#fff)}\n.mj-support-panel-head p{font-size:11px;color:var(--muted,#9ca3af);margin:4px 0 0;display:flex;align-items:center;gap:7px}\n.mj-support-live-dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.17);display:inline-block}\n.mj-support-head-actions{display:flex;gap:7px}\n.mj-support-panel-close{width:36px;height:36px;border-radius:12px;border:1px solid var(--border,rgba(148,163,184,.2));background:rgba(255,255,255,.055);color:var(--text,#fff);cursor:pointer;font-size:19px;display:flex;align-items:center;justify-content:center;transition:background .15s}\n.mj-support-panel-close:hover{background:rgba(255,255,255,.12)}\n.mj-support-tabs{display:flex;gap:7px;padding:12px 18px 0}\n.mj-support-tab{flex:1;padding:10px;border-radius:11px;border:1px solid var(--border,rgba(148,163,184,.16));background:rgba(255,255,255,.025);color:var(--muted,#9ca3af);font-size:12px;font-weight:750;cursor:pointer;font-family:inherit}\n.mj-support-tab.active{background:rgba(91,138,245,.14);color:var(--primary,#60a5fa);border-color:rgba(91,138,245,.35)}\n.mj-support-body{flex:1;min-height:0;display:flex;flex-direction:column}\n.mj-support-ticket-list{flex:1;overflow-y:auto;padding:17px 18px 20px;scrollbar-width:thin}\n.mj-support-status-row{display:flex;flex-wrap:wrap;align-items:center;gap:9px;font-size:12px;font-weight:750;color:var(--text,#fff);padding:13px 14px;border-radius:14px;background:rgba(52,211,153,.075);border:1px solid rgba(52,211,153,.18)}\n.mj-online-dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.15)}\n.mj-support-eta{font-weight:550;color:var(--muted,#9ca3af);font-size:11px;margin-left:auto}\n.mj-support-ticket-list>p{font-size:13px!important;line-height:1.5;color:var(--muted,#9ca3af)!important;margin:17px 2px 11px!important}\n.mj-support-cats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}\n.mj-cat-btn{min-width:0;padding:10px 5px;border:1px solid var(--glass-border,var(--border,rgba(148,163,184,.18)));background:rgba(91,138,245,.075);color:var(--text,#fff);font-size:11px;font-weight:750;border-radius:11px;cursor:pointer;font-family:inherit}\n.mj-cat-btn:hover{border-color:var(--primary,#60a5fa);background:rgba(91,138,245,.14)}\n.mj-support-actions{padding:10px 0;display:flex;flex-wrap:wrap;gap:7px;border-top:1px solid var(--border,rgba(148,163,184,.12))}\n.mj-support-actions button{padding:8px 12px;border-radius:999px;border:1px solid var(--border,rgba(148,163,184,.18));background:var(--bg,rgba(255,255,255,.04));color:var(--text,#fff);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}\n.mj-support-actions button.primary{background:var(--primary,#3b82f6);color:#fff;border-color:transparent}\n.mj-support-ticket-item{padding:14px;border:1px solid var(--border,rgba(148,163,184,.14));border-radius:14px;margin-bottom:9px;cursor:pointer;background:rgba(255,255,255,.025);transition:border-color .15s,background .15s}\n.mj-support-ticket-item:hover{border-color:var(--primary,#60a5fa);background:rgba(91,138,245,.07)}\n.mj-support-ticket-item .t-title{font-size:13px;font-weight:750;color:var(--text,#fff)}\n.mj-support-ticket-item .t-meta{font-size:11px;color:var(--muted,#9ca3af);margin-top:5px}\n.mj-support-chat-view{flex:1;min-height:0;display:none;flex-direction:column}\n.mj-support-chat-view.active{display:flex}\n.mj-support-messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px;background:rgba(0,0,0,.09)}\n.mj-support-msg{max-width:86%;padding:12px 14px;border-radius:15px;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}\n.mj-support-msg.bot{align-self:flex-start;background:var(--card2,#202938);border-bottom-left-radius:5px}\n.mj-support-msg.user{align-self:flex-end;background:var(--primary,#3b82f6);color:#fff;border-bottom-right-radius:5px}\n.mj-support-msg.sys{align-self:center;background:transparent;color:var(--muted,#9ca3af);font-size:12px;text-align:center;max-width:95%}\n.mj-support-receipt{display:block;margin-top:5px;text-align:right;font-size:10px;line-height:1.2;color:rgba(255,255,255,.72)}\n.mj-support-receipt.read{color:#dbeafe;font-weight:800}\n.mj-support-receipt.sent{color:rgba(255,255,255,.6)}\n.mj-support-compose{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--border,rgba(148,163,184,.15));background:var(--card,var(--elevated,#10141d))}\n.mj-support-compose input[type=text]{flex:1;min-width:0;padding:12px 13px;border-radius:12px;border:1px solid var(--border,rgba(148,163,184,.2));background:var(--bg,rgba(255,255,255,.05));color:var(--text,#fff);font:inherit;font-size:13px;outline:none}\n.mj-support-compose input[type=text]:focus{border-color:var(--primary,#60a5fa)}\n.mj-support-compose button[type=submit]{padding:0 16px;border:0;border-radius:11px;background:var(--primary,#3b82f6);color:#fff;font-size:12px;font-weight:800;cursor:pointer}\n.mj-support-compose .mj-attach-btn{width:42px;flex:0 0 42px;border:1px solid var(--border,rgba(148,163,184,.18));border-radius:11px;background:transparent;color:var(--text,#fff);font-size:17px}\n@media(max-width:600px){.mj-support-panel{right:8px;bottom:8px;width:calc(100vw - 16px);height:calc(100dvh - 16px);min-height:0;border-radius:23px}.mj-support-panel-head{padding:21px 18px 17px}.mj-support-tabs{padding:12px 14px 0}.mj-support-ticket-list{padding:15px 14px 18px}.mj-support-cats{grid-template-columns:repeat(3,minmax(0,1fr))}.mj-support-eta{width:100%;margin-left:16px}.mj-support-compose{padding-bottom:max(12px,env(safe-area-inset-bottom))}}\n@media(prefers-reduced-motion:reduce){.mj-support-panel,.mj-support-panel *{animation:none!important;transition:none!important}}\n";
   document.head.appendChild(style);
 
-  var markup="<div id=\"mjSupportPanel\" class=\"mj-support-panel\" aria-hidden=\"true\">\n  <div class=\"mj-support-panel-head\">\n    <div class=\"mj-support-head-left\">\n      <div class=\"mj-support-agent\"><i class=\"fa-solid fa-headset\"></i></div>\n      <div>\n        <h3>MJ Hub Support</h3>\n        <p id=\"mjSupportStatus\"><span class=\"mj-support-live-dot\"></span> Online · replies in a few hours</p>\n      </div>\n    </div>\n    <div class=\"mj-support-head-actions\">\n      <button type=\"button\" class=\"mj-support-panel-close\" onclick=\"mjSupportToggleExpand()\" aria-label=\"Expand chat\">⤢</button>\n      <button type=\"button\" class=\"mj-support-panel-close\" onclick=\"closeMjSupportPanel()\" aria-label=\"Close\">×</button>\n    </div>\n  </div>\n  <div class=\"mj-support-tabs\">\n    <button type=\"button\" class=\"mj-support-tab active\" id=\"mjTabNew\" onclick=\"mjSupportShowTab('new')\">New chat</button>\n    <button type=\"button\" class=\"mj-support-tab\" id=\"mjTabPrev\" onclick=\"mjSupportShowTab('prev')\">Previous</button>\n  </div>\n  <div class=\"mj-support-body\">\n    <div id=\"mjSupportHome\" class=\"mj-support-ticket-list\">\n      <div class=\"mj-support-status-row\">\n        <span class=\"mj-online-dot\"></span>\n        <span>Support desk online</span>\n        <span class=\"mj-support-eta\">Usually replies within a few hours</span>\n      </div>\n      <p style=\"font-size:13px;color:var(--muted);margin:10px 0 8px;\">Choose a topic or start a new chat. Keep your Customer ID ready.</p>\n      <div class=\"mj-support-cats\">\n        <button type=\"button\" class=\"mj-cat-btn\" onclick=\"mjSupportStartNew('Deposit / payment')\">Deposit</button>\n        <button type=\"button\" class=\"mj-cat-btn\" onclick=\"mjSupportStartNew('Order issue')\">Order</button>\n        <button type=\"button\" class=\"mj-cat-btn\" onclick=\"mjSupportStartNew('SMS number')\">SMS</button>\n        <button type=\"button\" class=\"mj-cat-btn\" onclick=\"mjSupportStartNew('Account')\">Account</button>\n        <button type=\"button\" class=\"mj-cat-btn\" onclick=\"mjSupportStartNew('Other')\">Other</button>\n      </div>\n      <button type=\"button\" class=\"mj-support-actions\" style=\"width:100%;display:block;padding:0;border:none;background:none;margin-top:10px;\" onclick=\"mjSupportStartNew()\">\n        <span style=\"display:block;width:100%;padding:14px;border-radius:14px;background:var(--primary);color:#fff;font-weight:800;font-size:13px;text-align:center;\">Start new chat</span>\n      </button>\n      <a href=\"support.html\" style=\"display:block;text-align:center;margin-top:10px;font-size:12px;font-weight:700;color:var(--primary);text-decoration:none;\">Open full Support Desk →</a>\n      <div id=\"mjPrevTicketList\" style=\"margin-top:12px;\"></div>\n    </div>\n    <div id=\"mjSupportChat\" class=\"mj-support-chat-view\">\n      <div style=\"padding:8px 12px;font-size:12px;\">\n        <button type=\"button\" onclick=\"mjSupportShowTab('home')\" style=\"background:none;border:none;color:var(--primary);font-weight:700;cursor:pointer;font-family:inherit;padding:0;\">← Back</button>\n        <span id=\"mjChatTicketLabel\" style=\"color:var(--muted);margin-left:8px;\"></span>\n      </div>\n      <div class=\"mj-support-messages\" id=\"mjSupportMessages\"></div>\n      <div class=\"mj-support-actions\" id=\"mjSupportQuickActions\"></div>\n      <form class=\"mj-support-compose\" onsubmit=\"return mjSupportSend(event)\">\n        <input type=\"file\" id=\"mjSupportFiles\" accept=\"image/*\" multiple hidden>\n        <button type=\"button\" class=\"mj-attach-btn\" onclick=\"document.getElementById('mjSupportFiles').click()\" aria-label=\"Attach image\">📎</button>\n        <input type=\"text\" id=\"mjSupportInput\" placeholder=\"Type your message…\" maxlength=\"1000\" autocomplete=\"off\">\n        <button type=\"submit\">Send</button>\n      </form>\n    </div>\n  </div>\n</div>\n";
+  var greyStyle=document.createElement('style');
+  greyStyle.id='mj-grey-support-experience';
+  greyStyle.textContent=`
+  #mjSupportPanel.mj-support-panel{width:min(430px,calc(100vw - 24px));height:min(760px,calc(100dvh - 28px));min-height:540px;right:12px;bottom:12px;padding:0;border:1px solid rgba(255,255,255,.09);border-radius:27px;background:#101113;color:#f5f5f5;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 28px 100px rgba(0,0,0,.58);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  #mjSupportPanel .mj-support-screen{min-height:0;flex:1;overflow:hidden;background:#101113}
+  #mjSupportPanel .mj-support-welcome{display:flex;flex-direction:column}
+  #mjSupportPanel .mj-grey-head{height:68px;flex:0 0 68px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.055)}
+  #mjSupportPanel .mj-grey-mark{width:34px;height:34px;border:3px solid #c9cbd0;border-radius:50%;position:relative;display:grid;place-items:center;opacity:.9}
+  #mjSupportPanel .mj-grey-mark:before{content:"";position:absolute;width:15px;height:15px;border:3px solid #c9cbd0;border-right-color:transparent;border-radius:50%;transform:rotate(-35deg)}
+  #mjSupportPanel .mj-grey-mark span{width:8px;height:3px;background:#c9cbd0;position:absolute;right:-1px;top:14px}
+  #mjSupportPanel .mj-grey-head-actions,#mjSupportPanel .mj-grey-avatars{display:flex;align-items:center}
+  #mjSupportPanel .mj-grey-head-actions{gap:13px}
+  #mjSupportPanel .mj-grey-avatars span{width:29px;height:29px;margin-left:-7px;border:2px solid #101113;border-radius:50%;display:grid;place-items:center;background:#454950;color:#fff;font-size:9px;font-weight:800}
+  #mjSupportPanel .mj-grey-avatars span:first-child{margin-left:0;background:#686d76}
+  #mjSupportPanel .mj-grey-avatars span:nth-child(2){background:#3c5960}
+  #mjSupportPanel .mj-grey-avatars span:nth-child(3){background:#725a4d}
+  #mjSupportPanel .mj-grey-round-btn{width:37px;height:37px;flex:0 0 37px;border-radius:50%;border:1px solid rgba(255,255,255,.1);background:#1b1d20;color:#e8e8e8;display:grid;place-items:center;font-size:23px;line-height:1;cursor:pointer}
+  #mjSupportPanel .mj-grey-round-btn i{font-size:14px}
+  #mjSupportPanel .mj-grey-home-scroll{overflow-y:auto;min-height:0;flex:1;padding:23px 21px 25px;scrollbar-width:thin}
+  #mjSupportPanel .mj-grey-greeting{margin:3px 0 24px}
+  #mjSupportPanel .mj-grey-greeting p{margin:0 0 7px;color:#b9bbc0;font-size:15px}
+  #mjSupportPanel .mj-grey-greeting p strong{color:#fff;font-weight:750}
+  #mjSupportPanel .mj-grey-greeting h2{margin:0;font-size:29px;line-height:1.18;letter-spacing:-1.1px;font-weight:760;color:#fff}
+  #mjSupportPanel .mj-grey-primary-links{border:1px solid #303236;border-radius:15px;overflow:hidden;background:#151619}
+  #mjSupportPanel .mj-grey-link-row{width:100%;min-height:58px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;border:0;border-bottom:1px solid #303236;background:transparent;color:#f4f4f5;text-decoration:none;font-family:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+  #mjSupportPanel .mj-grey-link-row:last-child{border-bottom:0}
+  #mjSupportPanel .mj-grey-link-row i{font-size:17px;color:#aeb1b8}
+  #mjSupportPanel .mj-grey-send-link{width:100%;padding:18px 2px 17px;border:0;background:transparent;color:#f5f5f5;display:flex;justify-content:space-between;align-items:center;font-family:inherit;font-size:14px;font-weight:650;text-align:left;cursor:pointer}
+  #mjSupportPanel .mj-grey-send-link span,#mjSupportPanel .mj-grey-inbox-cta span{font-size:25px;color:#b8bbc0;line-height:1}
+  #mjSupportPanel .mj-grey-search-wrap{margin:0 0 10px}
+  #mjSupportPanel .mj-grey-search{height:48px;padding:0 14px;display:flex;align-items:center;gap:10px;border:1px solid #303236;border-radius:12px;background:#17181b}
+  #mjSupportPanel .mj-grey-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#f4f4f5;font-family:inherit;font-size:13px}
+  #mjSupportPanel .mj-grey-search input::placeholder{color:#898c93}
+  #mjSupportPanel .mj-grey-search i{color:#a6a9af;font-size:14px}
+  #mjSupportPanel .mj-grey-quick-links{border:1px solid #303236;border-radius:13px;overflow:hidden;background:#151619}
+  #mjSupportPanel .mj-grey-quick-links a{min-height:46px;padding:10px 13px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #2a2c30;color:#d8d9dc;text-decoration:none;font-size:11px;line-height:1.4}
+  #mjSupportPanel .mj-grey-quick-links a:last-child{border-bottom:0}
+  #mjSupportPanel .mj-grey-quick-links a span{font-size:19px;color:#8e9299}
+  #mjSupportPanel .mj-grey-featured{margin-top:22px}
+  #mjSupportPanel .mj-grey-section-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:12px;font-weight:750;color:#f0f0f1}
+  #mjSupportPanel .mj-grey-section-title a{color:#aeb8ca;text-decoration:none;font-size:10px}
+  #mjSupportPanel .mj-grey-article{display:block;padding:14px;margin-bottom:9px;border:1px solid #303236;border-radius:13px;background:#17181b;text-decoration:none}
+  #mjSupportPanel .mj-grey-article strong{display:block;margin-bottom:5px;color:#f4f4f5;font-size:12px}
+  #mjSupportPanel .mj-grey-article span{display:block;color:#a4a6ad;font-size:10px;line-height:1.5}
+  #mjSupportPanel .mj-support-inbox-screen{display:flex;flex-direction:column}
+  #mjSupportPanel .mj-grey-inbox-head{height:70px;flex:0 0 70px;padding:0 16px;display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:8px;border-bottom:1px solid rgba(255,255,255,.06)}
+  #mjSupportPanel .mj-grey-inbox-head h3{margin:0;text-align:center;font-size:16px;font-weight:700;color:#f5f5f5}
+  #mjSupportPanel .mj-grey-inbox-actions{display:flex;gap:7px}
+  #mjSupportPanel .mj-grey-inbox-content{flex:1;min-height:0;overflow-y:auto;padding:18px}
+  #mjSupportPanel .mj-grey-inbox-cta{margin:0 18px 20px;min-height:51px;padding:0 16px;border:0;border-radius:13px;background:#d7d8da;color:#17181b;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:750;cursor:pointer}
+  #mjSupportPanel .mj-grey-inbox-cta span{color:#55585e}
+  #mjSupportPanel .mj-grey-empty{position:absolute;left:20px;right:20px;top:50%;transform:translateY(-50%);text-align:center;pointer-events:none}
+  #mjSupportPanel .mj-grey-empty-icon{width:58px;height:58px;margin:0 auto 19px;border:1px solid #34363a;border-radius:19px;display:grid;place-items:center;color:#b8bbc0;font-size:24px;background:#191a1d}
+  #mjSupportPanel .mj-grey-empty h4{margin:0 0 7px;font-size:17px;color:#f5f5f5}
+  #mjSupportPanel .mj-grey-empty p{margin:0;color:#9b9da4;font-size:12px}
+  #mjSupportPanel .mj-support-ticket-list{position:relative}
+  #mjSupportPanel .mj-support-ticket-item{border:1px solid #303236;background:#17181b;border-radius:13px;padding:14px;margin-bottom:9px}
+  #mjSupportPanel .mj-support-ticket-item .t-title{color:#f5f5f5}
+  #mjSupportPanel .mj-support-ticket-item .t-meta{color:#9b9da4}
+  #mjSupportPanel .mj-grey-chat-head{height:68px;flex:0 0 68px;padding:0 14px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #2b2d31}
+  #mjSupportPanel .mj-grey-chat-head>div{flex:1;min-width:0}
+  #mjSupportPanel .mj-grey-chat-head h3{margin:0;font-size:14px;color:#f5f5f5}
+  #mjSupportPanel .mj-grey-chat-head p{margin:3px 0 0;font-size:10px;color:#9b9da4}
+  #mjSupportPanel .mj-grey-chat-label{padding:9px 15px;color:#9b9da4;font-size:11px}
+  #mjSupportPanel .mj-support-chat-view{flex-direction:column;background:#101113}
+  #mjSupportPanel .mj-support-chat-view.active{display:flex}
+  #mjSupportPanel .mj-support-messages{background:#101113}
+  #mjSupportPanel .mj-support-msg.bot{background:#222429;color:#f3f3f4}
+  #mjSupportPanel .mj-support-compose{background:#151619;border-top:1px solid #303236}
+  #mjSupportPanel .mj-support-compose input[type=text]{background:#202226;color:#f4f4f5;border-color:#393b40}
+  #mjSupportPanel .mj-support-compose button[type=submit]{background:#d7d8da;color:#17181b}
+  #mjSupportPanel .mj-support-actions{padding:10px 14px}
+  @media(max-width:600px){#mjSupportPanel.mj-support-panel{right:0;bottom:0;width:100vw;height:100dvh;max-height:100dvh;min-height:0;border-radius:0;border:0;padding-bottom:env(safe-area-inset-bottom)}#mjSupportPanel .mj-grey-home-scroll{padding:22px 20px 32px}#mjSupportPanel .mj-grey-inbox-cta{margin-bottom:calc(16px + env(safe-area-inset-bottom))}}
+  `;
+  document.head.appendChild(greyStyle);
+
+  var markup=`<div id=\"mjSupportPanel\" class=\"mj-support-panel\" aria-hidden=\"true\">
+  <section id=\"mjSupportWelcome\" class=\"mj-support-screen mj-support-welcome\">
+    <header class=\"mj-grey-head\">
+      <div class=\"mj-grey-mark\" aria-label=\"MJ HUB\"><span></span></div>
+      <div class=\"mj-grey-head-actions\">
+        <div class=\"mj-grey-avatars\" aria-label=\"Support team\"><span>J</span><span>M</span><span>S</span></div>
+        <button type=\"button\" class=\"mj-grey-round-btn\" onclick=\"closeMjSupportPanel()\" aria-label=\"Close support\">×</button>
+      </div>
+    </header>
+    <div class=\"mj-grey-home-scroll\">
+      <div class=\"mj-grey-greeting\"><p>Hello <strong id=\"mjSupportGreetingName\">there</strong> 👋,</p><h2>How can we help?</h2></div>
+      <div class=\"mj-grey-primary-links\">
+        <button type=\"button\" class=\"mj-grey-link-row\" onclick=\"mjSupportShowTab('inbox')\"><span>Messages</span><i class=\"fa-regular fa-message\"></i></button>
+        <a class=\"mj-grey-link-row\" href=\"/faq.html\"><span>Help</span><i class=\"fa-regular fa-circle-question\"></i></a>
+      </div>
+      <button type=\"button\" class=\"mj-grey-send-link\" onclick=\"mjSupportStartNew()\">Send us a message <span>›</span></button>
+      <div class=\"mj-grey-search-wrap\"><label class=\"mj-grey-search\"><input id=\"mjSupportHelpSearch\" type=\"search\" placeholder=\"Search for help\" aria-label=\"Search for help\"><i class=\"fa-solid fa-magnifying-glass\"></i></label></div>
+      <div class=\"mj-grey-quick-links\" id=\"mjSupportQuickLinks\">
+        <a href=\"/faq.html\">How to contact MJ HUB Support <span>›</span></a>
+        <a href=\"/faq.html\">FAQs on wallet funding <span>›</span></a>
+        <a href=\"/faq.html\">How to resolve a failed order <span>›</span></a>
+        <a href=\"/faq.html\">How to manage your account <span>›</span></a>
+      </div>
+      <div class=\"mj-grey-featured\"><div class=\"mj-grey-section-title\">Popular help articles <a href=\"/faq.html\">View all</a></div>
+        <a class=\"mj-grey-article\" href=\"/faq.html\"><strong>How to fund your MJ HUB wallet</strong><span>Steps for adding funds and tracking your payment.</span></a>
+        <a class=\"mj-grey-article\" href=\"/faq.html\"><strong>What to do when an order is delayed</strong><span>How to check order status and contact our team.</span></a>
+      </div>
+    </div>
+  </section>
+  <section id=\"mjSupportHome\" class=\"mj-support-screen mj-support-inbox-screen\" style=\"display:none\">
+    <header class=\"mj-grey-inbox-head\">
+      <button type=\"button\" class=\"mj-grey-round-btn\" onclick=\"mjSupportShowTab('home')\" aria-label=\"Back to support home\">‹</button>
+      <h3>Messages</h3>
+      <div class=\"mj-grey-inbox-actions\"><button type=\"button\" class=\"mj-grey-round-btn\" onclick=\"mjSupportStartNew()\" aria-label=\"Compose message\"><i class=\"fa-regular fa-pen-to-square\"></i></button><button type=\"button\" class=\"mj-grey-round-btn\" onclick=\"closeMjSupportPanel()\" aria-label=\"Close\">×</button></div>
+    </header>
+    <div class=\"mj-support-ticket-list mj-grey-inbox-content\"><div id=\"mjPrevTicketList\"></div></div>
+    <button type=\"button\" class=\"mj-grey-inbox-cta\" onclick=\"mjSupportStartNew()\">Send us a message <span>›</span></button>
+  </section>
+  <section id=\"mjSupportChat\" class=\"mj-support-chat-view mj-support-screen\">
+    <header class=\"mj-grey-chat-head\"><button type=\"button\" class=\"mj-grey-round-btn\" onclick=\"mjSupportShowTab('inbox')\" aria-label=\"Back to messages\">‹</button><div><h3>Messages</h3><p id=\"mjSupportStatus\">MJ HUB Support</p></div><button type=\"button\" class=\"mj-grey-round-btn\" onclick=\"closeMjSupportPanel()\" aria-label=\"Close\">×</button></header>
+    <div class=\"mj-grey-chat-label\" id=\"mjChatTicketLabel\"></div>
+    <div class=\"mj-support-messages\" id=\"mjSupportMessages\"></div>
+    <div class=\"mj-support-actions\" id=\"mjSupportQuickActions\"></div>
+    <form class=\"mj-support-compose\" onsubmit=\"return mjSupportSend(event)\">
+      <input type=\"file\" id=\"mjSupportFiles\" accept=\"image/*\" multiple hidden>
+      <button type=\"button\" class=\"mj-attach-btn\" onclick=\"document.getElementById('mjSupportFiles').click()\" aria-label=\"Attach image\">📎</button>
+      <input type=\"text\" id=\"mjSupportInput\" placeholder=\"Type your message…\" maxlength=\"1000\" autocomplete=\"off\">
+      <button type=\"submit\">Send</button>
+    </form>
+  </section>
+</div>
+`;
   document.body.insertAdjacentHTML('beforeend',markup);
+
+  var helpSearch=document.getElementById('mjSupportHelpSearch');
+  if(helpSearch){
+    helpSearch.addEventListener('input',function(){
+      var term=String(helpSearch.value||'').trim().toLowerCase();
+      var groups=[document.getElementById('mjSupportQuickLinks'),document.querySelector('#mjSupportWelcome .mj-grey-featured')];
+      groups.forEach(function(group){
+        if(!group)return;
+        Array.prototype.forEach.call(group.children,function(item){
+          var match=!term||String(item.textContent||'').toLowerCase().indexOf(term)!==-1;
+          item.style.display=match?'':'none';
+        });
+      });
+    });
+  }
 
   var URL='https://atczodlljmlayvldxfmv.supabase.co';
   var KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI";
@@ -57,7 +199,15 @@ window.openMjSupportPanel = function(opts) {
   p.classList.add('open');
   p.setAttribute('aria-hidden', 'false');
   mjSupportShowTab('home');
-  mjSupportLoadPrevious();
+  try {
+    window.mjSupportClient.auth.getSession().then(function(sessionResult) {
+      var sessionUser = sessionResult && sessionResult.data && sessionResult.data.session && sessionResult.data.session.user;
+      var meta = sessionUser && sessionUser.user_metadata || {};
+      var displayName = String(meta.full_name || meta.name || (sessionUser && sessionUser.email ? sessionUser.email.split('@')[0] : 'there')).trim().split(/\s+/)[0];
+      var greeting = document.getElementById('mjSupportGreetingName');
+      if (greeting) greeting.textContent = displayName || 'there';
+    }).catch(function () {});
+  } catch (e) {}
   try {
     if (opts && opts.ticketId && typeof mjSupportOpenTicket === 'function') {
       setTimeout(function() { mjSupportOpenTicket(opts.ticketId); }, 120);
@@ -99,24 +249,28 @@ window.closeMjSupportPanel = function() {
 };
 
 window.mjSupportShowTab = function(which) {
-  var home = document.getElementById('mjSupportHome');
+  var welcome = document.getElementById('mjSupportWelcome');
+  var inbox = document.getElementById('mjSupportHome');
   var chat = document.getElementById('mjSupportChat');
-  var tNew = document.getElementById('mjTabNew');
-  var tPrev = document.getElementById('mjTabPrev');
-  if (which === 'prev' || which === 'home') {
-    if (home) home.style.display = '';
-    if (chat) { chat.classList.remove('active'); }
-    if (which === 'prev') {
-      if (tPrev) tPrev.classList.add('active');
-      if (tNew) tNew.classList.remove('active');
-      mjSupportLoadPrevious();
-    } else {
-      if (tNew) tNew.classList.add('active');
-      if (tPrev) tPrev.classList.remove('active');
-    }
+  if (which === 'home') {
+    if (welcome) welcome.style.display = 'flex';
+    if (inbox) inbox.style.display = 'none';
+    if (chat) chat.classList.remove('active');
+    if (window.mjSupportStopPoll) window.mjSupportStopPoll();
+    if (window._mjSup) window._mjSup.ticketId = null;
+    return;
+  }
+  if (which === 'inbox' || which === 'prev') {
+    if (welcome) welcome.style.display = 'none';
+    if (inbox) inbox.style.display = 'flex';
+    if (chat) chat.classList.remove('active');
+    if (window.mjSupportStopPoll) window.mjSupportStopPoll();
+    if (which === 'prev' || which === 'inbox') mjSupportLoadPrevious();
+    return;
   }
   if (which === 'chat') {
-    if (home) home.style.display = 'none';
+    if (welcome) welcome.style.display = 'none';
+    if (inbox) inbox.style.display = 'none';
     if (chat) chat.classList.add('active');
   }
 };
@@ -354,7 +508,7 @@ window.mjSupportLoadPrevious = async function() {
       return;
     }
     if (!data || !data.length) {
-      list.innerHTML = '<p style="font-size:12px;color:var(--muted);">No previous conversations yet.</p>';
+      list.innerHTML = '<div class="mj-grey-empty"><div class="mj-grey-empty-icon"><i class="fa-regular fa-message"></i></div><h4>No messages</h4><p>Messages from the team will be shown here</p></div>';
       return;
     }
     list.innerHTML = data.map(function(t) {
