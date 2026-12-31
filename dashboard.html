@@ -6451,12 +6451,25 @@ window.openMjSupportPanel = function(opts) {
 
 window.closeMjSupportPanel = function() {
   var p = document.getElementById('mjSupportPanel');
+  var backdrop = document.getElementById('mjSupportBackdrop');
   var floatingSupport = document.getElementById('support-widget');
+
+  // Close both layers. This dashboard-level handler intentionally mirrors
+  // the shared support controller because it is loaded later and owns the
+  // final global function reference.
+  if (p) {
+    p.classList.remove('open');
+    p.setAttribute('aria-hidden', 'true');
+    p.style.setProperty('display', 'none', 'important');
+    p.style.removeProperty('z-index');
+  }
+  if (backdrop) {
+    backdrop.classList.remove('open');
+    backdrop.setAttribute('aria-hidden', 'true');
+    backdrop.style.setProperty('display', 'none', 'important');
+  }
+  document.body.classList.remove('mj-support-modal-open');
   if (floatingSupport) floatingSupport.style.visibility = '';
-  if (!p) return;
-  p.style.zIndex = '';
-  p.classList.remove('open');
-  p.setAttribute('aria-hidden', 'true');
   if (window.mjSupportStopPoll) window.mjSupportStopPoll();
 };
 
