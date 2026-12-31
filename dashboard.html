@@ -5532,31 +5532,61 @@ function initSupportWidget() {
     const inAppChatButton = document.getElementById('supportInAppChatButton');
     if (!widget || !btn || !popup) return;
 
-    // Bind the in-app handoff here instead of relying on an inline HTML handler.
-    // This keeps the tap path reliable on iOS Safari and prevents drag/touch
-    // handling on the floating widget from swallowing the selection.
+    // Load the shared chat controller before opening the already-rendered panel.
+    // The dashboard ships panel markup in HTML, so the controller must adopt it.
     if (inAppChatButton && !inAppChatButton.dataset.mjBound) {
         inAppChatButton.dataset.mjBound = '1';
         inAppChatButton.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
             popup.classList.remove('active');
-            window.setTimeout(() => {
-                const panel = document.getElementById('mjSupportPanel');
-                if (!panel) {
-                    console.error('[support] in-app panel markup is missing');
-                    return;
-                }
-                if (typeof window.openMjSupportPanel === 'function') {
-                    window.openMjSupportPanel();
-                } else {
-                    panel.classList.add('open');
-                    panel.setAttribute('aria-hidden', 'false');
-                    if (typeof window.mjSupportShowTab === 'function') window.mjSupportShowTab('home');
-                }
-                panel.style.zIndex = '100001';
-                widget.style.visibility = 'hidden';
-            }, 0);
+
+            if (!window.__mjSupportChatPromise) {
+                window.__mjSupportChatPromise = new Promise((resolve, reject) => {
+                    if (typeof window.openMjSupportPanel === 'function') {
+                        resolve();
+                        return;
+                    }
+                    const existingScript = document.querySelector('script[data-mj-support-chat]');
+                    if (existingScript) {
+                        existingScript.addEventListener('load', resolve, { once: true });
+                        existingScript.addEventListener('error', reject, { once: true });
+                        return;
+                    }
+                    const script = document.createElement('script');
+                    script.src = '/js/mj-support-chat.js';
+                    script.async = true;
+                    script.dataset.mjSupportChat = '1';
+                    script.onload = resolve;
+                    script.onerror = () => reject(new Error('Support chat could not be loaded'));
+                    document.head.appendChild(script);
+                });
+            }
+
+            window.__mjSupportChatPromise.then(() => {
+                let attempts = 0;
+                const openWhenReady = () => {
+                    if (typeof window.openMjSupportPanel === 'function') {
+                        window.openMjSupportPanel();
+                        const panel = document.getElementById('mjSupportPanel');
+                        if (panel) {
+                            panel.style.zIndex = '100001';
+                            widget.style.visibility = 'hidden';
+                        }
+                        return;
+                    }
+                    if (++attempts < 40) {
+                        window.setTimeout(openWhenReady, 100);
+                    } else {
+                        console.error('[support] chat controller did not initialize');
+                        widget.style.visibility = '';
+                    }
+                };
+                openWhenReady();
+            }).catch((error) => {
+                console.error('[support] unable to open in-app chat', error);
+                widget.style.visibility = '';
+            });
         });
     }
 
