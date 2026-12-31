@@ -4255,7 +4255,7 @@ html[data-theme="light"] .logo-word, :root[data-theme="light"] .logo-word{color:
             </div>
         </div>
         <div class="support-popup-body">
-            <button type="button" class="support-channel-item" onclick="openSupportLiveChatFromWidget(event)" style="width:100%;cursor:pointer;font:inherit;text-align:left;border:1px solid var(--border);background:var(--bg);">
+            <button type="button" id="supportInAppChatButton" class="support-channel-item" style="width:100%;cursor:pointer;font:inherit;text-align:left;border:1px solid var(--border);background:var(--bg);">
                 <div class="channel-icon-wrap" style="background:rgba(91,138,245,0.15);color:var(--primary);"><i class="fa-solid fa-comments"></i></div>
                 <div class="channel-info"><h4>In-app chat</h4><p>Message our team here</p></div>
             </button>
@@ -5529,7 +5529,36 @@ function initSupportWidget() {
     const btn = document.getElementById('support-toggle-btn');
     const popup = document.getElementById('support-popup');
     const close = document.getElementById('support-close-btn');
+    const inAppChatButton = document.getElementById('supportInAppChatButton');
     if (!widget || !btn || !popup) return;
+
+    // Bind the in-app handoff here instead of relying on an inline HTML handler.
+    // This keeps the tap path reliable on iOS Safari and prevents drag/touch
+    // handling on the floating widget from swallowing the selection.
+    if (inAppChatButton && !inAppChatButton.dataset.mjBound) {
+        inAppChatButton.dataset.mjBound = '1';
+        inAppChatButton.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            popup.classList.remove('active');
+            window.setTimeout(() => {
+                const panel = document.getElementById('mjSupportPanel');
+                if (!panel) {
+                    console.error('[support] in-app panel markup is missing');
+                    return;
+                }
+                if (typeof window.openMjSupportPanel === 'function') {
+                    window.openMjSupportPanel();
+                } else {
+                    panel.classList.add('open');
+                    panel.setAttribute('aria-hidden', 'false');
+                    if (typeof window.mjSupportShowTab === 'function') window.mjSupportShowTab('home');
+                }
+                panel.style.zIndex = '100001';
+                widget.style.visibility = 'hidden';
+            }, 0);
+        });
+    }
 
     let isDragging = false;
     let hasMoved = false;
@@ -6331,6 +6360,8 @@ window._mjSup = {
 
 window.openMjSupportPanel = function(opts) {
   opts = opts || {};
+  var floatingSupport = document.getElementById('support-widget');
+  if (floatingSupport) floatingSupport.style.visibility = 'hidden';
   if (!opts.ticketId) {
     try { opts.ticketId = new URLSearchParams(window.location.search).get('supportTicket'); } catch (e) {}
   }
@@ -6374,7 +6405,10 @@ window.openMjSupportPanel = function(opts) {
 
 window.closeMjSupportPanel = function() {
   var p = document.getElementById('mjSupportPanel');
+  var floatingSupport = document.getElementById('support-widget');
+  if (floatingSupport) floatingSupport.style.visibility = '';
   if (!p) return;
+  p.style.zIndex = '';
   p.classList.remove('open');
   p.setAttribute('aria-hidden', 'true');
   if (window.mjSupportStopPoll) window.mjSupportStopPoll();
