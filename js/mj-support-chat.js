@@ -5,7 +5,7 @@ if(window.__mjSharedSupportReady) return;
 window.__mjSharedSupportReady=true;
 
 function boot(){
-  if(document.getElementById('mjSupportPanel')) return;
+  var existingPanel = document.getElementById('mjSupportPanel');
   if(!window.supabase){
     var lib=document.createElement('script');
     lib.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
@@ -148,7 +148,9 @@ function boot(){
   </section>
 </div>
 `;
-  document.body.insertAdjacentHTML('beforeend',markup);
+  if (!existingPanel && !document.getElementById('mjSupportPanel')) {
+    document.body.insertAdjacentHTML('beforeend', markup);
+  }
 
   var helpSearch=document.getElementById('mjSupportHelpSearch');
   if(helpSearch){
@@ -245,6 +247,8 @@ window.closeMjSupportPanel = function() {
   if (!p) return;
   p.classList.remove('open');
   p.setAttribute('aria-hidden', 'true');
+  var floatingWidget = document.getElementById('support-widget');
+  if (floatingWidget) floatingWidget.style.visibility = '';
   if (window.mjSupportStopPoll) window.mjSupportStopPoll();
 };
 
