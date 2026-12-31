@@ -47,7 +47,7 @@ function boot(){
   #mjSupportPanel .mj-grey-link-row{width:100%;min-height:58px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;border:0;border-bottom:1px solid #303236;background:transparent;color:#f4f4f5;text-decoration:none;font-family:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
   #mjSupportPanel .mj-grey-link-row:last-child{border-bottom:0}
   #mjSupportPanel .mj-grey-link-row i{font-size:17px;color:#aeb1b8}
-  #mjSupportPanel .mj-grey-send-link{width:100%;padding:18px 2px 17px;border:0;background:transparent;color:#f5f5f5;display:flex;justify-content:space-between;align-items:center;font:650 14px inherit;text-align:left;cursor:pointer}
+  #mjSupportPanel .mj-grey-send-link{width:100%;padding:18px 2px 17px;border:0;background:transparent;color:#f5f5f5;display:flex;justify-content:space-between;align-items:center;font-family:inherit;font-size:14px;font-weight:650;text-align:left;cursor:pointer}
   #mjSupportPanel .mj-grey-send-link span,#mjSupportPanel .mj-grey-inbox-cta span{font-size:25px;color:#b8bbc0;line-height:1}
   #mjSupportPanel .mj-grey-search-wrap{margin:0 0 10px}
   #mjSupportPanel .mj-grey-search{height:48px;padding:0 14px;display:flex;align-items:center;gap:10px;border:1px solid #303236;border-radius:12px;background:#17181b}
@@ -203,7 +203,7 @@ window.openMjSupportPanel = function(opts) {
     window.mjSupportClient.auth.getSession().then(function(sessionResult) {
       var sessionUser = sessionResult && sessionResult.data && sessionResult.data.session && sessionResult.data.session.user;
       var meta = sessionUser && sessionUser.user_metadata || {};
-      var displayName = String(meta.full_name || meta.name || (sessionUser && sessionUser.email ? sessionUser.email.split('@')[0] : 'there')).trim().split(/\\s+/)[0];
+      var displayName = String(meta.full_name || meta.name || (sessionUser && sessionUser.email ? sessionUser.email.split('@')[0] : 'there')).trim().split(/\s+/)[0];
       var greeting = document.getElementById('mjSupportGreetingName');
       if (greeting) greeting.textContent = displayName || 'there';
     }).catch(function () {});
