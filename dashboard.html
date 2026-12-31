@@ -3108,11 +3108,11 @@ html[data-theme="light"] .logo-word, :root[data-theme="light"] .logo-word{color:
 #mjSupportPanel .mj-support-compose input[type=text]{border-radius:13px;padding:13px 14px;font-size:13px}
 #mjSupportPanel .mj-support-compose button[type=submit]{border-radius:12px;padding:0 17px;font-weight:800}
 @media(max-width:600px){
-#mjSupportPanel.mj-support-panel{right:0;left:0;top:0;bottom:0;width:100vw;height:100dvh;max-height:100dvh;min-height:0;border-radius:0;border:0;z-index:100500}
-#mjSupportPanel .mj-support-panel-head{padding:calc(20px + env(safe-area-inset-top)) 19px 17px}
-#mjSupportPanel .mj-support-ticket-list{padding:16px 16px calc(22px + env(safe-area-inset-bottom))}
-#mjSupportPanel .mj-support-cats{grid-template-columns:repeat(3,minmax(0,1fr))}
-#mjSupportPanel .mj-support-compose{padding-bottom:calc(13px + env(safe-area-inset-bottom))}
+ #mjSupportPanel.mj-support-panel{position:fixed!important;top:auto!important;left:12px!important;right:12px!important;bottom:calc(76px + env(safe-area-inset-bottom))!important;width:auto!important;height:min(680px,calc(100dvh - 104px - env(safe-area-inset-bottom)))!important;max-height:calc(100dvh - 104px - env(safe-area-inset-bottom))!important;min-height:0!important;border-radius:22px!important;border:1px solid rgba(255,255,255,.09)!important;z-index:100500!important}
+ #mjSupportPanel .mj-support-panel-head{padding:calc(20px + env(safe-area-inset-top)) 19px 17px}
+ #mjSupportPanel .mj-support-ticket-list{padding:16px 16px calc(22px + env(safe-area-inset-bottom))}
+ #mjSupportPanel .mj-support-cats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #mjSupportPanel .mj-support-compose{padding-bottom:calc(13px + env(safe-area-inset-bottom))}
 }
 </style>
 <link rel="stylesheet" href="/css/skeleton.css">
@@ -6397,6 +6397,22 @@ window.openMjSupportPanel = function(opts) {
   }
   var p = document.getElementById('mjSupportPanel');
   if (!p) return;
+  // The legacy dashboard handler must portal the support UI out of page flow.
+  if (p.parentNode !== document.body) document.body.appendChild(p);
+  p.style.setProperty('position','fixed','important');
+  p.style.setProperty('z-index','100500','important');
+  p.style.setProperty('display','flex','important');
+  if (window.matchMedia && window.matchMedia('(max-width:600px)').matches) {
+    p.style.setProperty('top','auto','important');
+    p.style.setProperty('left','12px','important');
+    p.style.setProperty('right','12px','important');
+    p.style.setProperty('bottom','calc(76px + env(safe-area-inset-bottom))','important');
+    p.style.setProperty('width','auto','important');
+    p.style.setProperty('height','min(680px,calc(100dvh - 104px - env(safe-area-inset-bottom)))','important');
+    p.style.setProperty('max-height','calc(100dvh - 104px - env(safe-area-inset-bottom))','important');
+    p.style.setProperty('min-height','0','important');
+    p.style.setProperty('border-radius','22px','important');
+  }
   p.classList.add('open');
   p.setAttribute('aria-hidden', 'false');
   mjSupportShowTab('home');
@@ -7156,10 +7172,7 @@ window.openSupportLiveChatFromWidget = function(e) {
 window.openSupportHelpFromWidget = function() {
   var popup = document.getElementById('support-popup');
   if (popup) popup.classList.remove('active');
-  if (typeof switchSection === 'function') switchSection('profile');
-  setTimeout(function() {
-    if (typeof openProfileSubview === 'function') openProfileSubview('help');
-  }, 120);
+  if (typeof window.openMjSupportPanel === 'function') window.openMjSupportPanel();
 };
 
 window.ensureSupportTicket = async function() {
