@@ -44,14 +44,14 @@ function boot(){
   #mjSupportPanel .mj-grey-greeting p strong{color:#fff;font-weight:750}
   #mjSupportPanel .mj-grey-greeting h2{margin:0;font-size:29px;line-height:1.18;letter-spacing:-1.1px;font-weight:760;color:#fff}
   #mjSupportPanel .mj-grey-primary-links{border:1px solid #303236;border-radius:15px;overflow:hidden;background:#151619}
-  #mjSupportPanel .mj-grey-link-row{width:100%;min-height:58px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;border:0;border-bottom:1px solid #303236;background:transparent;color:#f4f4f5;text-decoration:none;font:600 14px inherit;text-align:left;cursor:pointer}
+  #mjSupportPanel .mj-grey-link-row{width:100%;min-height:58px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;border:0;border-bottom:1px solid #303236;background:transparent;color:#f4f4f5;text-decoration:none;font-family:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
   #mjSupportPanel .mj-grey-link-row:last-child{border-bottom:0}
   #mjSupportPanel .mj-grey-link-row i{font-size:17px;color:#aeb1b8}
   #mjSupportPanel .mj-grey-send-link{width:100%;padding:18px 2px 17px;border:0;background:transparent;color:#f5f5f5;display:flex;justify-content:space-between;align-items:center;font:650 14px inherit;text-align:left;cursor:pointer}
   #mjSupportPanel .mj-grey-send-link span,#mjSupportPanel .mj-grey-inbox-cta span{font-size:25px;color:#b8bbc0;line-height:1}
   #mjSupportPanel .mj-grey-search-wrap{margin:0 0 10px}
   #mjSupportPanel .mj-grey-search{height:48px;padding:0 14px;display:flex;align-items:center;gap:10px;border:1px solid #303236;border-radius:12px;background:#17181b}
-  #mjSupportPanel .mj-grey-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#f4f4f5;font:13px inherit}
+  #mjSupportPanel .mj-grey-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#f4f4f5;font-family:inherit;font-size:13px}
   #mjSupportPanel .mj-grey-search input::placeholder{color:#898c93}
   #mjSupportPanel .mj-grey-search i{color:#a6a9af;font-size:14px}
   #mjSupportPanel .mj-grey-quick-links{border:1px solid #303236;border-radius:13px;overflow:hidden;background:#151619}
@@ -150,6 +150,21 @@ function boot(){
 ";;
   document.body.insertAdjacentHTML('beforeend',markup);
 
+  var helpSearch=document.getElementById('mjSupportHelpSearch');
+  if(helpSearch){
+    helpSearch.addEventListener('input',function(){
+      var term=String(helpSearch.value||'').trim().toLowerCase();
+      var groups=[document.getElementById('mjSupportQuickLinks'),document.querySelector('#mjSupportWelcome .mj-grey-featured')];
+      groups.forEach(function(group){
+        if(!group)return;
+        Array.prototype.forEach.call(group.children,function(item){
+          var match=!term||String(item.textContent||'').toLowerCase().indexOf(term)!==-1;
+          item.style.display=match?'':'none';
+        });
+      });
+    });
+  }
+
   var URL='https://atczodlljmlayvldxfmv.supabase.co';
   var KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Y3pvZGxsam1sYXl2bGR4Zm12Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUwNzUyMzgsImV4cCI6MjEwMDY1MTIzOH0.ufthD-p7BmeD_B7xyuMM6PNPL8DmcL4AtRYgg-MuoLI";
   window.mjSupportClient=window.supabase.createClient(URL,KEY,{
@@ -185,12 +200,13 @@ window.openMjSupportPanel = function(opts) {
   p.setAttribute('aria-hidden', 'false');
   mjSupportShowTab('home');
   try {
-    var sessionResult = await window.mjSupportClient.auth.getSession();
-    var sessionUser = sessionResult && sessionResult.data && sessionResult.data.session && sessionResult.data.session.user;
-    var meta = sessionUser && sessionUser.user_metadata || {};
-    var displayName = String(meta.full_name || meta.name || (sessionUser && sessionUser.email ? sessionUser.email.split('@')[0] : 'there')).trim().split(/\\s+/)[0];
-    var greeting = document.getElementById('mjSupportGreetingName');
-    if (greeting) greeting.textContent = displayName || 'there';
+    window.mjSupportClient.auth.getSession().then(function(sessionResult) {
+      var sessionUser = sessionResult && sessionResult.data && sessionResult.data.session && sessionResult.data.session.user;
+      var meta = sessionUser && sessionUser.user_metadata || {};
+      var displayName = String(meta.full_name || meta.name || (sessionUser && sessionUser.email ? sessionUser.email.split('@')[0] : 'there')).trim().split(/\\s+/)[0];
+      var greeting = document.getElementById('mjSupportGreetingName');
+      if (greeting) greeting.textContent = displayName || 'there';
+    }).catch(function () {});
   } catch (e) {}
   try {
     if (opts && opts.ticketId && typeof mjSupportOpenTicket === 'function') {
