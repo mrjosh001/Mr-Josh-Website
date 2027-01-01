@@ -2997,9 +2997,9 @@ function escapeHtmlForEmail(str) {
 /** Same brand template as the deposit-notification email (pocketfi.js) —
  * dark/light adaptive, logo, blue CTA — with the admin's plain-text body
  * dropped in (HTML-escaped, line breaks kept) instead of an amount card. */
-function buildBroadcastEmailHtml({ name, subject, message }) {
+function buildBroadcastEmailHtml({ name, subject, message, imageUrl }) {
   const safeName = escapeHtmlForEmail(String(name || '').trim() || 'there');
-  const bodyHtml = escapeHtmlForEmail(message)
+  const bodyHtml = escapeHtmlForEmail(message || '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     .split(/\n{2,}/)
@@ -3016,7 +3016,8 @@ function buildBroadcastEmailHtml({ name, subject, message }) {
       return `<p class="text-body" style="margin:0 0 14px;font-size:16px;line-height:1.65;color:#1e293b;">${block.replace(/\n/g, '<br>')}</p>`;
     })
     .join('');
-
+  const safeImageUrl = /^https:\/\//i.test(String(imageUrl || '')) ? escapeHtmlForEmail(String(imageUrl)) : '';
+  const imageHtml = safeImageUrl ? '<div style="margin:22px 0;text-align:center;"><img src="' + safeImageUrl + '" alt="" width="560" style="display:block;width:100%;max-width:560px;height:auto;margin:0 auto;border:0;border-radius:12px;"></div>' : '';
   const appUrl = (process.env.APP_URL || process.env.SITE_URL || 'https://www.mjhub.store').replace(/\/$/, '');
   const year = new Date().getFullYear();
   const unsubUrl = `${appUrl}/dashboard.html?unsubscribe=1`;
@@ -3083,7 +3084,7 @@ function buildBroadcastEmailHtml({ name, subject, message }) {
         <tr>
           <td style="padding:28px 28px 8px;">
             <p class="text-strong" style="margin:0 0 16px;font-size:18px;font-weight:700;color:#0f172a;">Hi ${safeName},</p>
-            ${bodyHtml}
+            ${imageHtml}<div>${bodyHtml}</div>
             <p class="text-body" style="margin:20px 0 8px;font-size:16px;line-height:1.65;color:#1e293b;">Need quick support?</p>
             <p class="text-body" style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#1e293b;">If you have an issue, a question, or need help with your account, our support team is available. Use Chat with Support below, or open in-app support on your dashboard.</p>
             <p class="text-body" style="margin:0 0 6px;font-size:15px;line-height:1.6;color:#1e293b;">Thank you for choosing <strong class="accent" style="color:#1d4ed8;">MJ HUB</strong>.</p>
@@ -3220,12 +3221,12 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
  * Resend batch (up to 50). On quota, returns quotaHit so caller can switch
  * to Mailtrap for the remaining recipients only (no double-send).
  */
-async function sendResendBatch({ chunk, subject, message, from, apiKey }) {
+async function sendResendBatch({ chunk, subject, message, imageUrl, from, apiKey }) {
   const payload = chunk.map((r) => ({
     from,
     to: [r.email],
     subject,
-    html: buildBroadcastEmailHtml({ name: r.full_name, subject, message })
+    html: buildBroadcastEmailHtml({ name: r.full_name, subject, message, imageUrl })
   }));
   try {
     const resp = await fetch('https://api.resend.com/emails/batch', {
@@ -3252,10 +3253,29 @@ async function sendResendBatch({ chunk, subject, message, from, apiKey }) {
   }
 }
 
+
+async function emailBroadcastUploadImage(body) {
+ const match = String(body.image_data || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+ if (!match) return { status:400, body:{success:false,message:'Choose a valid JPG, PNG or WebP image.'} };
+ const buffer = Buffer.from(match[2],'base64');
+ if (!buffer.length || buffer.length > 2*1024*1024) return {status:400,body:{success:false,message:'Image must be 2 MB or smaller.'}};
+ const ext = match[1] === 'image/jpeg' ? 'jpg' : match[1].split('/')[1];
+ const path = 'broadcast/' + Date.now() + '-' + Math.random().toString(36).slice(2,9) + '.' + ext;
+ try {
+  try { await supabase.storage.createBucket('email-broadcast-assets',{public:true,fileSizeLimit:2*1024*1024}); } catch (_) {}
+  const up = await supabase.storage.from('email-broadcast-assets').upload(path,buffer,{contentType:match[1],upsert:false});
+  if (up.error) throw up.error;
+  const pub = supabase.storage.from('email-broadcast-assets').getPublicUrl(path);
+  if (!pub?.data?.publicUrl) throw new Error('Could not create public image URL');
+  return {status:200,body:{success:true,url:pub.data.publicUrl}};
+ } catch(e) { console.error('[email_broadcast] image upload failed',e); return {status:500,body:{success:false,message:'Photo upload failed: '+(e.message||'storage error')}}; }
+}
+
 async function emailBroadcastTest(body, admin) {
   const subject = String(body.subject || '').trim() || 'MJ Hub update';
   const message = String(body.message || body.body || '').trim();
-  if (!message) return { status: 400, body: { success: false, message: 'Body is required' } };
+  const imageUrl = String(body.image_url || '').trim();
+  if (!message && !imageUrl) return { status: 400, body: { success: false, message: 'Body or image is required' } };
 
   const to = String((admin && admin.email) || (admin && admin.profile && admin.profile.email) || '').trim();
   if (!to) {
@@ -3281,7 +3301,8 @@ async function emailBroadcastTest(body, admin) {
   const html = buildBroadcastEmailHtml({
     name: (admin && admin.profile && admin.profile.full_name) || 'Admin',
     subject,
-    message
+    message,
+    imageUrl
   });
 
   // Prefer order: Resend → Mailtrap (only one succeeds)
@@ -3323,7 +3344,8 @@ async function emailBroadcastTest(body, admin) {
 async function emailBroadcastOne(body) {
   const subject = String(body.subject || '').trim() || 'MJ Hub update';
   const message = String(body.message || body.body || '').trim();
-  if (!message) return { status: 400, body: { success: false, message: 'Body is required' } };
+  const imageUrl = String(body.image_url || '').trim();
+  if (!message && !imageUrl) return { status: 400, body: { success: false, message: 'Body or image is required' } };
 
   let to = String(body.to || body.email || '').trim();
   let name = String(body.name || body.full_name || '').trim();
@@ -3357,7 +3379,7 @@ async function emailBroadcastOne(body) {
     };
   }
 
-  const html = buildBroadcastEmailHtml({ name: name || 'there', subject, message });
+  const html = buildBroadcastEmailHtml({ name: name || 'there', subject, message, imageUrl });
   const prefer = resendKey ? 'resend' : 'mailtrap';
   let result = await sendOneEmail({
     provider: prefer,
@@ -3425,7 +3447,8 @@ async function emailBroadcastPreview() {
 async function emailBroadcastSend(body) {
   const subject = String(body.subject || '').trim() || 'MJ Hub update';
   const message = String(body.message || body.body || '').trim();
-  if (!message) return { status: 400, body: { success: false, message: 'Body is required' } };
+  const imageUrl = String(body.image_url || '').trim();
+  if (!message && !imageUrl) return { status: 400, body: { success: false, message: 'Body or image is required' } };
 
   const resendKey = process.env.RESEND_API_KEY;
   const mailtrapKey = process.env.MAILTRAP_API_TOKEN || process.env.MAILTRAP_API_KEY;
@@ -3501,7 +3524,7 @@ async function emailBroadcastSend(body) {
   while (i < recipients.length) {
     if (provider === 'resend' && resendKey) {
       const chunk = recipients.slice(i, i + BATCH_SIZE);
-      const batch = await sendResendBatch({ chunk, subject, message, from: fromResend, apiKey: resendKey });
+      const batch = await sendResendBatch({ chunk, subject, message, imageUrl, from: fromResend, apiKey: resendKey });
       if (batch.ok) {
         sent += batch.sent;
         failed += batch.failed;
@@ -3538,7 +3561,7 @@ async function emailBroadcastSend(body) {
     } else {
       // Mailtrap one-by-one
       const r = recipients[i];
-      const html = buildBroadcastEmailHtml({ name: r.full_name, subject, message });
+      const html = buildBroadcastEmailHtml({ name: r.full_name, subject, message, imageUrl });
       const one = await sendOneEmail({
         provider: 'mailtrap',
         to: r.email,
@@ -4272,7 +4295,8 @@ export default async function handler(req, res) {
       else if (action === 'delete') result = await couponDeleteHandle(body);
       else result = { status: 400, body: { success: false, message: 'Unknown coupon action. Use "list", "create", "update", or "delete".' } };
     } else if (resource === 'email_broadcast') {
-      if (action === 'preview') result = await emailBroadcastPreview();
+      if (action === 'upload_image') result = await emailBroadcastUploadImage(body);
+      else if (action === 'preview') result = await emailBroadcastPreview();
       else if (action === 'send') result = await emailBroadcastSend(body);
       else if (action === 'test') result = await emailBroadcastTest(body, admin);
       else if (action === 'one' || action === 'send_one' || action === 'single') result = await emailBroadcastOne(body);
