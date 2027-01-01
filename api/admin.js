@@ -3160,10 +3160,10 @@ function parseFromAddress(raw, fallbackEmail) {
  *   MAILTRAP_SMTP_HOST (default bulk.smtp.mailtrap.io)
  *   MAILTRAP_SMTP_PORT (default 587)
  *   MAILTRAP_SMTP_USER (default api)
- *   MAILTRAP_SMTP_PASSWORD (Bulk Stream SMTP password/token)
+ *   MAILTRAP_SMTP_PASSWORD (optional override; defaults to MAILTRAP_API_TOKEN)
  */
 async function sendMailtrapBulkSmtp({ to, name, subject, html, from }) {
-  const password = String(process.env.MAILTRAP_SMTP_PASSWORD || '').trim();
+  const password = String(process.env.MAILTRAP_SMTP_PASSWORD || process.env.MAILTRAP_API_TOKEN || process.env.MAILTRAP_API_KEY || '').trim();
   if (!password) {
     return {
       ok: false,
@@ -3211,7 +3211,7 @@ async function sendMailtrapBulkSmtp({ to, name, subject, html, from }) {
       ok: false,
       provider: 'mailtrap_smtp',
       quotaHit: false,
-      uncertain: true,
+      uncertain: !Number(error?.responseCode),
       error: 'Mailtrap Bulk SMTP failed: ' + String(error?.message || error).slice(0, 1000)
     };
   } finally {
