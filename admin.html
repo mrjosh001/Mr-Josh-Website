@@ -2237,9 +2237,9 @@ tbody tr:last-child td { border-bottom: 0 !important; }
  <textarea id="emailBroadcastBody" rows="6" placeholder="Plain text only — no HTML. Line breaks are kept as written." maxlength="5000"></textarea>
  </div>
  <div class="field" style="max-width:520px;">
- <label>Add photo or promotional banner</label>
- <input type="file" id="emailBroadcastImage" accept="image/jpeg,image/png,image/webp" />
- <div class="price-note">JPG, PNG or WebP, maximum 2 MB. The photo appears inside the email.</div>
+ <label>Add photos or promotional banners</label>
+ <input type="file" id="emailBroadcastImage" accept="image/jpeg,image/png,image/webp" multiple />
+ <div class="price-note">Add multiple JPG, PNG or WebP images, up to 2 MB each. Choose where each image appears in the email.</div>
  <div id="emailBroadcastImagePreview" style="display:none;margin-top:10px;"></div>
  </div>
  <div id="emailBroadcastMsg" style="font-size:13px;margin:4px 0 12px;"></div>
@@ -7237,34 +7237,48 @@ function emailHistoryGo(step) {
 }
 
 /* EMAIL BROADCAST (Resend, real email to all customers) */
-let emailBroadcastImageUrl = '';
+let emailBroadcastImages = [];
 function emailBroadcastFields() {
- return { subject: document.getElementById('emailBroadcastSubject').value.trim(), body: document.getElementById('emailBroadcastBody').value.trim(), image_url: emailBroadcastImageUrl };
+ return { subject: document.getElementById('emailBroadcastSubject').value.trim(), body: document.getElementById('emailBroadcastBody').value.trim(), image_urls: emailBroadcastImages };
 }
 async function handleEmailBroadcastImageChange() {
- const input = document.getElementById('emailBroadcastImage'), file = input && input.files && input.files[0];
- const preview = document.getElementById('emailBroadcastImagePreview'), msg = document.getElementById('emailBroadcastMsg');
- emailBroadcastImageUrl = '';
- if (preview) { preview.style.display = 'none'; preview.innerHTML = ''; }
- if (!file) return;
- if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 2*1024*1024) { input.value=''; msg.style.color='var(--danger,#f87171)'; msg.textContent='Choose a JPG, PNG or WebP image no larger than 2 MB.'; return; }
- input.disabled = true; msg.style.color='var(--muted)'; msg.textContent='Uploading photo…';
- try {
-  const reader = new FileReader();
-  const dataUrl = await new Promise((resolve,reject)=>{ reader.onload=()=>resolve(reader.result); reader.onerror=reject; reader.readAsDataURL(file); });
-  const data = await callEmailBroadcast('upload_image',{image_data:dataUrl});
-  emailBroadcastImageUrl = data.url;
-  preview.innerHTML = '<img src="'+escapeHtml(data.url)+'" alt="Email photo preview" style="display:block;max-width:100%;max-height:220px;border-radius:12px;border:1px solid var(--border)"><button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="removeEmailBroadcastImage()">Remove photo</button>';
-  preview.style.display='block'; msg.style.color='#34d399'; msg.textContent='Photo added. It will appear inside the email.';
- } catch(e) { input.value=''; msg.style.color='var(--danger,#f87171)'; msg.textContent=e.message||'Photo upload failed.'; }
- finally { input.disabled=false; }
+ const input=document.getElementById('emailBroadcastImage'), files=Array.from(input?.files||[]), preview=document.getElementById('emailBroadcastImagePreview'), msg=document.getElementById('emailBroadcastMsg');
+ if(!files.length) return;
+ if(files.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>2*1024*1024)){
+  input.value=''; msg.style.color='var(--danger,#f87171)'; msg.textContent='Each photo must be JPG, PNG or WebP and no larger than 2 MB.'; return;
+ }
+ input.disabled=true; msg.style.color='var(--muted)'; msg.textContent='Uploading photos…';
+ try{
+  const added=[];
+  for(const file of files){
+   const reader=new FileReader();
+   const dataUrl=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
+   const data=await callEmailBroadcast('upload_image',{image_data:dataUrl});
+   added.push({url:data.url,position:'middle',after_paragraph:1});
+  }
+  emailBroadcastImages=emailBroadcastImages.concat(added);
+  renderEmailBroadcastImages();
+  msg.style.color='#34d399'; msg.textContent=added.length+' photo(s) added. Set each photo position below.';
+ }catch(e){msg.style.color='var(--danger,#f87171)';msg.textContent=e.message||'Photo upload failed.';}
+ finally{input.disabled=false;input.value='';}
 }
-function removeEmailBroadcastImage() {
- emailBroadcastImageUrl='';
- const input=document.getElementById('emailBroadcastImage'), preview=document.getElementById('emailBroadcastImagePreview');
- if(input) input.value='';
- if(preview){preview.style.display='none';preview.innerHTML='';}
+function renderEmailBroadcastImages(){
+ const preview=document.getElementById('emailBroadcastImagePreview');
+ if(!preview)return;
+ if(!emailBroadcastImages.length){preview.style.display='none';preview.innerHTML='';return;}
+ preview.innerHTML=emailBroadcastImages.map((img,i)=>{
+  const options='<option value="top">Top of email</option><option value="middle">After paragraph</option><option value="bottom">Bottom of email</option>';
+  return '<div style="display:flex;gap:10px;align-items:center;padding:10px;margin:8px 0;border:1px solid var(--border);border-radius:12px;flex-wrap:wrap;">'+
+   '<img src="'+escapeHtml(img.url)+'" alt="Email image '+(i+1)+'" style="width:92px;height:68px;object-fit:cover;border-radius:8px;">'+
+   '<div style="flex:1;min-width:150px;"><label style="display:block;font-size:12px;margin-bottom:5px;">Image '+(i+1)+' placement</label><select data-image-position="'+i+'" onchange="updateEmailBroadcastImagePosition('+i+',this.value)" style="width:100%;"><option value="top" '+(img.position==='top'?'selected':'')+'>Top of email</option><option value="middle" '+(img.position==='middle'?'selected':'')+'>After paragraph</option><option value="bottom" '+(img.position==='bottom'?'selected':'')+'>Bottom of email</option></select>'+
+   (img.position==='middle'?'<label style="display:block;font-size:12px;margin:7px 0 4px;">After which paragraph?</label><select onchange="updateEmailBroadcastImageParagraph('+i+',this.value)" style="width:100%;">'+[1,2,3,4,5,6,7,8,9,10].map(n=>'<option value="'+n+'" '+((img.after_paragraph||1)===n?'selected':'')+'>Paragraph '+n+'</option>').join('')+'</select>':'')+
+   '<button type="button" class="btn btn-ghost btn-sm" style="margin-top:7px;" onclick="removeEmailBroadcastImage('+i+')">Remove</button></div></div>';
+ }).join('');
+ preview.style.display='block';
 }
+function updateEmailBroadcastImagePosition(i,value){if(emailBroadcastImages[i]){emailBroadcastImages[i].position=value;renderEmailBroadcastImages();}}
+function updateEmailBroadcastImageParagraph(i,value){if(emailBroadcastImages[i])emailBroadcastImages[i].after_paragraph=Number(value)||1;}
+function removeEmailBroadcastImage(i){emailBroadcastImages.splice(i,1);renderEmailBroadcastImages();}
 document.getElementById('emailBroadcastImage')?.addEventListener('change',handleEmailBroadcastImageChange);
 
 async function callEmailBroadcast(action, extra) {
@@ -7288,7 +7302,7 @@ async function sendEmailToOneCustomer() {
  const body = (document.getElementById('emailOneBody')?.value || '').trim();
  if (!to) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Enter the customer email or Customer ID.'; return; }
  if (!subject) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Subject is required.'; return; }
- if (!body && !image_url) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Add a message or photo.'; return; }
+ if (!body && !image_urls.length) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Add a message or photo.'; return; }
  if (!confirm('Send this email to ' + to + '?')) return;
  const btn = document.getElementById('emailOneSendBtn');
  if (btn) btn.disabled = true;
@@ -7336,15 +7350,15 @@ function refreshAdminDashboard() {
 
 async function sendEmailBroadcastTest() {
  const msgEl = document.getElementById('emailBroadcastMsg');
- const { subject, body, image_url } = emailBroadcastFields();
+ const { subject, body, image_urls } = emailBroadcastFields();
  if (!subject) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Subject is required.'; return; }
- if (!body && !image_url) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Add a message or photo.'; return; }
+ if (!body && !image_urls.length) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Add a message or photo.'; return; }
  const testBtn = document.getElementById('emailBroadcastTestBtn');
  if (testBtn) testBtn.disabled = true;
  msgEl.style.color = 'var(--muted)';
  msgEl.textContent = 'Sending test to your admin email…';
  try {
-   const data = await callEmailBroadcast('test', { subject, body, image_url });
+   const data = await callEmailBroadcast('test', { subject, body, image_urls });
    msgEl.style.color = '#34d399';
    msgEl.textContent = 'Test sent to ' + (data.to || 'your admin email') + '. Check inbox (and spam).';
  } catch (e) {
@@ -7357,10 +7371,10 @@ async function sendEmailBroadcastTest() {
 
 async function sendEmailBroadcast() {
  const msgEl = document.getElementById('emailBroadcastMsg');
- const { subject, body, image_url } = emailBroadcastFields();
+ const { subject, body, image_urls } = emailBroadcastFields();
 
  if (!subject) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Subject is required.'; return; }
- if (!body && !image_url) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Add a message or photo.'; return; }
+ if (!body && !image_urls.length) { msgEl.style.color = 'var(--danger,#f87171)'; msgEl.textContent = 'Add a message or photo.'; return; }
 
  if (!confirm('Send this email to every subscribed customer? This cannot be undone.')) return;
 
@@ -7372,7 +7386,7 @@ async function sendEmailBroadcast() {
  msgEl.textContent = 'Sending… this can take a moment for a large customer list.';
 
  try {
- const data = await callEmailBroadcast('send', { subject, body, image_url });
+ const data = await callEmailBroadcast('send', { subject, body, image_urls });
  msgEl.style.color = 'var(--muted)';
  msgEl.innerHTML = `Sent <strong style="color:var(--text,#fff);">${data.sent}</strong>, failed <strong style="color:var(--text,#fff);">${data.failed}</strong> (of ${data.total}).`;
  document.getElementById('emailBroadcastSubject').value = '';
