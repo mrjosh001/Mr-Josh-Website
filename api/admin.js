@@ -3158,7 +3158,7 @@ function parseFromAddress(raw, fallbackEmail) {
  * Failover happens only when the active provider hits quota/rate limits.
  * The same message is never sent twice to the same user.
  */
-async function sendOneEmail({ provider, to, name, subject, html, fromResend, fromMailtrap, resendKey, mailtrapKey }) {
+async function sendOneEmail({ provider, to, name, subject, html, fromResend, fromMailtrap, resendKey, mailtrapKey, idempotencyKey }) {
   if (provider === 'resend') {
     if (!resendKey) return { ok: false, provider: 'resend', quotaHit: false, error: 'Missing RESEND_API_KEY' };
     try {
@@ -3166,16 +3166,17 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
         method: 'POST',
         headers: {
           Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {})
         },
         body: JSON.stringify({ from: fromResend, to: [to], subject, html })
       });
       const json = await resp.json().catch(() => ({}));
-      if (resp.ok) return { ok: true, provider: 'resend', quotaHit: false };
+      if (resp.ok) return { ok: true, provider: 'resend', providerMessageId: json?.id || null, quotaHit: false };
       const quotaHit = true; // Any definitive Resend rejection can use the configured backup.
       return { ok: false, provider: 'resend', quotaHit, error: json?.message || json?.error || String(resp.status) };
     } catch (e) {
-      return { ok: false, provider: 'resend', quotaHit: false, error: e.message };
+      return { ok: false, provider: 'resend', quotaHit: false, uncertain: true, error: e.message };
     }
   }
 
@@ -3206,7 +3207,7 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
       });
       const json = await resp.json().catch(() => ({}));
       if (resp.ok && (json.success === true || json.message_ids || resp.status === 200)) {
-        return { ok: true, provider, quotaHit: false };
+        return { ok: true, provider, providerMessageId: (json?.message_ids && json.message_ids[0]) || json?.message_id || null, quotaHit: false };
       }
       const errText = Array.isArray(json?.errors) ? json.errors.join('; ') : (json?.message || JSON.stringify(json) || String(resp.status));
       return {
@@ -3216,7 +3217,7 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
         error: errText
       };
     } catch (e) {
-      return { ok: false, provider, quotaHit: false, error: e.message };
+      return { ok: false, provider, quotaHit: false, uncertain: true, error: e.message };
     }
   }
 
@@ -3453,203 +3454,209 @@ async function emailBroadcastPreview() {
  *   *remaining* recipients only. Already-sent recipients are never retried.
  * - Progress is saved so a later send continues from next_index.
  */
-async function emailBroadcastSend(body) {
-  const subject = String(body.subject || '').trim() || 'MJ Hub update';
-  const message = String(body.message || body.body || '').trim();
-  const imageUrl = String(body.image_url || '').trim();
-  const imageUrls = Array.isArray(body.image_urls) ? body.image_urls : [];
-  if (!message && !imageUrl && !imageUrls.length) return { status: 400, body: { success: false, message: 'Body or image is required' } };
+
+async function updateEmailCampaignCounts(campaignId) {
+  const { data: rows, error } = await supabase
+    .from('email_broadcast_recipients')
+    .select('status')
+    .eq('campaign_id', campaignId);
+  if (error) throw new Error(error.message);
+  const counts = { pending: 0, sending: 0, sent: 0, failed: 0, unknown: 0, unsubscribed: 0 };
+  for (const row of rows || []) counts[row.status] = (counts[row.status] || 0) + 1;
+  const total = (rows || []).length;
+  const finished = counts.pending === 0 && counts.sending === 0;
+  const status = finished
+    ? (counts.failed || counts.unknown ? 'partial' : 'completed')
+    : 'sending';
+  const { error: updateError } = await supabase.from('email_broadcast_campaigns').update({
+    status,
+    recipient_total: total,
+    sent_count: counts.sent,
+    failed_count: counts.failed,
+    unknown_count: counts.unknown,
+    updated_at: new Date().toISOString()
+  }).eq('id', campaignId);
+  if (updateError) throw new Error(updateError.message);
+  return { total, ...counts, status };
+}
+
+async function processEmailCampaign(campaignId, mode = 'pending') {
+  const { data: campaign, error: campaignError } = await supabase
+    .from('email_broadcast_campaigns').select('*').eq('id', campaignId).maybeSingle();
+  if (campaignError || !campaign) throw new Error(campaignError?.message || 'Campaign not found.');
+
+  const allowed = mode === 'failed' ? ['failed'] : ['pending'];
+  const { data: batch, error } = await supabase
+    .from('email_broadcast_recipients')
+    .select('*')
+    .eq('campaign_id', campaignId)
+    .in('status', allowed)
+    .order('created_at', { ascending: true })
+    .limit(40);
+  if (error) throw new Error(error.message);
 
   const resendKey = process.env.RESEND_API_KEY;
   const mailtrapKey = process.env.MAILTRAP_API_TOKEN || process.env.MAILTRAP_API_KEY;
-  if (!resendKey && !mailtrapKey) {
-    return {
-      status: 500,
-      body: {
-        success: false,
-        message:
-          'Missing email keys. Add RESEND_API_KEY and/or MAILTRAP_API_TOKEN in Vercel env'
-      }
-    };
-  }
   const fromResend = process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ Hub <onboarding@resend.dev>';
-  const fromMailtrap =
-    process.env.MAILTRAP_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ Hub <noreply@mjhub.store>';
+  const fromMailtrap = process.env.MAILTRAP_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || process.env.RESEND_FROM || 'MJ Hub <noreply@mjhub.store>';
+  if (!resendKey && !mailtrapKey) throw new Error('Missing RESEND_API_KEY and MAILTRAP_API_TOKEN.');
 
-  let recipients;
-  try {
-    recipients = await fetchBroadcastRecipients();
-  } catch (e) {
-    return { status: 500, body: { success: false, message: 'Could not load recipients: ' + e.message } };
-  }
+  let processed = 0;
+  for (const recipient of batch || []) {
+    // Claim the row before contacting a provider. Concurrent requests cannot both send it.
+    const { data: claimed, error: claimError } = await supabase
+      .from('email_broadcast_recipients')
+      .update({
+        status: 'sending',
+        attempt_count: Number(recipient.attempt_count || 0) + 1,
+        last_attempt_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        error: null
+      })
+      .eq('id', recipient.id)
+      .in('status', allowed)
+      .select('id')
+      .maybeSingle();
+    if (claimError) throw new Error(claimError.message);
+    if (!claimed) continue;
 
-  if (recipients.length === 0) {
-    return { status: 200, body: { success: true, sent: 0, failed: 0, total: 0, next_index: 0 } };
-  }
+    const html = buildBroadcastEmailHtml({
+      name: recipient.full_name,
+      subject: campaign.subject,
+      message: campaign.message,
+      imageUrls: Array.isArray(campaign.image_urls) ? campaign.image_urls : []
+    });
+    const stableKey = 'mjhub-' + campaignId + '-' + recipient.id;
+    let result = await sendOneEmail({
+      provider: resendKey ? 'resend' : 'mailtrap_bulk',
+      to: recipient.email,
+      name: recipient.full_name,
+      subject: campaign.subject,
+      html,
+      fromResend,
+      fromMailtrap,
+      resendKey,
+      mailtrapKey,
+      idempotencyKey: stableKey
+    });
 
-  // Resume: explicit start_index wins; else load last progress for same subject
-  let startIndex = Math.max(0, parseInt(body.start_index ?? body.resume_from ?? body.next_index ?? -1, 10));
-  if (!Number.isFinite(startIndex) || startIndex < 0) {
-    startIndex = 0;
-    try {
-      const { data: prog } = await supabase
-        .from('notifications')
-        .select('body')
-        .eq('type', 'email_broadcast_progress')
-        .order('created_at', { ascending: false })
-        .limit(5);
-      for (const row of prog || []) {
-        try {
-          const p = JSON.parse(row.body || '{}');
-          if (p && p.subject === subject && typeof p.next_index === 'number' && p.next_index > 0 && p.next_index < recipients.length) {
-            startIndex = p.next_index;
-            break;
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
-  }
-  if (startIndex >= recipients.length) {
-    return {
-      status: 200,
-      body: {
-        success: true,
-        sent: 0,
-        failed: 0,
-        total: recipients.length,
-        next_index: recipients.length,
-        message: 'Already completed for this list.'
-      }
-    };
-  }
-
-  let sent = 0;
-  let failed = 0;
-  // Prefer Resend, fall back to Mailtrap only after quota
-  let provider = resendKey ? 'resend' : 'mailtrap_bulk';
-  let switchedTo = null;
-  const BATCH_SIZE = 50;
-  let i = startIndex;
-
-  while (i < recipients.length) {
-    if (provider === 'resend' && resendKey) {
-      const chunk = recipients.slice(i, i + BATCH_SIZE);
-      const batch = await sendResendBatch({ chunk, subject, message, imageUrl, imageUrls, from: fromResend, apiKey: resendKey });
-      if (batch.ok) {
-        sent += batch.sent;
-        failed += batch.failed;
-        i += chunk.length;
-      } else if (batch.quotaHit && mailtrapKey) {
-        console.warn('[email_broadcast] Resend quota hit at index', i, '— switching to Mailtrap for remaining recipients');
-        provider = 'mailtrap_bulk';
-        switchedTo = 'mailtrap';
-        // do NOT advance i — this chunk will be sent by Mailtrap instead
-        continue;
-      } else if (batch.quotaHit && !mailtrapKey) {
-        await saveBroadcastProgress({ subject, message, next_index: i, sent, failed, provider: 'resend_exhausted' });
-        return {
-          status: 200,
-          body: {
-            success: true,
-            partial: true,
-            sent,
-            failed,
-            total: recipients.length,
-            next_index: i,
-            provider_used: 'resend',
-            message:
-              'Resend free limit reached. Add MAILTRAP_API_TOKEN and send again — continues from recipient #' +
-              (i + 1) +
-              '.'
-          }
-        };
-      } else {
-        failed += batch.failed;
-        i += chunk.length;
-        console.error('[email_broadcast] Resend batch failed', batch.error);
-      }
-    } else {
-      // Mailtrap Bulk Sending API, one recipient per request to preserve precise progress and retry boundaries.
-      const r = recipients[i];
-      const html = buildBroadcastEmailHtml({ name: r.full_name, subject, message, imageUrl, imageUrls });
-      const one = await sendOneEmail({
+    // Only a definitive provider rejection permits failover. Network/timeout
+    // outcomes remain unknown to prevent an accidental duplicate.
+    if (!result.ok && result.quotaHit && resendKey && mailtrapKey && !result.uncertain) {
+      result = await sendOneEmail({
         provider: 'mailtrap_bulk',
-        to: r.email,
-        name: r.full_name,
-        subject,
+        to: recipient.email,
+        name: recipient.full_name,
+        subject: campaign.subject,
         html,
         fromResend,
         fromMailtrap,
         resendKey,
         mailtrapKey
       });
-      if (one.ok) {
-        sent += 1;
-      } else {
-        const authFailure = /unauthorized|authentication|invalid.{0,20}(api.?key|token)|forbidden/i.test(String(one.error || ''));
-        if (one.quotaHit || authFailure) {
-          const reason = authFailure ? 'Mailtrap authentication failed. Check MAILTRAP_API_TOKEN in Vercel, update it, then resume this broadcast.' : 'Mailtrap limit reached at recipient #' + (i + 1) + '. Wait for quota reset or send again later to continue.';
-          await saveBroadcastProgress({ subject, message, next_index: i, sent, failed, provider: authFailure ? 'mailtrap_auth_error' : 'mailtrap_exhausted' });
-          return {
-            status: 200,
-            body: {
-              success: true,
-              partial: true,
-              sent,
-              failed,
-              total: recipients.length,
-              next_index: i,
-              provider_used: 'mailtrap_bulk',
-              message: reason
-            }
-          };
-        }
-        failed += 1;
-        console.error('[email_broadcast] Mailtrap fail', r.email, one.error);
-      }
-      i += 1;
-      if (i % 20 === 0) await new Promise((r) => setTimeout(r, 200));
     }
 
-    if (i < recipients.length && provider === 'resend') {
-      await new Promise((r) => setTimeout(r, 400));
-    }
-
-    // Persist progress every 50 so a timeout can resume
-    if (i % 50 === 0 || i >= recipients.length) {
-      await saveBroadcastProgress({ subject, message, next_index: i, sent, failed, provider });
-    }
+    const nextStatus = result.ok ? 'sent' : (result.uncertain ? 'unknown' : 'failed');
+    const { error: saveError } = await supabase
+      .from('email_broadcast_recipients')
+      .update({
+        status: nextStatus,
+        provider: result.provider || null,
+        provider_message_id: result.providerMessageId || null,
+        error: result.ok ? null : String(result.error || 'Provider rejected the message').slice(0, 2000),
+        sent_at: result.ok ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', recipient.id);
+    if (saveError) throw new Error(saveError.message);
+    processed += 1;
   }
 
+  const counts = await updateEmailCampaignCounts(campaignId);
+  return { processed, ...counts };
+}
+
+async function emailBroadcastCampaigns() {
+  const { data, error } = await supabase
+    .from('email_broadcast_campaigns')
+    .select('id,subject,status,recipient_total,sent_count,failed_count,unknown_count,created_at,updated_at')
+    .order('created_at', { ascending: false })
+    .limit(20);
+  if (error) return { status: 500, body: { success: false, message: error.message } };
+  return { status: 200, body: { success: true, campaigns: data || [] } };
+}
+
+async function emailBroadcastRetry(body) {
+  const campaignId = String(body.campaign_id || '').trim();
+  if (!campaignId) return { status: 400, body: { success: false, message: 'campaign_id is required.' } };
   try {
-    await supabase.from('notifications').insert({
-      user_id: null,
-      title: `[Email] ${subject}`,
-      body: null,
-      type: 'email_log'
-    });
+    const result = await processEmailCampaign(campaignId, body.retry_failed ? 'failed' : 'pending');
+    return { status: 200, body: { success: true, campaign_id: campaignId, ...result } };
   } catch (e) {
-    console.warn('[email_broadcast] history log insert failed', e.message);
+    return { status: 500, body: { success: false, message: e.message || 'Campaign retry failed.' } };
+  }
+}
+
+async function emailBroadcastSend(body, admin) {
+  const subject = String(body.subject || '').trim() || 'MJ Hub update';
+  const message = String(body.message || body.body || '').trim();
+  const imageUrl = String(body.image_url || '').trim();
+  const imageUrls = Array.isArray(body.image_urls) ? body.image_urls : [];
+  if (!message && !imageUrl && !imageUrls.length) return { status: 400, body: { success: false, message: 'Body or image is required' } };
+
+  let recipients;
+  try { recipients = await fetchBroadcastRecipients(); }
+  catch (e) { return { status: 500, body: { success: false, message: 'Could not load recipients: ' + e.message } }; }
+
+  const { data: campaign, error: campaignError } = await supabase
+    .from('email_broadcast_campaigns')
+    .insert({
+      subject,
+      message,
+      image_urls: imageUrls.length ? imageUrls : (imageUrl ? [{ url: imageUrl, position: 'top' }] : []),
+      status: 'queued',
+      recipient_total: recipients.length,
+      created_by: admin?.adminId || null
+    })
+    .select('*')
+    .single();
+  if (campaignError || !campaign) return { status: 500, body: { success: false, message: campaignError?.message || 'Could not create campaign.' } };
+
+  const rows = recipients.map(r => ({
+    campaign_id: campaign.id,
+    email: r.email,
+    email_normalized: r.email.toLowerCase(),
+    full_name: r.full_name || '',
+    status: 'pending'
+  }));
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    const { error: insertError } = await supabase.from('email_broadcast_recipients').insert(rows.slice(offset, offset + 500));
+    if (insertError) {
+      await supabase.from('email_broadcast_campaigns').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('id', campaign.id);
+      return { status: 500, body: { success: false, campaign_id: campaign.id, message: 'Campaign was created but its recipient snapshot could not be saved: ' + insertError.message } };
+    }
   }
 
-  // Clear progress on full completion
   try {
-    await supabase.from('notifications').delete().eq('type', 'email_broadcast_progress');
-  } catch (_) {}
-
-  return {
-    status: 200,
-    body: {
-      success: true,
-      sent,
-      failed,
-      total: recipients.length,
-      next_index: recipients.length,
-      started_from: startIndex,
-      provider_used: switchedTo || provider,
-      switched_to_mailtrap: switchedTo === 'mailtrap'
-    }
-  };
+    const result = await processEmailCampaign(campaign.id, 'pending');
+    return {
+      status: 200,
+      body: {
+        success: true,
+        campaign_id: campaign.id,
+        sent: result.sent,
+        failed: result.failed,
+        unknown: result.unknown,
+        pending: result.pending,
+        total: result.total,
+        status: result.status,
+        message: result.pending ? 'First batch processed. Use Continue to send the remaining recipients.' : 'Campaign processing finished.'
+      }
+    };
+  } catch (e) {
+    await updateEmailCampaignCounts(campaign.id).catch(() => {});
+    return { status: 500, body: { success: false, campaign_id: campaign.id, message: e.message || 'Campaign processing failed.' } };
+  }
 }
 
 async function saveBroadcastProgress({ subject, message, next_index, sent, failed, provider }) {
@@ -4307,7 +4314,9 @@ export default async function handler(req, res) {
     } else if (resource === 'email_broadcast') {
       if (action === 'upload_image') result = await emailBroadcastUploadImage(body);
       else if (action === 'preview') result = await emailBroadcastPreview();
-      else if (action === 'send') result = await emailBroadcastSend(body);
+      else if (action === 'send') result = await emailBroadcastSend(body, admin);
+      else if (action === 'campaigns') result = await emailBroadcastCampaigns();
+      else if (action === 'continue' || action === 'retry_failed') result = await emailBroadcastRetry({ ...body, retry_failed: action === 'retry_failed' });
       else if (action === 'test') result = await emailBroadcastTest(body, admin);
       else if (action === 'one' || action === 'send_one' || action === 'single') result = await emailBroadcastOne(body);
       else result = { status: 400, body: { success: false, message: 'Unknown email_broadcast action. Use "preview", "test", "one", or "send".' } };
