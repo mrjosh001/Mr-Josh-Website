@@ -2964,6 +2964,7 @@ async function fetchBroadcastRecipients() {
       .from('profiles')
       .select('email, full_name')
       .or('email_unsubscribed.is.null,email_unsubscribed.eq.false')
+      .order('id', { ascending: true })
       .range(from, from + pageSize - 1);
 
     if (error) throw new Error(error.message);
@@ -3214,6 +3215,7 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
         ok: false,
         provider,
         quotaHit: isProviderQuotaError(resp.status, json),
+        uncertain: resp.status >= 500,
         error: errText
       };
     } catch (e) {
@@ -3585,6 +3587,7 @@ async function processEmailCampaign(campaignId, mode = 'pending') {
       .eq('id', recipient.id);
     if (saveError) throw new Error(saveError.message);
     processed += 1;
+    if (processed < (batch || []).length) await new Promise(resolve => setTimeout(resolve, 300));
   }
 
   const counts = await updateEmailCampaignCounts(campaignId);
