@@ -48,7 +48,7 @@ const money=n=>'₦'+Number(n||0).toLocaleString('en-NG');
 const date=v=>v?new Date(v).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'}):'No expiry';
 function card(c){
  const discount=c.percent_off!=null?Number(c.percent_off)+'% OFF':money(c.amount_off_ngn)+' OFF';
- const applies=({all:'All services',logs:'MJ Logs',sms:'SMS',boosters:'Boosters',esim:'eSIM'})[String(c.applies_to||'all').toLowerCase()]||c.applies_to||'All services';
+ const applies=({all:'All services',logs:'MJ Logs',sms:'SMS',boosters:'Boosters',esim:'eSIM','logs,boosters':'MJ Logs + Boosters'})[String(c.applies_to||'all').toLowerCase()]||c.applies_to||'All services';
  const status=({available:'Available',upcoming:'Coming soon',not_eligible:'Eligibility limited',used:'Already used',used_up:'Fully redeemed'})[c.status]||c.status;
  const usage=c.max_uses==null?'No global limit':Math.max(0,Number(c.max_uses)-Number(c.uses_count||0))+' uses remaining';
  const can=c.status==='available';
