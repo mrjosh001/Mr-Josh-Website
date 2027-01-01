@@ -3396,7 +3396,7 @@ async function emailBroadcastTest(body, admin) {
   // Prefer order: Resend → Mailtrap (only one succeeds)
   const chain = [];
   if (resendKey) chain.push('resend');
-  if (mailtrapKey) chain.push('mailtrap');
+  if (mailtrapKey) chain.push('mailtrap_bulk');
 
   let result = { ok: false, error: 'No provider' };
   for (const provider of chain) {
