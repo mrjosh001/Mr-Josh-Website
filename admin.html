@@ -1231,6 +1231,7 @@ tbody tr:last-child td { border-bottom: 0 !important; }
 <button class="nav-item" data-tab="sms-server4" onclick="switchTab('sms-server4')"><i class="fas fa-server"></i> SMS Server 4</button>
 <button class="nav-item" data-tab="sms-gotsms" onclick="switchTab('sms-gotsms')"><i class="fas fa-flag-usa"></i> USA Rental (GotSMS)</button>
 <button class="nav-item" data-tab="sms-orders" onclick="switchTab('sms-orders')"><i class="fas fa-comment-sms"></i> SMS Orders</button>
+<button class="nav-item" data-tab="sms-reconciliation" onclick="switchTab('sms-reconciliation')"><i class="fas fa-rotate"></i> Reconciliation <span id="smsReconNavBadge" style="display:none;margin-left:auto;background:#f59e0b;color:#111;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;">0</span></button>
 </div>
 </div>
 <div class="nav-group" id="grpEsim">
@@ -1544,6 +1545,29 @@ tbody tr:last-child td { border-bottom: 0 !important; }
 
 
  
+
+ <div id="tab-sms-reconciliation" class="tab-content">
+  <div class="metrics" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
+   <div class="metric-card"><div class="metric-label">Awaiting reconciliation</div><div class="metric-value" id="smsReconTotal">0</div><div class="metric-sub">Unresolved SMS purchases</div></div>
+   <div class="metric-card"><div class="metric-label">Safe to refund</div><div class="metric-value" id="smsReconSafe" style="color:#fbbf24;">0</div><div class="metric-sub">No supplier order reference</div></div>
+   <div class="metric-card"><div class="metric-label">Supplier verification</div><div class="metric-value" id="smsReconReview">0</div><div class="metric-sub">Must verify before refund</div></div>
+  </div>
+  <div class="panel">
+   <div class="panel-header" style="flex-wrap:wrap;">
+    <div><div class="panel-title">SMS Purchase Reconciliation</div><div style="font-size:12px;color:var(--muted);margin-top:5px;">Review incomplete purchases, verify supplier outcomes, and restore exact wallet debits only when no supplier order was created.</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+     <button class="btn btn-ghost btn-sm" onclick="loadSmsReconciliation()"><i class="fas fa-sync"></i> Refresh</button>
+     <button class="btn btn-primary btn-sm" id="smsReconBulkBtn" onclick="reconcileAllSafeSmsFailures()"><i class="fas fa-rotate"></i> Reconcile safe refunds</button>
+    </div>
+   </div>
+   <div id="smsReconNotice" style="font-size:12px;color:var(--muted);margin:0 0 12px;"></div>
+   <div class="desktop-only desktop-table table-wrap"><table style="min-width:1050px;">
+    <thead><tr><th>Customer</th><th>Supplier / Service</th><th>Amount</th><th>Supplier result</th><th>Order reference</th><th>Status</th><th>Action</th></tr></thead>
+    <tbody id="smsReconTableBody"><tr><td colspan="7" class="empty-state">Open this section to load unresolved purchases.</td></tr></tbody>
+   </table></div>
+   <div id="smsReconMobileCards" class="mobile-only mobile-cards"></div>
+  </div>
+ </div>
  <div id="tab-sms-server3" class="tab-content">
  <div class="panel">
  <div class="panel-title" style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -2599,6 +2623,7 @@ const tabTitles = {
  products: 'Products & Stock',
  sms: 'SMS Server 1 (GrizzlySMS)',
  'sms-orders': 'SMS Orders',
+ 'sms-reconciliation': 'SMS Purchase Reconciliation',
  'sms-server2': 'SMS Server 2',
  'sms-server3': 'SMS Server 3 (VirtualSMS)',
  'sms-server4': 'SMS Server 4',
@@ -8335,6 +8360,28 @@ async function syncBulkmailProxyCatalog(){
  finally{if(typeof setSyncButtonLoading==='function')setSyncButtonLoading(btn,false,idle);}
 }
 
+let _smsReconRows = [];
+async function loadSmsReconciliation() {
+ const body=document.getElementById('smsReconTableBody'), mobile=document.getElementById('smsReconMobileCards');
+ if(body) body.innerHTML='<tr><td colspan="7" class="empty-state">Loading reconciliation queue…</td></tr>';
+ try {
+  const result=await adminPost({resource:'sms_reconciliation',action:'list'});
+  _smsReconRows=Array.isArray(result.data)?result.data:[];
+  const safe=_smsReconRows.filter(x=>x.safe_to_auto_refund&&!x.debit_refunded), review=_smsReconRows.length-safe.length;
+  document.getElementById('smsReconTotal').textContent=_smsReconRows.length;
+  document.getElementById('smsReconSafe').textContent=safe.length;
+  document.getElementById('smsReconReview').textContent=review;
+  const badge=document.getElementById('smsReconNavBadge'); if(badge){badge.textContent=_smsReconRows.length;badge.style.display=_smsReconRows.length?'inline-block':'none';}
+  const bulk=document.getElementById('smsReconBulkBtn'); if(bulk) bulk.disabled=!safe.length;
+  if(!_smsReconRows.length){if(body)body.innerHTML='<tr><td colspan="7" class="empty-state">No unresolved SMS purchases. All clear.</td></tr>';if(mobile)mobile.innerHTML='<div class="empty-state">No unresolved SMS purchases. All clear.</div>';return;}
+  const render=x=>{const c=x.customer||{}, label=c.customer_id||c.full_name||c.email||x.user_id, amount=Number(x.debit_amount_ngn||x.price_ngn||0), ref=[x.supplier_order_id,x.supplier_activation_id,x.supplier_phone].filter(Boolean).join(' · ')||'None returned', safe=!!x.safe_to_auto_refund; const action=safe&&!x.debit_refunded?'<button class="btn btn-primary btn-sm" onclick="reconcileSmsAttempt(\''+escapeHtml(x.id)+'\')">Reconcile &amp; refund</button>':'<span class="badge badge-pending">Verify supplier</span>'; return {label:escapeHtml(label),source:escapeHtml(String(x.source||'').toUpperCase()+' · '+(x.service_id||'SMS')),amount:'₦'+amount.toLocaleString(),result:escapeHtml((x.error_code||'No supplier confirmation')+' · HTTP '+(x.supplier_http_status??'—')),ref:escapeHtml(ref),state:escapeHtml(String(x.state||'').replace(/_/g,' ')),action,safe};};
+  if(body)body.innerHTML=_smsReconRows.map(x=>{const v=render(x);return '<tr><td>'+v.label+'</td><td>'+v.source+'</td><td class="price">'+v.amount+'</td><td>'+v.result+'</td><td>'+v.ref+'</td><td><span class="badge '+(v.safe?'badge-pending':'badge-off')+'">'+v.state+'</span></td><td>'+v.action+'</td></tr>';}).join('');
+  if(mobile)mobile.innerHTML=_smsReconRows.map(x=>{const v=render(x);return '<div class="mobile-card"><div class="row-line"><strong>'+v.label+'</strong><strong class="price">'+v.amount+'</strong></div><div class="meta">'+v.source+'</div><div class="meta">'+v.result+'</div><div class="meta">Supplier reference: '+v.ref+'</div><div class="row-line"><span class="badge '+(v.safe?'badge-pending':'badge-off')+'">'+v.state+'</span>'+v.action+'</div></div>';}).join('');
+  const notice=document.getElementById('smsReconNotice');if(notice)notice.textContent=safe.length+' purchase(s) have a no-response/no-order pattern and can be refunded safely. '+review+' require supplier verification and will not be refunded automatically.';
+ }catch(e){if(body)body.innerHTML='<tr><td colspan="7" class="empty-state">'+escapeHtml(e.message||'Could not load reconciliation queue')+'</td></tr>';showAdminToast(e.message||'Could not load reconciliation queue','error');}
+}
+async function reconcileSmsAttempt(id){const row=_smsReconRows.find(x=>x.id===id);if(!row||!row.safe_to_auto_refund||row.debit_refunded)return;if(!confirm('Confirm exact wallet refund of ₦'+Number(row.debit_amount_ngn||0).toLocaleString()+'?'))return;try{const r=await adminPost({resource:'sms_reconciliation',action:'reconcile',attempt_id:id,reconciliation_attempts:row.reconciliation_attempts||0});showAdminToast(r.refunded?'Purchase reconciled and refunded.':(r.message||'Held for supplier verification.'),r.refunded?'success':'warning');await loadSmsReconciliation();}catch(e){showAdminToast(e.message||'Reconciliation failed','error');}}
+async function reconcileAllSafeSmsFailures(){const rows=_smsReconRows.filter(x=>x.safe_to_auto_refund&&!x.debit_refunded);if(!rows.length)return;if(!confirm('Reconcile and refund '+rows.length+' confirmed no-order SMS purchase(s)?'))return;const btn=document.getElementById('smsReconBulkBtn');setBtnBusy(btn,true,'Reconciling…');let refunded=0,failed=0;try{for(const row of rows){try{const r=await adminPost({resource:'sms_reconciliation',action:'reconcile',attempt_id:row.id,reconciliation_attempts:row.reconciliation_attempts||0});if(r.refunded)refunded++;else failed++;}catch(e){failed++;}}showAdminToast(refunded+' purchase(s) refunded; '+failed+' require attention.',failed?'warning':'success');await loadSmsReconciliation();}finally{setBtnBusy(btn,false);}}
 function switchTab(name) {
  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
@@ -8377,6 +8424,7 @@ function switchTab(name) {
  // Lazy-load expensive datasets only when their tab is opened.
  if (name === 'sms-server4') { try { loadNumberServicesServer4(); } catch(e){} }
  if (name === 'sms-server3') { try { loadServer3Services(); } catch(e){} }
+ if (name === 'sms-reconciliation') loadSmsReconciliation();
  if (name === 'sms-orders' && !_smsOrdersLoaded) {
    _smsOrdersLoaded = true;
    tryLoadSmsOrders().catch(function(e){ _smsOrdersLoaded = false; console.error('sms orders', e); });
