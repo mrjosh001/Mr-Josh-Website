@@ -3152,6 +3152,76 @@ function parseFromAddress(raw, fallbackEmail) {
 }
 
 /**
+ * Mailtrap Bulk Stream SMTP fallback.
+ * Only called after the Bulk API returns a definitive 401, so the API did
+ * not accept the message and switching transport cannot duplicate delivery.
+ *
+ * Env:
+ *   MAILTRAP_SMTP_HOST (default bulk.smtp.mailtrap.io)
+ *   MAILTRAP_SMTP_PORT (default 587)
+ *   MAILTRAP_SMTP_USER (default api)
+ *   MAILTRAP_SMTP_PASSWORD (Bulk Stream SMTP password/token)
+ */
+async function sendMailtrapBulkSmtp({ to, name, subject, html, from }) {
+  const password = String(process.env.MAILTRAP_SMTP_PASSWORD || '').trim();
+  if (!password) {
+    return {
+      ok: false,
+      provider: 'mailtrap_smtp',
+      quotaHit: false,
+      error: 'Mailtrap Bulk API returned 401 Unauthorized. SMTP fallback is not configured; set MAILTRAP_SMTP_PASSWORD in Vercel.'
+    };
+  }
+
+  const host = String(process.env.MAILTRAP_SMTP_HOST || 'bulk.smtp.mailtrap.io').trim();
+  const port = Number(process.env.MAILTRAP_SMTP_PORT || 587);
+  const user = String(process.env.MAILTRAP_SMTP_USER || 'api').trim();
+  let transporter;
+  try {
+    const nodemailerModule = await import('nodemailer');
+    const nodemailer = nodemailerModule.default || nodemailerModule;
+    transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      requireTLS: port === 587,
+      auth: { user, pass: password },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000
+    });
+
+    // Await the complete SMTP transaction before returning from this Vercel function.
+    const info = await transporter.sendMail({
+      from: { name: from.name || 'MJ HUB', address: from.email },
+      to: name ? { name, address: to } : to,
+      subject,
+      html
+    });
+    return {
+      ok: true,
+      provider: 'mailtrap_smtp',
+      providerMessageId: info.messageId || info.response || null,
+      quotaHit: false
+    };
+  } catch (error) {
+    // SMTP failures can occur after DATA was accepted; keep the result
+    // unconfirmed rather than automatically sending a duplicate.
+    return {
+      ok: false,
+      provider: 'mailtrap_smtp',
+      quotaHit: false,
+      uncertain: true,
+      error: 'Mailtrap Bulk SMTP failed: ' + String(error?.message || error).slice(0, 1000)
+    };
+  } finally {
+    if (transporter) {
+      try { transporter.close(); } catch (_) {}
+    }
+  }
+}
+
+/**
  * Send one email via Resend or Mailtrap.
  * Returns { ok, provider, quotaHit, error }
  *
@@ -3211,6 +3281,13 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
         return { ok: true, provider, providerMessageId: (json?.message_ids && json.message_ids[0]) || json?.message_id || null, quotaHit: false };
       }
       const errText = Array.isArray(json?.errors) ? json.errors.join('; ') : (json?.message || JSON.stringify(json) || String(resp.status));
+
+      // A 401 is a definitive rejection, so try the separately configured
+      // Bulk Stream SMTP credentials before marking the recipient failed.
+      if (provider === 'mailtrap_bulk' && resp.status === 401) {
+        return sendMailtrapBulkSmtp({ to, name, subject, html, from });
+      }
+
       return {
         ok: false,
         provider,
