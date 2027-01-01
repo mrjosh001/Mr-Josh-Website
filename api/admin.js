@@ -3086,7 +3086,7 @@ function buildBroadcastEmailHtml({ name, subject, message, imageUrl, imageUrls }
         <tr>
           <td style="padding:28px 28px 8px;">
             <p class="text-strong" style="margin:0 0 16px;font-size:18px;font-weight:700;color:#0f172a;">Hi ${safeName},</p>
-            ${imageHtml}<div>${bodyHtml}</div>
+            <div>${bodyHtml}</div>
             <p class="text-body" style="margin:20px 0 8px;font-size:16px;line-height:1.65;color:#1e293b;">Need quick support?</p>
             <p class="text-body" style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#1e293b;">If you have an issue, a question, or need help with your account, our support team is available. Use Chat with Support below, or open in-app support on your dashboard.</p>
             <p class="text-body" style="margin:0 0 6px;font-size:15px;line-height:1.6;color:#1e293b;">Thank you for choosing <strong class="accent" style="color:#1d4ed8;">MJ HUB</strong>.</p>
@@ -3567,7 +3567,7 @@ async function emailBroadcastSend(body) {
     } else {
       // Mailtrap one-by-one
       const r = recipients[i];
-      const html = buildBroadcastEmailHtml({ name: r.full_name, subject, message, imageUrl });
+      const html = buildBroadcastEmailHtml({ name: r.full_name, subject, message, imageUrl, imageUrls });
       const one = await sendOneEmail({
         provider: 'mailtrap',
         to: r.email,
