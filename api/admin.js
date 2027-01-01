@@ -3586,7 +3586,7 @@ async function processEmailCampaign(campaignId, mode = 'pending') {
     .eq('campaign_id', campaignId)
     .in('status', allowed)
     .order('created_at', { ascending: true })
-    .limit(10);
+    .limit(40);
   if (error) throw new Error(error.message);
 
   const resendKey = process.env.RESEND_API_KEY;
