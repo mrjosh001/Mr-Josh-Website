@@ -2252,6 +2252,12 @@ tbody tr:last-child td { border-bottom: 0 !important; }
  </div>
 
  <div class="panel" style="margin-top:14px;">
+ <div class="panel-title" style="margin-bottom:6px;">Email Campaign Delivery</div>
+ <p class="price-note" style="margin:0 0 10px;">Every campaign keeps its original message and recipient list. Continue sends pending recipients only. Retry failed sends retries only confirmed provider rejections. Unknown delivery outcomes are held to prevent accidental duplicates.</p>
+ <div id="emailCampaignLedger" style="font-size:13px;color:var(--muted);">Loading campaign records…</div>
+ </div>
+
+ <div class="panel" style="margin-top:14px;">
  <div class="panel-title" style="margin-bottom:10px;">Recently Sent Emails</div>
  <div id="emailHistoryList" style="font-size:13px;color:var(--muted);">Loading…</div>
  </div>
@@ -7156,6 +7162,7 @@ async function loadNotificationHistory() {
  _emailHistoryRows = all.filter(n => n.type === 'email_log');
  _emailHistoryPage = 0;
  renderEmailHistory();
+ loadEmailCampaigns();
 }
 
 function renderNotificationHistory() {
@@ -7369,6 +7376,53 @@ async function sendEmailBroadcastTest() {
  }
 }
 
+
+async function loadEmailCampaigns() {
+ const el = document.getElementById('emailCampaignLedger');
+ if (!el) return;
+ try {
+  const data = await callEmailBroadcast('campaigns');
+  const rows = data.campaigns || [];
+  if (!rows.length) { el.textContent = 'No tracked email campaigns yet.'; return; }
+  el.innerHTML = rows.map(row => {
+   const pending = Math.max(0, Number(row.recipient_total||0)-Number(row.sent_count||0)-Number(row.failed_count||0)-Number(row.unknown_count||0));
+   const date = row.created_at ? ngWhen(row.created_at) : '';
+   const actions = [
+    pending > 0 ? '<button type="button" class="btn btn-secondary btn-sm" onclick="runEmailCampaignAction(\\''+row.id+'\\',\\'continue\\')">Continue ('+pending+')</button>' : '',
+    Number(row.failed_count||0) > 0 ? '<button type="button" class="btn btn-ghost btn-sm" onclick="runEmailCampaignAction(\\''+row.id+'\\',\\'retry_failed\\')">Retry failed ('+Number(row.failed_count||0)+')</button>' : ''
+   ].filter(Boolean).join(' ');
+   return '<div style="padding:12px 0;border-bottom:1px solid var(--border,#22232b);">'+
+    '<div style="font-weight:700;color:var(--text,#fff);">'+escapeHtml(row.subject||'Untitled campaign')+'</div>'+
+    '<div style="font-size:11px;margin:4px 0 8px;">'+escapeHtml(date)+' · '+escapeHtml(row.status||'')+'</div>'+
+    '<div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-bottom:9px;">'+
+    '<span>Sent: <b>'+Number(row.sent_count||0)+'</b></span><span>Failed: <b>'+Number(row.failed_count||0)+'</b></span>'+
+    '<span>Unknown: <b>'+Number(row.unknown_count||0)+'</b></span><span>Pending: <b>'+pending+'</b></span></div>'+
+    (actions ? '<div style="display:flex;gap:8px;flex-wrap:wrap;">'+actions+'</div>' : '')+
+    (Number(row.unknown_count||0)>0 ? '<div style="font-size:11px;color:var(--warning,#fbbf24);margin-top:7px;">Unknown outcomes require provider review. They are not automatically resent.</div>' : '')+
+    '</div>';
+  }).join('');
+ } catch(e) {
+  el.textContent = e.message || 'Could not load campaign records.';
+ }
+}
+async function runEmailCampaignAction(campaignId, action) {
+ const label = action === 'retry_failed' ? 'retry only confirmed failed recipients' : 'continue with pending recipients';
+ if (!confirm('This will '+label+' using the exact saved email message. Continue?')) return;
+ const el = document.getElementById('emailCampaignLedger');
+ if (el) el.textContent = 'Processing campaign batch…';
+ try {
+  const data = await callEmailBroadcast(action, { campaign_id: campaignId });
+  const msg = document.getElementById('emailBroadcastMsg');
+  if (msg) {
+   msg.style.color = 'var(--muted)';
+   msg.textContent = 'Campaign batch processed. Sent '+Number(data.sent||0)+', failed '+Number(data.failed||0)+', unknown '+Number(data.unknown||0)+', pending '+Number(data.pending||0)+'.';
+  }
+  await loadEmailCampaigns();
+ } catch(e) {
+  if (el) el.textContent = e.message || 'Campaign action failed.';
+ }
+}
+
 async function sendEmailBroadcast() {
  const msgEl = document.getElementById('emailBroadcastMsg');
  const { subject, body, image_urls } = emailBroadcastFields();
@@ -7388,10 +7442,11 @@ async function sendEmailBroadcast() {
  try {
  const data = await callEmailBroadcast('send', { subject, body, image_urls });
  msgEl.style.color = 'var(--muted)';
- msgEl.innerHTML = `Sent <strong style="color:var(--text,#fff);">${data.sent}</strong>, failed <strong style="color:var(--text,#fff);">${data.failed}</strong> (of ${data.total}).`;
+ msgEl.innerHTML = `Campaign created. Sent <strong style="color:var(--text,#fff);">${Number(data.sent||0)}</strong>, failed <strong style="color:var(--text,#fff);">${Number(data.failed||0)}</strong>, unknown <strong style="color:var(--text,#fff);">${Number(data.unknown||0)}</strong>, pending <strong style="color:var(--text,#fff);">${Number(data.pending||0)}</strong> (of ${data.total}).`;
  document.getElementById('emailBroadcastSubject').value = '';
  document.getElementById('emailBroadcastBody').value = '';
  await loadNotificationHistory();
+ await loadEmailCampaigns();
  } catch (e) {
  msgEl.style.color = 'var(--danger,#f87171)';
  msgEl.textContent = e.message || 'Send failed.';
