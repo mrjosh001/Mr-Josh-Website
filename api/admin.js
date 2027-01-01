@@ -3223,7 +3223,7 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
  * Resend batch (up to 50). On quota, returns quotaHit so caller can switch
  * to Mailtrap for the remaining recipients only (no double-send).
  */
-async function sendResendBatch({ chunk, subject, message, imageUrl, from, apiKey }) {
+async function sendResendBatch({ chunk, subject, message, imageUrl, imageUrls, from, apiKey }) {
   const payload = chunk.map((r) => ({
     from,
     to: [r.email],
