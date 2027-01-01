@@ -2997,27 +2997,29 @@ function escapeHtmlForEmail(str) {
 /** Same brand template as the deposit-notification email (pocketfi.js) —
  * dark/light adaptive, logo, blue CTA — with the admin's plain-text body
  * dropped in (HTML-escaped, line breaks kept) instead of an amount card. */
-function buildBroadcastEmailHtml({ name, subject, message, imageUrl }) {
+function buildBroadcastEmailHtml({ name, subject, message, imageUrl, imageUrls }) {
   const safeName = escapeHtmlForEmail(String(name || '').trim() || 'there');
-  const bodyHtml = escapeHtmlForEmail(message || '')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .split(/\n{2,}/)
-    .map((block) => {
-      const lines = block.split('\n').map((ln) => ln.trim()).filter(Boolean);
-      const allBullets = lines.length > 0 && lines.every((ln) => /^[•\-\*]\s+/.test(ln) || /^\d+[\.)]\s+/.test(ln));
-      if (allBullets) {
-        const items = lines
-          .map((ln) => ln.replace(/^[•\-\*]\s+/, '').replace(/^\d+[\.)]\s+/, ''))
-          .map((ln) => `<li class="text-body" style="margin:0 0 8px;font-size:15px;line-height:1.55;color:#1e293b;">${ln}</li>`)
-          .join('');
-        return `<ul class="text-body" style="margin:0 0 16px;padding-left:20px;color:#1e293b;">${items}</ul>`;
-      }
-      return `<p class="text-body" style="margin:0 0 14px;font-size:16px;line-height:1.65;color:#1e293b;">${block.replace(/\n/g, '<br>')}</p>`;
-    })
-    .join('');
-  const safeImageUrl = /^https:\/\//i.test(String(imageUrl || '')) ? escapeHtmlForEmail(String(imageUrl)) : '';
-  const imageHtml = safeImageUrl ? '<div style="margin:22px 0;text-align:center;"><img src="' + safeImageUrl + '" alt="" width="560" style="display:block;width:100%;max-width:560px;height:auto;margin:0 auto;border:0;border-radius:12px;"></div>' : '';
+  const blocks = escapeHtmlForEmail(message || '').replace(/\r\n/g,'\n').replace(/\r/g,'\n').split(/\n{2,}/).filter(Boolean);
+  const renderBlock = (block) => {
+    const lines=block.split('\n').map(ln=>ln.trim()).filter(Boolean);
+    const allBullets=lines.length>0&&lines.every(ln=>/^[•\-\*]\s+/.test(ln)||/^\d+[\.)]\s+/.test(ln));
+    if(allBullets){
+      const items=lines.map(ln=>ln.replace(/^[•\-\*]\s+/,'').replace(/^\d+[\.)]\s+/, ''))
+        .map(ln=>'<li class="text-body" style="margin:0 0 8px;font-size:15px;line-height:1.55;color:#1e293b;">'+ln+'</li>').join('');
+      return '<ul class="text-body" style="margin:0 0 16px;padding-left:20px;color:#1e293b;">'+items+'</ul>';
+    }
+    return '<p class="text-body" style="margin:0 0 14px;font-size:16px;line-height:1.65;color:#1e293b;">'+block.replace(/\n/g,'<br>')+'</p>';
+  };
+  const photos=(Array.isArray(imageUrls)?imageUrls:[]).filter(x=>x&&/^https:\/\//i.test(String(x.url||'')));
+  if(!photos.length&&imageUrl&&/^https:\/\//i.test(String(imageUrl)))photos.push({url:imageUrl,position:'top'});
+  const renderPhoto=(photo)=>'<div style="margin:22px 0;text-align:center;"><img src="'+escapeHtmlForEmail(photo.url)+'" alt="" width="560" style="display:block;width:100%;max-width:560px;height:auto;margin:0 auto;border:0;border-radius:12px;"></div>';
+  let bodyHtml='';
+  photos.filter(p=>p.position==='top').forEach(p=>bodyHtml+=renderPhoto(p));
+  blocks.forEach((block,index)=>{
+    bodyHtml+=renderBlock(block);
+    photos.filter(p=>p.position==='middle'&&Number(p.after_paragraph||1)===index+1).forEach(p=>bodyHtml+=renderPhoto(p));
+  });
+  photos.filter(p=>p.position==='bottom'||(p.position==='middle'&&Number(p.after_paragraph||1)>blocks.length)).forEach(p=>bodyHtml+=renderPhoto(p));
   const appUrl = (process.env.APP_URL || process.env.SITE_URL || 'https://www.mjhub.store').replace(/\/$/, '');
   const year = new Date().getFullYear();
   const unsubUrl = `${appUrl}/dashboard.html?unsubscribe=1`;
@@ -3226,7 +3228,7 @@ async function sendResendBatch({ chunk, subject, message, imageUrl, from, apiKey
     from,
     to: [r.email],
     subject,
-    html: buildBroadcastEmailHtml({ name: r.full_name, subject, message, imageUrl })
+    html: buildBroadcastEmailHtml({ name: r.full_name, subject, message, imageUrl, imageUrls })
   }));
   try {
     const resp = await fetch('https://api.resend.com/emails/batch', {
@@ -3275,7 +3277,8 @@ async function emailBroadcastTest(body, admin) {
   const subject = String(body.subject || '').trim() || 'MJ Hub update';
   const message = String(body.message || body.body || '').trim();
   const imageUrl = String(body.image_url || '').trim();
-  if (!message && !imageUrl) return { status: 400, body: { success: false, message: 'Body or image is required' } };
+  const imageUrls = Array.isArray(body.image_urls) ? body.image_urls : [];
+  if (!message && !imageUrl && !imageUrls.length) return { status: 400, body: { success: false, message: 'Body or image is required' } };
 
   const to = String((admin && admin.email) || (admin && admin.profile && admin.profile.email) || '').trim();
   if (!to) {
@@ -3302,7 +3305,8 @@ async function emailBroadcastTest(body, admin) {
     name: (admin && admin.profile && admin.profile.full_name) || 'Admin',
     subject,
     message,
-    imageUrl
+    imageUrl,
+    imageUrls
   });
 
   // Prefer order: Resend → Mailtrap (only one succeeds)
@@ -3345,7 +3349,8 @@ async function emailBroadcastOne(body) {
   const subject = String(body.subject || '').trim() || 'MJ Hub update';
   const message = String(body.message || body.body || '').trim();
   const imageUrl = String(body.image_url || '').trim();
-  if (!message && !imageUrl) return { status: 400, body: { success: false, message: 'Body or image is required' } };
+  const imageUrls = Array.isArray(body.image_urls) ? body.image_urls : [];
+  if (!message && !imageUrl && !imageUrls.length) return { status: 400, body: { success: false, message: 'Body or image is required' } };
 
   let to = String(body.to || body.email || '').trim();
   let name = String(body.name || body.full_name || '').trim();
@@ -3379,7 +3384,7 @@ async function emailBroadcastOne(body) {
     };
   }
 
-  const html = buildBroadcastEmailHtml({ name: name || 'there', subject, message, imageUrl });
+  const html = buildBroadcastEmailHtml({ name: name || 'there', subject, message, imageUrl, imageUrls });
   const prefer = resendKey ? 'resend' : 'mailtrap';
   let result = await sendOneEmail({
     provider: prefer,
@@ -3448,7 +3453,8 @@ async function emailBroadcastSend(body) {
   const subject = String(body.subject || '').trim() || 'MJ Hub update';
   const message = String(body.message || body.body || '').trim();
   const imageUrl = String(body.image_url || '').trim();
-  if (!message && !imageUrl) return { status: 400, body: { success: false, message: 'Body or image is required' } };
+  const imageUrls = Array.isArray(body.image_urls) ? body.image_urls : [];
+  if (!message && !imageUrl && !imageUrls.length) return { status: 400, body: { success: false, message: 'Body or image is required' } };
 
   const resendKey = process.env.RESEND_API_KEY;
   const mailtrapKey = process.env.MAILTRAP_API_TOKEN || process.env.MAILTRAP_API_KEY;
@@ -3524,7 +3530,7 @@ async function emailBroadcastSend(body) {
   while (i < recipients.length) {
     if (provider === 'resend' && resendKey) {
       const chunk = recipients.slice(i, i + BATCH_SIZE);
-      const batch = await sendResendBatch({ chunk, subject, message, imageUrl, from: fromResend, apiKey: resendKey });
+      const batch = await sendResendBatch({ chunk, subject, message, imageUrl, imageUrls, from: fromResend, apiKey: resendKey });
       if (batch.ok) {
         sent += batch.sent;
         failed += batch.failed;
