@@ -3579,11 +3579,13 @@ async function emailBroadcastSend(body) {
         resendKey,
         mailtrapKey
       });
-      if (one.ok) sent += 1;
-      else {
-        failed += 1;
-        if (one.quotaHit) {
-          await saveBroadcastProgress({ subject, message, next_index: i, sent, failed, provider: 'mailtrap_exhausted' });
+      if (one.ok) {
+        sent += 1;
+      } else {
+        const authFailure = /unauthorized|authentication|invalid.{0,20}(api.?key|token)|forbidden/i.test(String(one.error || ''));
+        if (one.quotaHit || authFailure) {
+          const reason = authFailure ? 'Mailtrap authentication failed. Check MAILTRAP_API_TOKEN in Vercel, update it, then resume this broadcast.' : 'Mailtrap limit reached at recipient #' + (i + 1) + '. Wait for quota reset or send again later to continue.';
+          await saveBroadcastProgress({ subject, message, next_index: i, sent, failed, provider: authFailure ? 'mailtrap_auth_error' : 'mailtrap_exhausted' });
           return {
             status: 200,
             body: {
@@ -3594,13 +3596,11 @@ async function emailBroadcastSend(body) {
               total: recipients.length,
               next_index: i,
               provider_used: 'mailtrap',
-              message:
-                'Mailtrap limit reached at recipient #' +
-                (i + 1) +
-                '. Wait for quota reset or send again later to continue.'
+              message: reason
             }
           };
         }
+        failed += 1;
         console.error('[email_broadcast] Mailtrap fail', r.email, one.error);
       }
       i += 1;
