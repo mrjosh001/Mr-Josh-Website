@@ -52,7 +52,7 @@
     #mjNewYearBanner .mjny-sub{font-size:12px;color:rgba(255,255,255,.76);line-height:1.45}
     #mjNewYearBanner .mjny-sub b{color:#fff;letter-spacing:.06em}
     #mjNewYearBanner .mjny-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;position:relative;z-index:1}
-    #mjNewYearBanner .mjny-actions a,#mjNewYearBanner .mjny-copy-code{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 13px;border-radius:999px;font:800 11px/1 inherit;text-decoration:none;white-space:nowrap;border:1px solid rgba(255,255,255,.2);color:#fff;background:rgba(255,255,255,.08)}
+    #mjNewYearBanner .mjny-actions a,#mjNewYearBanner .mjny-copy-code{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 13px;border-radius:999px;font-family:inherit;font-size:11px;font-weight:800;line-height:1;text-decoration:none;white-space:nowrap;border:1px solid rgba(255,255,255,.2);color:#fff;background:rgba(255,255,255,.08)}
     #mjNewYearBanner .mjny-copy-code{background:linear-gradient(135deg,#f6d98d,#d4a94f);color:#17221e;border:0;cursor:pointer;box-shadow:0 5px 18px rgba(212,169,79,.22)}
     #mjNewYearBanner .mjny-actions a.is-current{border-color:#f6d98d;background:rgba(246,217,141,.16)}
     #mjNewYearBanner .mjny-close{position:absolute;right:10px;top:8px;width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:20px;line-height:1;cursor:pointer}
