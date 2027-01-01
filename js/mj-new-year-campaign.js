@@ -6,7 +6,7 @@
 
   function mount() {
     if (!document.body || document.getElementById('mjNewYearPopup')) return;
-    var path = (location.pathname || '/').toLowerCase().replace(/\\/$/, '');
+    var path = (location.pathname || '/').toLowerCase().replace(/\/$/, '');
     var campaign = null;
     if (path === '/dashboard.html' || path === '/dashboard') {
       campaign = { title:'Your New Year offer is here', intro:'Get 20% off eligible orders on MJ Logs and Boosters.', scope:'MJ Logs + Boosters', logs:true, boosters:true };
@@ -37,6 +37,12 @@
         '<div class="mjny-actions"></div>' +
         '<button type="button" class="mjny-later">Maybe later</button></div>' +
       '</section>';
+    var heading = overlay.querySelector('#mjny-title');
+    heading.textContent = campaign.title;
+    var discount = document.createElement('strong');
+    discount.textContent = '20% OFF';
+    heading.appendChild(document.createElement('br'));
+    heading.appendChild(discount);
     overlay.querySelector('.mjny-intro').textContent = campaign.intro;
     overlay.querySelector('.mjny-terms').textContent = 'Valid on ' + campaign.scope + '. One use per account. Offer ends January 7, 2027.';
     var actions = overlay.querySelector('.mjny-actions');
