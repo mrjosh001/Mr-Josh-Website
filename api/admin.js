@@ -3179,15 +3179,19 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
     }
   }
 
-  // Mailtrap transactional — https://send.api.mailtrap.io/api/send
-  if (provider === 'mailtrap') {
-    if (!mailtrapKey) return { ok: false, provider: 'mailtrap', quotaHit: false, error: 'Missing MAILTRAP_API_TOKEN' };
+  // Mailtrap supports separate transactional and bulk streams.
+  // Promotional broadcasts must use the Bulk Sending API.
+  if (provider === 'mailtrap' || provider === 'mailtrap_bulk') {
+    if (!mailtrapKey) return { ok: false, provider, quotaHit: false, error: 'Missing MAILTRAP_API_TOKEN' };
     const from = parseFromAddress(
       fromMailtrap || fromResend,
       'noreply@mjhub.store'
     );
     try {
-      const resp = await fetch('https://send.api.mailtrap.io/api/send', {
+      const mailtrapEndpoint = provider === 'mailtrap_bulk'
+        ? 'https://bulk.api.mailtrap.io/api/send'
+        : 'https://send.api.mailtrap.io/api/send';
+      const resp = await fetch(mailtrapEndpoint, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${mailtrapKey}`,
@@ -3202,17 +3206,17 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
       });
       const json = await resp.json().catch(() => ({}));
       if (resp.ok && (json.success === true || json.message_ids || resp.status === 200)) {
-        return { ok: true, provider: 'mailtrap', quotaHit: false };
+        return { ok: true, provider, quotaHit: false };
       }
       const errText = Array.isArray(json?.errors) ? json.errors.join('; ') : (json?.message || JSON.stringify(json) || String(resp.status));
       return {
         ok: false,
-        provider: 'mailtrap',
+        provider,
         quotaHit: isProviderQuotaError(resp.status, json),
         error: errText
       };
     } catch (e) {
-      return { ok: false, provider: 'mailtrap', quotaHit: false, error: e.message };
+      return { ok: false, provider, quotaHit: false, error: e.message };
     }
   }
 
@@ -3522,7 +3526,7 @@ async function emailBroadcastSend(body) {
   let sent = 0;
   let failed = 0;
   // Prefer Resend, fall back to Mailtrap only after quota
-  let provider = resendKey ? 'resend' : 'mailtrap';
+  let provider = resendKey ? 'resend' : 'mailtrap_bulk';
   let switchedTo = null;
   const BATCH_SIZE = 50;
   let i = startIndex;
@@ -3537,7 +3541,7 @@ async function emailBroadcastSend(body) {
         i += chunk.length;
       } else if (batch.quotaHit && mailtrapKey) {
         console.warn('[email_broadcast] Resend quota hit at index', i, '— switching to Mailtrap for remaining recipients');
-        provider = 'mailtrap';
+        provider = 'mailtrap_bulk';
         switchedTo = 'mailtrap';
         // do NOT advance i — this chunk will be sent by Mailtrap instead
         continue;
@@ -3565,11 +3569,11 @@ async function emailBroadcastSend(body) {
         console.error('[email_broadcast] Resend batch failed', batch.error);
       }
     } else {
-      // Mailtrap one-by-one
+      // Mailtrap Bulk Sending API, one recipient per request to preserve precise progress and retry boundaries.
       const r = recipients[i];
       const html = buildBroadcastEmailHtml({ name: r.full_name, subject, message, imageUrl, imageUrls });
       const one = await sendOneEmail({
-        provider: 'mailtrap',
+        provider: 'mailtrap_bulk',
         to: r.email,
         name: r.full_name,
         subject,
@@ -3595,7 +3599,7 @@ async function emailBroadcastSend(body) {
               failed,
               total: recipients.length,
               next_index: i,
-              provider_used: 'mailtrap',
+              provider_used: 'mailtrap_bulk',
               message: reason
             }
           };
