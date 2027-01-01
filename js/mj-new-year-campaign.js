@@ -1,69 +1,83 @@
-/* MJ HUB New Year 2027 campaign presentation. No checkout logic lives here. */
+/* MJ HUB New Year 2027 campaign popup. Promotion display only; checkout logic remains in lib/coupons.js. */
 (function () {
   'use strict';
   if (window.__mjNewYear2027) return;
   window.__mjNewYear2027 = true;
 
   function mount() {
-    if (!document.body || document.getElementById('mjNewYearBanner')) return;
-    var path = (location.pathname || '').toLowerCase();
-    var isLogs = /mj-logs(?:\.html)?$/.test(path);
-    var isBoosters = /mj-boosters(?:\.html)?$/.test(path);
-    var banner = document.createElement('aside');
-    banner.id = 'mjNewYearBanner';
-    banner.className = 'mjny-banner';
-    banner.setAttribute('role', 'region');
-    banner.setAttribute('aria-label', 'MJ HUB New Year offer');
-    banner.innerHTML =
-      '<div class="mjny-spark mjny-spark-a" aria-hidden="true">✦</div>' +
-      '<div class="mjny-spark mjny-spark-b" aria-hidden="true">✧</div>' +
-      '<div class="mjny-copy"><span class="mjny-eyebrow">✦ HELLO, 2027 ✦</span>' +
-      '<strong>Start the year with <em>20% OFF</em></strong>' +
-      '<span class="mjny-sub">Enjoy 20% off MJ Logs and Boosters with code <b>NEWYEAR20</b>.</span></div>' +
-      '<div class="mjny-actions"><button type="button" class="mjny-copy-code">Copy NEWYEAR20</button>' +
-      '<a class="mjny-logs-link" href="/mj-logs.html">Explore Logs</a>' +
-      '<a class="mjny-boost-link" href="/mj-boosters.html">Explore Boosters</a></div>' +
-      '<button type="button" class="mjny-close" aria-label="Dismiss New Year offer">×</button>';
-    document.body.insertBefore(banner, document.body.firstChild);
-    if (isLogs) banner.querySelector('.mjny-logs-link').classList.add('is-current');
-    if (isBoosters) banner.querySelector('.mjny-boost-link').classList.add('is-current');
-    banner.querySelector('.mjny-copy-code').addEventListener('click', function () {
-      var button = this;
-      function copied() { button.textContent = 'Copied ✓'; setTimeout(function(){button.textContent='Copy NEWYEAR20';},1800); }
+    if (!document.body || document.getElementById('mjNewYearPopup')) return;
+    var path = (location.pathname || '/').toLowerCase();
+    var pageKey = 'mjny-popup-dismissed:' + path;
+    try { if (sessionStorage.getItem(pageKey) === '1') return; } catch (_) {}
+
+    var overlay = document.createElement('div');
+    overlay.id = 'mjNewYearPopup';
+    overlay.className = 'mjny-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'mjny-title');
+    overlay.innerHTML =
+      '<section class="mjny-modal">' +
+        '<button type="button" class="mjny-close" aria-label="Close promotion">×</button>' +
+        '<div class="mjny-art" aria-hidden="true"><span class="mjny-star mjny-star-one">✦</span><span class="mjny-star mjny-star-two">✧</span><span class="mjny-year">2027</span><span class="mjny-orbit"></span></div>' +
+        '<div class="mjny-content"><span class="mjny-eyebrow">A NEW YEAR. MORE POSSIBILITIES.</span>' +
+        '<h2 id="mjny-title">Start 2027 with<br><strong>20% OFF</strong></h2>' +
+        '<p>Enjoy 20% off your next order on <b>MJ Logs</b> and <b>Boosters</b>.</p>' +
+        '<div class="mjny-code-wrap"><span>YOUR PROMO CODE</span><strong>NEWYEAR20</strong><button type="button" class="mjny-copy">COPY CODE</button></div>' +
+        '<small>Valid on MJ Logs and Boosters. One use per account. Offer ends January 7, 2027.</small>' +
+        '<div class="mjny-actions"><a href="/mj-logs.html">Explore MJ Logs</a><a href="/mj-boosters.html">Explore Boosters</a></div>' +
+        '<button type="button" class="mjny-later">Maybe later</button></div>' +
+      '</section>';
+    document.body.appendChild(overlay);
+
+    function close() {
+      overlay.classList.remove('mjny-visible');
+      try { sessionStorage.setItem(pageKey, '1'); } catch (_) {}
+      setTimeout(function () { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }, 220);
+    }
+    overlay.querySelector('.mjny-close').addEventListener('click', close);
+    overlay.querySelector('.mjny-later').addEventListener('click', close);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape' && document.getElementById('mjNewYearPopup')) { close(); document.removeEventListener('keydown', esc); } });
+    overlay.querySelector('.mjny-copy').addEventListener('click', function () {
+      var btn = this;
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText('NEWYEAR20').then(copied).catch(function(){button.textContent='Use NEWYEAR20';});
-      } else { button.textContent = 'Use NEWYEAR20'; }
+        navigator.clipboard.writeText('NEWYEAR20').then(function(){btn.textContent='COPIED ✓';}).catch(function(){btn.textContent='CODE: NEWYEAR20';});
+      } else { btn.textContent = 'CODE: NEWYEAR20'; }
     });
-    banner.querySelector('.mjny-close').addEventListener('click', function () {
-      banner.classList.add('mjny-dismissed');
-      try { sessionStorage.setItem('mjny-dismissed','1'); } catch (_) {}
-    });
-    try { if (sessionStorage.getItem('mjny-dismissed') === '1') banner.classList.add('mjny-dismissed'); } catch (_) {}
+    requestAnimationFrame(function () { overlay.classList.add('mjny-visible'); });
   }
 
   var style = document.createElement('style');
   style.id = 'mjNewYearStyles';
   style.textContent = `
-    #mjNewYearBanner.mjny-banner{position:relative;z-index:80;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:112px;padding:18px clamp(16px,3vw,34px);margin:0 0 18px;overflow:hidden;border:1px solid rgba(246,211,122,.38);border-radius:0 0 22px 22px;background:radial-gradient(ellipse at 82% 10%,rgba(246,211,122,.24),transparent 38%),radial-gradient(ellipse at 10% 110%,rgba(24,184,147,.2),transparent 42%),linear-gradient(112deg,#081c25 0%,#102c32 48%,#352817 100%);color:#fff;box-shadow:0 14px 42px rgba(2,12,18,.2)}
-    #mjNewYearBanner .mjny-copy{display:flex;flex-direction:column;gap:4px;min-width:0;position:relative;z-index:1}
-    #mjNewYearBanner .mjny-eyebrow{font-size:10px;letter-spacing:.22em;font-weight:900;color:#f8d98c}
-    #mjNewYearBanner .mjny-copy strong{font-size:clamp(19px,2.4vw,27px);line-height:1.12;letter-spacing:-.035em}
-    #mjNewYearBanner .mjny-copy strong em{font-style:normal;color:#f8d98c}
-    #mjNewYearBanner .mjny-sub{font-size:12px;color:rgba(255,255,255,.76);line-height:1.45}
-    #mjNewYearBanner .mjny-sub b{color:#fff;letter-spacing:.06em}
-    #mjNewYearBanner .mjny-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;position:relative;z-index:1}
-    #mjNewYearBanner .mjny-actions a,#mjNewYearBanner .mjny-copy-code{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 13px;border-radius:999px;font-family:inherit;font-size:11px;font-weight:800;line-height:1;text-decoration:none;white-space:nowrap;border:1px solid rgba(255,255,255,.2);color:#fff;background:rgba(255,255,255,.08)}
-    #mjNewYearBanner .mjny-copy-code{background:linear-gradient(135deg,#f6d98d,#d4a94f);color:#17221e;border:0;cursor:pointer;box-shadow:0 5px 18px rgba(212,169,79,.22)}
-    #mjNewYearBanner .mjny-actions a.is-current{border-color:#f6d98d;background:rgba(246,217,141,.16)}
-    #mjNewYearBanner .mjny-close{position:absolute;right:10px;top:8px;width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:20px;line-height:1;cursor:pointer}
-    #mjNewYearBanner .mjny-spark{position:absolute;color:rgba(248,217,140,.55);pointer-events:none}
-    #mjNewYearBanner .mjny-spark-a{right:29%;top:13px;font-size:27px}
-    #mjNewYearBanner .mjny-spark-b{right:8%;bottom:8px;font-size:42px}
-    #mjNewYearBanner.mjny-dismissed{display:none}
-    body:has(#mjNewYearBanner) .header,body:has(#mjNewYearBanner) .topbar{border-color:rgba(212,169,79,.18)}
-    body:has(#mjNewYearBanner) .page-title,body:has(#mjNewYearBanner) .hero h1{ text-shadow:0 0 26px rgba(212,169,79,.12)}
-    @media(max-width:680px){#mjNewYearBanner.mjny-banner{display:grid;grid-template-columns:1fr;gap:11px;padding:17px 42px 15px 16px;min-height:0;margin-bottom:13px;border-radius:0 0 17px 17px}#mjNewYearBanner .mjny-copy strong{font-size:21px}#mjNewYearBanner .mjny-actions{justify-content:flex-start;gap:7px}#mjNewYearBanner .mjny-actions a,#mjNewYearBanner .mjny-copy-code{min-height:35px;padding:0 11px;font-size:10px}#mjNewYearBanner .mjny-spark-a{right:18px;top:10px}#mjNewYearBanner .mjny-spark-b{right:8px;bottom:8px;font-size:28px}}
-    @media(prefers-reduced-motion:no-preference){#mjNewYearBanner .mjny-spark-a{animation:mjnyTwinkle 3.5s ease-in-out infinite}#mjNewYearBanner .mjny-spark-b{animation:mjnyTwinkle 4.2s ease-in-out infinite reverse}@keyframes mjnyTwinkle{0%,100%{opacity:.35;transform:scale(.85) rotate(0)}50%{opacity:1;transform:scale(1.15) rotate(18deg)}}}
+    #mjNewYearPopup.mjny-overlay{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(2,8,16,.78);backdrop-filter:blur(13px);-webkit-backdrop-filter:blur(13px);opacity:0;visibility:hidden;transition:opacity .22s ease,visibility .22s ease}
+    #mjNewYearPopup.mjny-overlay.mjny-visible{opacity:1;visibility:visible}
+    #mjNewYearPopup .mjny-modal{position:relative;width:min(100%,440px);max-height:calc(100dvh - 40px);overflow:auto;border:1px solid rgba(231,197,112,.4);border-radius:28px;background:linear-gradient(155deg,#102a31 0%,#091923 54%,#261e17 100%);color:#fff;box-shadow:0 28px 90px rgba(0,0,0,.55);transform:translateY(16px) scale(.98);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+    #mjNewYearPopup.mjny-visible .mjny-modal{transform:translateY(0) scale(1)}
+    #mjNewYearPopup .mjny-close{position:absolute;right:13px;top:13px;z-index:3;width:34px;height:34px;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:23px;line-height:1;cursor:pointer}
+    #mjNewYearPopup .mjny-art{height:142px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 110%,rgba(26,191,151,.28),transparent 55%),radial-gradient(ellipse at 50% 0%,rgba(238,195,101,.24),transparent 60%)}
+    #mjNewYearPopup .mjny-year{font-size:78px;line-height:1;font-weight:950;letter-spacing:-.09em;color:rgba(255,255,255,.08);text-shadow:0 0 35px rgba(239,204,124,.16)}
+    #mjNewYearPopup .mjny-orbit{position:absolute;width:185px;height:185px;border:1px solid rgba(239,204,124,.38);border-radius:50%;box-shadow:0 0 0 18px rgba(239,204,124,.035),0 0 0 38px rgba(239,204,124,.025)}
+    #mjNewYearPopup .mjny-star{position:absolute;color:#f5d58d;font-size:25px}
+    #mjNewYearPopup .mjny-star-one{top:28px;left:23%}#mjNewYearPopup .mjny-star-two{right:20%;bottom:24px;font-size:34px}
+    #mjNewYearPopup .mjny-content{text-align:center;padding:4px 27px 24px}
+    #mjNewYearPopup .mjny-eyebrow{font-size:9px;letter-spacing:.2em;font-weight:900;color:#f2d28a}
+    #mjNewYearPopup h2{font-size:29px;line-height:1.12;letter-spacing:-.045em;margin:12px 0 9px}
+    #mjNewYearPopup h2 strong{font-size:43px;color:#f5d58d}
+    #mjNewYearPopup p{font-size:13px;line-height:1.55;color:rgba(255,255,255,.76);margin:0 auto 17px;max-width:310px}
+    #mjNewYearPopup p b{color:#fff}
+    #mjNewYearPopup .mjny-code-wrap{display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:4px 10px;padding:12px 13px;border:1px dashed rgba(245,213,141,.55);border-radius:15px;background:rgba(255,255,255,.055)}
+    #mjNewYearPopup .mjny-code-wrap span{font-size:8px;letter-spacing:.14em;color:#e9d29d;font-weight:800}
+    #mjNewYearPopup .mjny-code-wrap strong{grid-column:1;font-size:20px;letter-spacing:.13em}
+    #mjNewYearPopup .mjny-copy{grid-column:2;grid-row:1/3;border:0;border-radius:10px;padding:11px 12px;background:linear-gradient(135deg,#f7dfa0,#d5aa52);color:#18231e;font-size:9px;font-weight:900;cursor:pointer}
+    #mjNewYearPopup small{display:block;margin:10px 0 15px;color:rgba(255,255,255,.55);font-size:9px;line-height:1.5}
+    #mjNewYearPopup .mjny-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    #mjNewYearPopup .mjny-actions a{display:flex;align-items:center;justify-content:center;min-height:43px;padding:8px;border-radius:12px;text-decoration:none;font-size:11px;font-weight:850;color:#14231f;background:#f4d58e}
+    #mjNewYearPopup .mjny-actions a+ a{background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.2);color:#fff}
+    #mjNewYearPopup .mjny-later{margin-top:13px;border:0;background:transparent;color:rgba(255,255,255,.55);font-size:11px;font-weight:700;padding:7px 14px;cursor:pointer}
+    @media(max-width:420px){#mjNewYearPopup.mjny-overlay{padding:14px}#mjNewYearPopup .mjny-art{height:116px}#mjNewYearPopup .mjny-content{padding:2px 19px 19px}#mjNewYearPopup h2{font-size:26px}#mjNewYearPopup h2 strong{font-size:39px}}
+    @media(prefers-reduced-motion:reduce){#mjNewYearPopup.mjny-overlay,#mjNewYearPopup .mjny-modal{transition:none}}
   `;
   (document.head || document.documentElement).appendChild(style);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, {once:true});
