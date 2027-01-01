@@ -3509,7 +3509,7 @@ async function processEmailCampaign(campaignId, mode = 'pending') {
     .eq('campaign_id', campaignId)
     .in('status', allowed)
     .order('created_at', { ascending: true })
-    .limit(40);
+    .limit(10);
   if (error) throw new Error(error.message);
 
   const resendKey = process.env.RESEND_API_KEY;
@@ -3587,7 +3587,7 @@ async function processEmailCampaign(campaignId, mode = 'pending') {
       .eq('id', recipient.id);
     if (saveError) throw new Error(saveError.message);
     processed += 1;
-    if (processed < (batch || []).length) await new Promise(resolve => setTimeout(resolve, 300));
+    if (processed < (batch || []).length) await new Promise(resolve => setTimeout(resolve, 200));
   }
 
   const counts = await updateEmailCampaignCounts(campaignId);
