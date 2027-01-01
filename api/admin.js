@@ -3173,7 +3173,7 @@ async function sendOneEmail({ provider, to, name, subject, html, fromResend, fro
       });
       const json = await resp.json().catch(() => ({}));
       if (resp.ok) return { ok: true, provider: 'resend', providerMessageId: json?.id || null, quotaHit: false };
-      const quotaHit = true; // Any definitive Resend rejection can use the configured backup.
+      const quotaHit = isProviderQuotaError(resp.status, json); // Only quota/rate-limit responses may fail over.
       return { ok: false, provider: 'resend', quotaHit, error: json?.message || json?.error || String(resp.status) };
     } catch (e) {
       return { ok: false, provider: 'resend', quotaHit: false, uncertain: true, error: e.message };
@@ -3484,6 +3484,21 @@ async function processEmailCampaign(campaignId, mode = 'pending') {
   const { data: campaign, error: campaignError } = await supabase
     .from('email_broadcast_campaigns').select('*').eq('id', campaignId).maybeSingle();
   if (campaignError || !campaign) throw new Error(campaignError?.message || 'Campaign not found.');
+
+  // A worker may terminate after claiming a recipient. Never resend that recipient blindly:
+  // after 15 minutes, convert the abandoned claim to unknown for provider-side reconciliation.
+  const staleBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const { error: staleError } = await supabase
+    .from('email_broadcast_recipients')
+    .update({
+      status: 'unknown',
+      error: 'Worker stopped after claiming this recipient. Delivery is unconfirmed; check the provider before any manual retry.',
+      updated_at: new Date().toISOString()
+    })
+    .eq('campaign_id', campaignId)
+    .eq('status', 'sending')
+    .lt('last_attempt_at', staleBefore);
+  if (staleError) throw new Error(staleError.message);
 
   const allowed = mode === 'failed' ? ['failed'] : ['pending'];
   const { data: batch, error } = await supabase
