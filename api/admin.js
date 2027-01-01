@@ -4296,7 +4296,7 @@ async function supportMessagePush(req, body) {
  * Any supplier-issued identifier is held for supplier-side verification.
  */
 async function smsReconciliationList() {
-  const states = ['initiated','debited','supplier_pending','outcome_unknown','reconciliation_required','activated'];
+  const states = ['initiated','debited','supplier_pending','outcome_unknown','supplier_rejected','reconciliation_required','activated'];
   const { data: attempts, error } = await supabase
     .from('sms_purchase_attempts')
     .select('id,user_id,source,request_kind,country_id,service_id,provider_id,price_ngn,supplier_price_usd,wallet_debit_id,ngn_debited,usd_debited,supplier_activation_id,supplier_phone,supplier_order_id,number_order_id,state,error_code,error_message,supplier_http_status,reconciliation_attempts,created_at,updated_at,last_reconciled_at')
@@ -4318,7 +4318,8 @@ async function smsReconciliationList() {
   const data = rows.map(a => {
     const debit = debits.get(String(a.wallet_debit_id)) || {};
     const noSupplierOrder = !a.supplier_order_id && !a.supplier_activation_id && !a.supplier_phone && !a.number_order_id;
-    const definiteNoResponse = Number(a.supplier_http_status) === 0 && noSupplierOrder;
+    const eligibleState = ['initiated','debited','supplier_pending','outcome_unknown','supplier_rejected','reconciliation_required'].includes(String(a.state));
+    const definiteNoResponse = eligibleState && Number(a.supplier_http_status) === 0 && noSupplierOrder;
     const safeRejected = a.state === 'supplier_rejected' && noSupplierOrder;
     return {
       ...a,
@@ -4347,7 +4348,8 @@ async function smsReconciliationRun(body, admin) {
     return { status: 409, body: { success: false, message: 'This purchase attempt is already finalized.' } };
   }
   const noSupplierOrder = !attempt.supplier_order_id && !attempt.supplier_activation_id && !attempt.supplier_phone && !attempt.number_order_id;
-  const safeFailure = noSupplierOrder && (
+  const eligibleState = ['initiated','debited','supplier_pending','outcome_unknown','supplier_rejected','reconciliation_required'].includes(String(attempt.state));
+  const safeFailure = eligibleState && noSupplierOrder && (
     Number(attempt.supplier_http_status) === 0 ||
     String(attempt.state) === 'supplier_rejected'
   );
