@@ -7388,8 +7388,8 @@ async function loadEmailCampaigns() {
    const pending = Math.max(0, Number(row.recipient_total||0)-Number(row.sent_count||0)-Number(row.failed_count||0)-Number(row.unknown_count||0));
    const date = row.created_at ? ngWhen(row.created_at) : '';
    const actions = [
-    pending > 0 ? '<button type="button" class="btn btn-secondary btn-sm" onclick="runEmailCampaignAction(\\''+row.id+'\\',\\'continue\\')">Continue ('+pending+')</button>' : '',
-    Number(row.failed_count||0) > 0 ? '<button type="button" class="btn btn-ghost btn-sm" onclick="runEmailCampaignAction(\\''+row.id+'\\',\\'retry_failed\\')">Retry failed ('+Number(row.failed_count||0)+')</button>' : ''
+    pending > 0 ? '<button type="button" class="btn btn-secondary btn-sm" onclick="runEmailCampaignAction(&quot;'+row.id+'&quot;,&quot;continue&quot;)">Continue ('+pending+')</button>' : '',
+    Number(row.failed_count||0) > 0 ? '<button type="button" class="btn btn-ghost btn-sm" onclick="runEmailCampaignAction(&quot;'+row.id+'&quot;,&quot;retry_failed&quot;)">Retry failed ('+Number(row.failed_count||0)+')</button>' : ''
    ].filter(Boolean).join(' ');
    return '<div style="padding:12px 0;border-bottom:1px solid var(--border,#22232b);">'+
     '<div style="font-weight:700;color:var(--text,#fff);">'+escapeHtml(row.subject||'Untitled campaign')+'</div>'+
