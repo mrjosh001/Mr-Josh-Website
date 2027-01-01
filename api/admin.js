@@ -4288,6 +4288,103 @@ async function supportMessagePush(req, body) {
   });
   return { status: 403, body: { success: false, message: 'Unsupported support message sender or ticket owner mismatch' } };
 }
+
+/**
+ * SMS purchase reconciliation queue.
+ * Refunds are automatic only when the supplier returned no activation/order
+ * identifiers and the recorded failure proves no supplier response was received.
+ * Any supplier-issued identifier is held for supplier-side verification.
+ */
+async function smsReconciliationList() {
+  const states = ['initiated','debited','supplier_pending','outcome_unknown','reconciliation_required','activated'];
+  const { data: attempts, error } = await supabase
+    .from('sms_purchase_attempts')
+    .select('id,user_id,source,request_kind,country_id,service_id,provider_id,price_ngn,supplier_price_usd,wallet_debit_id,ngn_debited,usd_debited,supplier_activation_id,supplier_phone,supplier_order_id,number_order_id,state,error_code,error_message,supplier_http_status,reconciliation_attempts,created_at,updated_at,last_reconciled_at')
+    .in('state', states)
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (error) return { status: 500, body: { success: false, message: error.message } };
+  const rows = attempts || [];
+  const userIds = [...new Set(rows.map(r => r.user_id).filter(Boolean))];
+  const debitIds = [...new Set(rows.map(r => r.wallet_debit_id).filter(Boolean))];
+  const [profilesResult, debitsResult] = await Promise.all([
+    userIds.length ? supabase.from('profiles').select('id,customer_id,full_name,email').in('id', userIds) : Promise.resolve({ data: [] }),
+    debitIds.length ? supabase.from('wallet_debits').select('id,refunded,total_ngn,ngn_amt').in('id', debitIds) : Promise.resolve({ data: [] })
+  ]);
+  if (profilesResult.error) return { status: 500, body: { success: false, message: profilesResult.error.message } };
+  if (debitsResult.error) return { status: 500, body: { success: false, message: debitsResult.error.message } };
+  const profiles = new Map((profilesResult.data || []).map(p => [p.id, p]));
+  const debits = new Map((debitsResult.data || []).map(d => [String(d.id), d]));
+  const data = rows.map(a => {
+    const debit = debits.get(String(a.wallet_debit_id)) || {};
+    const noSupplierOrder = !a.supplier_order_id && !a.supplier_activation_id && !a.supplier_phone && !a.number_order_id;
+    const definiteNoResponse = Number(a.supplier_http_status) === 0 && noSupplierOrder;
+    const safeRejected = a.state === 'supplier_rejected' && noSupplierOrder;
+    return {
+      ...a,
+      customer: profiles.get(a.user_id) || null,
+      debit_refunded: !!debit.refunded,
+      debit_amount_ngn: Number(debit.ngn_amt ?? debit.total_ngn ?? a.ngn_debited ?? a.price_ngn ?? 0),
+      safe_to_auto_refund: !!a.wallet_debit_id && !debit.refunded && (definiteNoResponse || safeRejected),
+      reconciliation_reason: definiteNoResponse ? 'No supplier response or order reference was received.' :
+        safeRejected ? 'Supplier explicitly rejected the request without creating an order.' :
+        (a.supplier_order_id || a.supplier_activation_id || a.supplier_phone) ? 'Supplier reference exists. Verify supplier status before refunding.' :
+        'Supplier outcome is not conclusive. Hold for review.'
+    };
+  });
+  return { status: 200, body: { success: true, data, count: data.length, safe_refund_count: data.filter(x => x.safe_to_auto_refund).length } };
+}
+
+async function smsReconciliationRun(body, admin) {
+  const attemptId = String(body.attempt_id || '').trim();
+  if (!attemptId) return { status: 400, body: { success: false, message: 'attempt_id is required' } };
+  const { data: attempt, error } = await supabase.from('sms_purchase_attempts')
+    .select('id,user_id,state,wallet_debit_id,supplier_http_status,supplier_order_id,supplier_activation_id,supplier_phone,number_order_id,source')
+    .eq('id', attemptId).maybeSingle();
+  if (error) return { status: 500, body: { success: false, message: error.message } };
+  if (!attempt) return { status: 404, body: { success: false, message: 'Purchase attempt not found' } };
+  if (['refunded','order_persisted'].includes(String(attempt.state))) {
+    return { status: 409, body: { success: false, message: 'This purchase attempt is already finalized.' } };
+  }
+  const noSupplierOrder = !attempt.supplier_order_id && !attempt.supplier_activation_id && !attempt.supplier_phone && !attempt.number_order_id;
+  const safeFailure = noSupplierOrder && (
+    Number(attempt.supplier_http_status) === 0 ||
+    String(attempt.state) === 'supplier_rejected'
+  );
+  if (!safeFailure || !attempt.wallet_debit_id) {
+    await supabase.from('sms_purchase_attempts').update({
+      state: 'reconciliation_required',
+      last_reconciled_at: new Date().toISOString(),
+      reconciliation_attempts: Number(body.reconciliation_attempts || 0) + 1
+    }).eq('id', attempt.id);
+    return { status: 200, body: { success: true, refunded: false, review_required: true, message: 'No refund was issued. A supplier reference exists or the failure is inconclusive; verify supplier status first.' } };
+  }
+  const { data: refund, error: refundError } = await supabase.rpc('refund_wallet_debit', {
+    p_user_id: attempt.user_id,
+    p_wallet_debit_id: attempt.wallet_debit_id
+  });
+  if (refundError) {
+    console.error('[sms-reconciliation] exact refund failed', { attemptId, message: refundError.message });
+    return { status: 500, body: { success: false, message: 'Exact wallet refund failed: ' + refundError.message } };
+  }
+  if (!refund || refund.success !== true) {
+    return { status: 409, body: { success: false, message: refund && refund.message || 'Refund was not confirmed by the wallet ledger.' } };
+  }
+  const { error: updateError } = await supabase.from('sms_purchase_attempts').update({
+    state: 'refunded',
+    reconciled_at: new Date().toISOString(),
+    last_reconciled_at: new Date().toISOString(),
+    reconciliation_attempts: Number(body.reconciliation_attempts || 0) + 1,
+    error_code: 'RECONCILED_SUPPLIER_UNAVAILABLE',
+    error_message: 'Supplier unavailable; no order or activation reference existed. Exact wallet debit refunded.'
+  }).eq('id', attempt.id).neq('state', 'refunded');
+  if (updateError) {
+    console.error('[sms-reconciliation] refund succeeded but attempt status update failed', { attemptId, message: updateError.message });
+    return { status: 500, body: { success: false, refunded: true, message: 'Wallet refund succeeded, but attempt status needs repair: ' + updateError.message, refund } };
+  }
+  return { status: 200, body: { success: true, refunded: true, message: 'Purchase reconciled and exact wallet debit refunded.', refund } };
+}
+
 export default async function handler(req, res) {
   applyApiCors(req, res, { methods: 'POST, OPTIONS' });
   setNoStore(res);
@@ -4384,6 +4481,10 @@ export default async function handler(req, res) {
       result = await walletSummaryHandle();
     } else if (resource === 'orders' && (action === 'list' || !action)) {
       result = await listOrdersHandle();
+    } else if (resource === 'sms_reconciliation') {
+      if (action === 'list' || !action) result = await smsReconciliationList();
+      else if (action === 'reconcile') result = await smsReconciliationRun(body, admin);
+      else result = { status: 400, body: { success: false, message: 'Unknown reconciliation action. Use list or reconcile.' } };
     } else if (resource === 'sms_orders') {
       if (action === 'list' || !action) result = await listSmsOrdersHandle();
       else if (action === 'wipe_unused_numbers') result = await wipeUnusedSmsNumbersHandle();
